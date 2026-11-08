@@ -1,3 +1,4 @@
+import {useProductActive} from './productActivity';
 import {loadLivingWorldAsync,freshLivingWorldAsync} from './livingWorldAsync';
 import {beginGrowthBatch,stepGrowthBatch,type GrowthCount} from './growthBatch';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -16,6 +17,7 @@ import type {VillageSimulation} from './simulation';
 
 export function MainVillageApp(){const[visualStyle,setVisualStyle]=useVisualStyle(),[initial,setInitial]=useState<World>(),[error,setError]=useState('');useEffect(()=>loadLivingWorldAsync(setInitial,setError),[]);return initial?<LivingVillageScene key={initial.seed+':expanded-five'} visualStyle={visualStyle} setVisualStyle={setVisualStyle} initialWorld={initial}/>:<main className="village-loading" role="status"><Leaf size={26}/><p>{error?'原野暂未完成勘察，已有存档仍保留。':'正在勘察河岸、居所与村间小径…'}</p></main>;}
 export function LivingVillageScene({visualStyle,setVisualStyle,initialWorld,temporary=false}:{visualStyle:VisualStyle;setVisualStyle:(style:VisualStyle)=>void;initialWorld?:World;temporary?:boolean}){
+ const productActive=useProductActive();
  const[growthCount,setGrowthCount]=useState<GrowthCount>(()=>{try{const v=Number(localStorage.getItem('little-worlds.growth-count'));return v===5||v===10?v:1;}catch{return 1;}}),[world,setWorld]=useState(()=>initialWorld??loadLivingWorld()),worldRef=useRef(world),[simulation,setSimulation]=useState<LivingVillageSimulation|null>(null),[,refresh]=useState(0),[recent,setRecent]=useState<string|null>(null),[closeView,setCloseView]=useState(true),[focusId,setFocusId]=useState('village-0'),[toast,setToast]=useState<{title:string;detail:string}|null>(null),[saved,setSaved]=useState(true),[menu,setMenu]=useState(false),[reset,setReset]=useState(false),[rebuilding,setRebuilding]=useState(false),[resetTheme,setResetTheme]=useState<TerrainTheme>(world.theme);
  const commit=(next:World)=>{worldRef.current=next;setWorld(next);};
  const stats=summaries(world),stage=stageFor(world.events.length),latest=world.events.find(e=>e.id===recent),newElement=world.elements.find(e=>e.id===latest?.elementId);
@@ -28,10 +30,10 @@ export function LivingVillageScene({visualStyle,setVisualStyle,initialWorld,temp
  const focus=useCallback((id:string)=>{setRecent(null);setFocusId(id);setCloseView(true);setMenu(false);dispatchEvent(new Event('village-recenter'));},[]);
  const saveCommit=(next:World)=>{try{if(!temporary)persistLivingWorld(localStorage,next);setSaved(true);}catch{setSaved(false);}commit(next);};
  const generate=()=>{if(worldRef.current.growthBatch)return;setToast(null);saveCommit(beginGrowthBatch(worldRef.current,growthCount,crypto.randomUUID()));};
- useEffect(()=>{const batch=world.growthBatch;if(!batch||!simulation)return;let timer:ReturnType<typeof setTimeout>|undefined;
+ useEffect(()=>{const batch=world.growthBatch;if(!batch||!simulation||!productActive)return;let timer:ReturnType<typeof setTimeout>|undefined;
   const schedule=()=>{if(timer)clearTimeout(timer);if(document.hidden)return;timer=setTimeout(()=>{const current=worldRef.current;if(current.growthBatch?.id!==batch.id)return;try{const next=stepGrowthBatch(current);saveCommit(next);const last=next.events.at(-1);if(last)setRecent(last.id);}catch{saveCommit({...current,growthBatch:undefined});setToast({title:'已保留这次生长',detail:`完成了 ${batch.completed} / ${batch.total} 次，当前聚落与进度均已保留。`});}},500);};
   schedule();document.addEventListener('visibilitychange',schedule);return()=>{if(timer)clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
- },[world.growthBatch,simulation]);
+ },[world.growthBatch,simulation,productActive]);
  const restart=()=>{if(rebuilding)return;setReset(false);setRebuilding(true);if(worldRef.current.growthBatch)saveCommit({...worldRef.current,growthBatch:undefined});freshLivingWorldAsync(worldRef.current.seed,resetTheme,worldRef.current.plan?.frame,next=>{saveCommit(next);setSimulation(null);setRecent(null);setToast(null);setFocusId('village-0');setCloseView(true);setRebuilding(false);dispatchEvent(new Event('village-recenter'));},()=>{setRebuilding(false);setToast({title:'暂时没有找到合适的新地形',detail:'当前世界仍然完整保留。'});});};
  return <main className={'app-shell sample-shell living-shell '+(visualStyle==='pixel'?'pixel-style':'')}><section className="world-stage" aria-label="持续成长的远古部落"><div className="canvas-container"><Village visualStyle={visualStyle} paused={simulation?.paused??false} world={world} recent={recent} closeView={closeView} focusId={focusId} onFocus={focus} onSelect={select} onSimulation={ready}/></div>
   <StyleSwitcher style={visualStyle} onChange={setVisualStyle}/>

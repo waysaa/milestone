@@ -233,3 +233,10 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Markets need actual resident merchants, purposeful paths, tending and customer interaction, and return-home behavior. Retain each merchant's home and identity; a static decorative figure is insufficient.
 - Merchant positions must also be readable in the fixed projection. Check actual idle, held-goods and customer-interaction frames against the stall and neighboring roofs; reachable positions alone do not prove visibility. Preserve the counter apron when placing future expansions.
 - Add compact persistent 0.5x, 1x, 2x and 4x time controls. Daylight, residents, boats, work and animals advance together, respecting life pause, background-tab pause and existing manual environment previews.
+
+## Independent character-life demo (2026-11-08)
+
+- The user authorized a separate character product inside this project, switched with 小镇 / 人物 tabs. Retain existing town renderers, worlds, camera state and saves; only the visible product advances. Tab switching must not reset or migrate town progress.
+- Match the selected original flat 2D adult character: clear contours, cel-like color/shadow blocks, exaggerated cold posture, large character in an empty autumn room. Do not replace it with glossy 3D or pixel art.
+- Keep the demo deliberately small: underwear and bare feet, then a ragged short-sleeve shirt, ragged trousers, worn shoes, an old bed, and a closed window. Each step retains prior items. Provide Next, Back and Reset; no real-task API or rewards integration.
+- Use only a subtle whole-character shiver, reduced as clothes accumulate and eased to a stop after the window is installed. No walking, cheering or extra character actions. Support reduced motion, a readable mobile layout and local-only progress for this demo.

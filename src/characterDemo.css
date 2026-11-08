@@ -1,0 +1,288 @@
+.product-tabs{
+  position:fixed;
+  top:max(12px,env(safe-area-inset-top));
+  left:50%;
+  transform:translateX(-50%);
+  z-index:45;
+  display:flex;
+  padding:4px;
+  gap:4px;
+  background:#fcf8f0f2;
+  border:1px solid #cbbfab;
+  border-radius:12px;
+  box-shadow:0 4px 20px #30271a18;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.product-tabs button{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:9px 15px;
+  background:transparent;
+  border-radius:8px;
+  color:#72685b;
+  font-size:14px;
+  white-space:nowrap}
+.product-tabs button span{
+  font-size:10px;
+  opacity:.7}
+.product-tabs button[aria-selected=true]{
+  background:#453d32;
+  color:#fff9ee}
+.product-demo [role=tabpanel][hidden]{
+  display:none!important}
+.product-town .style-switcher{
+  top:70px}
+.character-demo{
+  position:fixed;
+  inset:0;
+  overflow:auto;
+  background:#eee8de;
+  color:#453d32;
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:75px 24px 20px}
+.character-heading{
+  position:absolute;
+  top:90px;
+  left:max(32px,calc((100vw - 1340px)/2));
+  z-index:2;
+  pointer-events:none}
+.character-heading>span{
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:1.8px;
+  color:#837564}
+.character-heading h1{
+  font-size:22px;
+  letter-spacing:1px;
+  margin:6px 0;
+  font-weight:650}
+.character-heading p{
+  display:none;
+  font-size:12px;
+  margin:0;
+  color:#827667}
+.character-scene{
+  position:relative;
+  width:min(100%,clamp(400px,calc((100dvh - 340px)*1.333333),1100px));
+  height:auto;
+  min-height:0;
+  aspect-ratio:4/3;
+  flex-shrink:0;
+  overflow:hidden;
+  border-radius:16px;
+  background:#ddd4c4;
+  box-shadow:0 8px 34px #4c3e2b12}
+.character-room{
+  position:absolute;
+  width:100%;
+  height:100%;
+  inset:0;
+  object-fit:contain;
+  object-position:center}
+.character-person{
+  position:absolute;
+  height:95%;
+  width:47.5%;
+  left:11.25%;
+  bottom:.7%;
+  transform-origin:50% 100%;
+  will-change:transform;
+  pointer-events:none}
+.character-person img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block}
+.character-temperature{
+  position:absolute;
+  right:18px;
+  top:18px;
+  border-radius:20px;
+  padding:7px 12px;
+  font-size:11px;
+  color:#687780;
+  background:#f8f7f1ce;
+  border:1px solid #ffffff7a}
+.character-temperature.is-warm{
+  color:#7c6747;
+  background:#f8eaceda}
+.character-loading{
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-direction:column;
+  color:#746b5d;
+  font-size:14px}
+.character-loading button{
+  border-radius:8px;
+  padding:9px 16px;
+  background:#f9f4eb}
+.character-controls{
+  width:min(100%,880px);
+  padding:17px 3px 0;
+  position:relative;
+  flex-shrink:0}
+.character-step-copy>span{
+  float:left;
+  color:#988872;
+  font-size:12px;
+  letter-spacing:2px;
+  margin:6px 18px 0 0}
+.character-step-copy h2{
+  font-size:20px;
+  margin:0 0 6px;
+  font-weight:650}
+.character-step-copy p{
+  font-size:12px;
+  color:#867a68;
+  margin:0 0 12px}
+.character-steps{
+  list-style:none;
+  display:flex;
+  gap:18px;
+  padding:0;
+  margin:0 0 16px;
+  color:#a49b8d;
+  font-size:11px}
+.character-steps li{
+  display:flex;
+  align-items:center;
+  gap:5px}
+.character-steps .is-complete{
+  color:#65734e}
+.character-step-dot{
+  width:7px;
+  height:7px;
+  border:1px solid #bbb2a5;
+  border-radius:50%}
+.character-buttons{
+  display:flex;
+  gap:10px;
+  align-items:center}
+.character-buttons button{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border-radius:9px;
+  min-height:43px;
+  padding:0 16px;
+  font-size:12px;
+  background:#f6f1e9;
+  border:1px solid #d5cbbd}
+.character-buttons .character-next{
+  margin-left:auto;
+  min-width:240px;
+  background:#4d5945;
+  color:#fff9ed;
+  border-color:#4d5945;
+  font-size:14px;
+  font-weight:600}
+.character-buttons .character-reset{
+  background:transparent;
+  border-color:transparent;
+  color:#948673}
+.character-buttons button:disabled{
+  cursor:default;
+  opacity:.45}
+.character-next:disabled{
+  opacity:.7}
+.character-controls>small{
+  display:block;
+  color:#a19788;
+  font-size:10px;
+  margin-top:13px;
+  text-align:center}
+.character-demo button:focus-visible,.product-tabs button:focus-visible{
+  outline:3px solid #a67540;
+  outline-offset:3px}
+
+@media(max-width:700px){
+  .product-tabs{
+  top:max(9px,env(safe-area-inset-top))}
+.product-tabs button{
+  padding:8px 12px}
+.product-tabs button span{
+  display:none}
+.product-town .style-switcher{
+  top:61px}
+.character-demo{
+  padding:65px 14px 22px}
+.character-heading{
+  position:static;
+  align-self:flex-start;
+  margin:0 0 15px;
+  pointer-events:auto}
+.character-heading h1{
+  font-size:21px;
+  margin:7px 0}
+.character-heading p{
+  display:block;
+  font-size:11px}
+.character-scene{
+  width:100%;
+  height:auto;
+  min-height:0;
+  aspect-ratio:4/3;
+  border-radius:12px}
+.character-temperature{
+  right:10px;
+  top:10px;
+  padding:6px 9px;
+  font-size:10px}
+.character-controls{
+  padding-top:15px}
+.character-step-copy h2{
+  font-size:19px}
+.character-step-copy p{
+  font-size:12px;
+  line-height:1.6}
+.character-step-copy>span{
+  font-size:10px;
+  margin-right:11px}
+.character-steps{
+  justify-content:space-between;
+  gap:4px;
+  margin-bottom:14px}
+.character-buttons{
+  flex-wrap:wrap;
+  gap:8px}
+.character-buttons .character-back{
+  padding:0 12px}
+.character-buttons .character-next{
+  min-width:0;
+  flex:1;
+  padding:0 10px;
+  font-size:13px}
+.character-buttons .character-reset{
+  width:100%;
+  min-height:28px;
+  order:3}
+.character-controls>small{
+  font-size:9px;
+  line-height:1.6;
+  margin-top:8px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .character-person{
+  transform:none!important;
+  will-change:auto}
+.character-demo *{
+  transition:none!important}
+}
+
+
+/* Keep the hidden canvas dimensions stable: no zero-size resize or camera reset. */
+.product-demo .product-town[hidden]{
+  display:block!important;
+  visibility:hidden;
+  pointer-events:none}
+
+
+.product-demo .product-town[hidden] *{
+  visibility:hidden!important}

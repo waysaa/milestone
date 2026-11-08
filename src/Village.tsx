@@ -1,3 +1,4 @@
+import {useProductActive} from './productActivity';
 import {zoomCamera} from './cameraControls';
 import {planePoint} from './pixelProjection';
 import {Sculpt,ART_MATERIAL} from './art';
@@ -98,7 +99,8 @@ function ThreeVillage({world,recent,onSelect,closeView,focusId,onFocus,paused=fa
 }
 
 export function Village(props:VillageProps){
- const {world,onSimulation,paused=false,visualStyle='pixel'}=props;
+ const {world,onSimulation,visualStyle='pixel'}=props;
+ const productActive=useProductActive(),paused=(props.paused??false)||!productActive;
  const runtime=useMemo(()=>retainedRuntimeFor(world),[world.id,world.seed,world.createdAt]);runtime.sync(world);
  const[viewRevision,setViewRevision]=useState(0);
  useEffect(()=>{const reset=()=>{runtime.view=undefined;setViewRevision(v=>v+1);};addEventListener('village-recenter',reset);return()=>removeEventListener('village-recenter',reset);},[runtime]);
@@ -107,5 +109,5 @@ export function Village(props:VillageProps){
  useEffect(()=>{onSimulation?.(runtime.simulation);},[runtime,onSimulation]);
  useEffect(()=>{if(!new URLSearchParams(location.search).has('qa')||!root.current)return;const node=root.current as HTMLDivElement&{__villageRuntime?:VillageRuntime};node.__villageRuntime=runtime;return()=>{delete node.__villageRuntime;};},[runtime]);
  useEffect(()=>{let frame=0,previous=performance.now(),report=0,inspectedWorld:World|undefined;const tick=(now:number)=>{const dt=(now-previous)/1000;previous=now;if(!document.hidden&&!paused&&!reducedMotion)runtime.tick(dt);if(root.current&&now-report>400){root.current.dataset.simTime=runtime.simulation.time.toFixed(3);root.current.dataset.viewX=String(runtime.view?.x??'');root.current.dataset.viewY=String(runtime.view?.y??'');root.current.dataset.zoom=String(runtime.view?.zoom??'');root.current.dataset.deliveries=String((runtime.simulation as any).report?.deliveries??0);if(import.meta.env.DEV){if(inspectedWorld!==runtime.world){root.current.dataset.worldSnapshot=JSON.stringify(runtime.world);inspectedWorld=runtime.world;}root.current.dataset.lifeSnapshot=JSON.stringify({time:runtime.simulation.time,actors:[...runtime.simulation.actors.values()],merchants:[...runtime.simulation.marketMerchants.values()],inspection:(runtime.simulation as any).inspection});}report=now;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);const visibility=()=>{previous=performance.now();runtime.clearBacklog();};document.addEventListener('visibilitychange',visibility);return()=>{cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);};},[runtime,paused,reducedMotion]);
- return <div className="village-runtime" ref={root} data-runtime-id={runtime.id} data-style={visualStyle} data-world-id={world.id} data-world-seed={world.seed} data-growth={world.events.length}>{visualStyle==='pixel'?<PixelVillage {...props} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>:<ThreeVillage {...props} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>}</div>;
+ return <div className="village-runtime" ref={root} data-runtime-id={runtime.id} data-style={visualStyle} data-world-id={world.id} data-world-seed={world.seed} data-growth={world.events.length}>{visualStyle==='pixel'?<PixelVillage {...props} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>:<ThreeVillage {...props} paused={paused} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>}</div>;
 }

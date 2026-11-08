@@ -1,123 +1,103 @@
-export const TASKS = {
-  feature: { label: '完成新功能', action: '新建一座草屋', hint: '给新的想法一个家', color: '#9b7046' },
-  fix: { label: '修复一个问题', action: '铺好一段石径', hint: '让日常走得更顺畅', color: '#759782' },
-  refactor: { label: '完成一次重构', action: '扩建溪上的木桥', hint: '让连接更加稳固', color: '#b28e58' },
-  docs: { label: '写好一份文档', action: '立起一块记事碑', hint: '让知识留下痕迹', color: '#8d889e' },
-  test: { label: '补充一组测试', action: '加固村落的围栏', hint: '守护已经完成的一切', color: '#83976b' },
-} as const;
-
-export type TaskType = keyof typeof TASKS;
-export type TaskEvent = { id: string; type: TaskType; at: number; message: string; number: number };
-export type World = { id: string; seed: number; name: string; events: TaskEvent[]; createdAt: number };
-export type Save = { version: 1; activeId: string; worlds: World[] };
-export type Placement = { x: number; z: number; rotation: number; variant: number };
-
-export const WORLD_PRESETS = [
-  { seed: 8016, name: '松风原野', description: '溪水经过的地方，日子慢慢有了形状。' },
-  { seed: 3247, name: '向阳山谷', description: '在山谷的转弯处，为每次完成留一盏灯。' },
-  { seed: 6179, name: '青苔小洲', description: '一座安静的小洲，装得下你所有的新想法。' },
-];
-export const STORAGE_KEY = 'little-worlds.poc.v1';
-
-export function random(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state += 0x6d2b79f5;
-    let n = state;
-    n = Math.imul(n ^ (n >>> 15), n | 1);
-    n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
-    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
-  };
+import {stallKindForElement} from './marketCatalog.ts';
+import type {GrowthBatch} from './growthBatch.ts';
+import type {WorldPlan} from './worldPlan.ts';
+import {EXPANSION_ACTIVITY_NAMES} from './expansionCatalog.ts';
+import {random,hash,shuffled} from './random.ts';
+import {freshSeed,themeFor,isLivingTerrain,type TerrainTheme,type Point} from './terrain.ts';
+import {placeElement,settlementPlan,villagePaths,activeSettlements,activeLinks,type Settlement,type TravelLink} from './settlement.ts';
+import type {Bridge} from './navigation.ts';
+export {random,hash} from './random.ts';
+import {ELEMENTS,ELEMENT_KINDS,NEW_KINDS,definition,isAnimal,isField,isWild,isCrossing,type ElementKind} from './catalog.ts';
+import {appendCrossing,appendLanding,appendCargoCanoe} from './infrastructure.ts';
+import {initialEnvironment,validEnvironment,type EnvironmentState} from './environment.ts';
+import {outline,FIELD_SHAPES,transformPolygon,pointInside,type FieldShape} from './footprints.ts';
+import {seedScenery,type SceneryItem} from './woodland.ts';
+import {ensureMarkets,validMarkets,type VillageMarket} from './markets.ts';
+import {repairScenery} from './ecology.ts';
+import {validPathSurface,type PathSurface} from './pathSurface.ts';
+export {ELEMENTS,NEW_KINDS,isAnimal,isField};
+export type {ElementKind};
+export const ACTIVITIES = ['plant', 'harvest', 'water', 'fish', 'pottery', 'weave', 'cook', 'rest', 'chat', 'sow', 'chop', 'carry', 'walk', 'celebrate', 'wash', 'hang', 'feed', 'grind', 'bake', 'smoke', 'rope'] as const;
+export type Activity = typeof ACTIVITIES[number]|keyof typeof EXPANSION_ACTIVITY_NAMES;
+export const ACTIVITY_NAMES: Record<Activity,string> = {...EXPANSION_ACTIVITY_NAMES, plant:'栽种菜苗', harvest:'采收食物', water:'提罐浇水', fish:'溪边垂钓', pottery:'捏制陶器', weave:'编织藤篮', cook:'看顾炊火', rest:'在草地歇息', chat:'闲谈与招呼', sow:'播撒种子', chop:'打磨石器', carry:'搬运采集物', walk:'沿小径散步', celebrate:'高兴地舞蹈',wash:'河边浣洗',hang:'晾晒衣物',feed:'照料动物',grind:'研磨谷物',bake:'烘烤食物',smoke:'熏制河鱼',rope:'搓编草绳' };
+export type WorldElement={id:string;kind:ElementKind;marketId?:string;homeStyle?:number;x:number;z:number;rotation:number;variant:number;model:number;boundary:Point[];shape?:FieldShape;parentId?:string;enclosureId?:string;activity?:Activity;targetId?:string;createdAt:number;settlementId:string;districtId:string;access:Point;cultivation?:{level:number;maximum:number;outline:Point[]};improvement?:number;homeId?:string;archetypeId?:number;originSettlementId?:string;infrastructure?:{endA:Point;endB:Point;deckHeight:number;entryHeights?:[number,number];rise?:number}};
+export type GrowthEvent={id:string;at:number;elementId:string;elementIds:string[];kind:'element'|'founding'|'expansion'|'renewal';settlementId:string;focus:Point;message:string;number:number};
+export type VillagePath={id:string;points:Point[];settlementId:string;kind:'trail'|'garden';surface?:PathSurface;structureId?:string};
+export type World={growthBatch?:GrowthBatch;id:string;layoutVersion:2;plan?:WorldPlan;profile?:'living';terrainVersion?:2;environment:EnvironmentState;scenery:SceneryItem[];seed:number;theme:TerrainTheme;name:string;elements:WorldElement[];events:GrowthEvent[];settlements:Settlement[];links:TravelLink[];paths:VillagePath[];bridges:Bridge[];createdAt:number;markets?:VillageMarket[]};
+export type Save={version:5;activeId:string;worlds:World[]};
+export const WORLD_PRESETS=[{seed:8016,theme:'plain' as const,name:'松风原野',description:'聚落散在河原，小径与独木舟把生活连接起来。'},{seed:3247,theme:'valley' as const,name:'向阳山谷',description:'穿过山口与林间，去拜访另一处炊烟。'},{seed:6179,theme:'wetland' as const,name:'青苔小洲',description:'湖湾两岸各有烟火，划一叶舟便能相逢。'}];
+export const STORAGE_KEY='little-worlds.poc.v5';
+export const HOME_CAPACITIES=[2,3,4,4,6,2];
+export const POPULATION_LIMITS={world:144,main:72,satellite:18} as const;
+export const ARCHETYPES=['短发青年','齐耳发青年','长辫青年','双辫青年','蓬发壮年','卷发壮年','束髻壮年','短须壮年','灰发长者','长须长者'];
+export function capacity(e:WorldElement){return e.kind==='shelter'?HOME_CAPACITIES[e.variant%6]:0;}
+export function foodCapacity(world:World,settlementId?:string){return world.elements.filter(e=>!settlementId||e.settlementId===settlementId).reduce((n,e)=>n+(definition(e.kind).food??0)*(e.cultivation?.level?(.4+.15*e.cultivation.level)*(1+Math.min(4,e.improvement??0)*.25):1),0);}
+export function elementRadius(e:WorldElement){return isCrossing(e.kind)?Math.max(ELEMENTS[e.kind].radius,...e.boundary.map(p=>Math.hypot(p.x,p.z))):e.kind==='shelter'&&e.variant%6===4?1.8:ELEMENTS[e.kind].radius;}
+export function elementBoundary(e:WorldElement){return transformPolygon(e.boundary,e,e.rotation);}
+export function elementName(e:WorldElement){if(e.kind==='person')return `${['阿禾','小苇','阿石','山岚','阿叶','木生','禾苗','小陶','阿芦','山果','阿川','小满'][e.variant%12]} · ${ACTIVITY_NAMES[e.activity??'rest']}`;const names=ELEMENTS[e.kind].names;return names[e.variant%names.length];}
+export function appearanceFor(seed:number,archetypeId=seed%10){const r=random(seed),a=archetypeId%10;return{archetype:a,base:a>=7?'elder':'young',skin:Math.floor(r()*6),hair:a>=8?4:Math.floor(r()*7),hairstyle:a,garment:[0,1,3,2,0,2,3,1,2,0][a],cloth:Math.floor(r()*8),height:[.85,.77,.83,.73,.88,.78,.86,.83,.76,.82][a]+r()*.025,width:[.88,1.02,.92,.95,1.17,1.12,.91,1.12,.94,1.08][a],head:[.95,1.07,.96,1.03,1.05,1.08,.95,1.04,1.02,1.08][a]} as const;}
+export function summaries(world:World,settlementId?:string){const elements=world.elements.filter(e=>!settlementId||e.settlementId===settlementId);return{types:new Set(elements.map(e=>e.kind)).size,people:elements.filter(e=>e.kind==='person').length,homes:elements.filter(e=>e.kind==='shelter').length,beds:elements.reduce((n,e)=>n+capacity(e),0),plants:elements.filter(e=>['field','plant'].includes(definition(e.kind).group)).length,animals:elements.filter(e=>isAnimal(e.kind)).length,villages:activeSettlements(world).length};}
+function chooseKind(world:World,s:Settlement,r:()=>number,excluded:Set<ElementKind>):ElementKind{
+ const stats=summaries(world,s.id),elements=world.elements.filter(e=>e.settlementId===s.id),free=stats.beds-stats.people,cap=POPULATION_LIMITS[s.role];
+ const recent=world.events.slice(-12).map(e=>world.elements.find(x=>x.id===e.elementId)!.kind),last=recent.at(-1);
+ const allowed=(kind:ElementKind)=>!excluded.has(kind)&&!recent.slice(-7).includes(kind);
+ const canPerson=free>0&&foodCapacity(world,s.id)>stats.people&&stats.people<cap&&summaries(world).people<POPULATION_LIMITS.world;
+ if(allowed('shelter')&&stats.people<cap&&free<Math.max(2,Math.ceil(stats.people*.15)))return'shelter';
+ if(allowed('person')&&canPerson&&(stats.people<10||!recent.includes('person')))return'person';
+ const recentGroups=recent.slice(-2).map(k=>definition(k).group);
+ const entries:[ElementKind,number][]=[];
+ for(const kind of ELEMENT_KINDS){const def=definition(kind),count=elements.filter(e=>e.kind===kind).length,total=world.elements.filter(e=>e.kind===kind).length;
+  if(stallKindForElement(kind)||!allowed(kind)||kind===last||def.requires?.some(k=>!elements.some(e=>e.kind===k)))continue;
+  if((def.unlockAt??0)>world.events.length+1)continue;
+  if(def.resource==='salt'&&world.theme!=='wetland')continue;
+  if(recentGroups.length===2&&recentGroups.every(g=>g===def.group))continue;
+  let w=def.group==='field'?4:def.group==='plant'?2.5:1.8;
+  if(kind==='person')w=canPerson?18:0;
+  if(kind==='shelter')w=stats.people<cap&&free<Math.max(3,Math.ceil(stats.people*.2))?50:0;
+  if(def.max&&count>=def.max)w=0;
+  if(def.group==='building'&&(s.role==='satellite'&&elements.filter(e=>definition(e.kind).group==='building').length>=3))w=0;
+  if(isAnimal(kind)&&(world.elements.filter(e=>isAnimal(e.kind)).length>=32||elements.filter(e=>isAnimal(e.kind)).length>=(s.role==='main'?12:6)))w=0;
+  if(kind!=='person'&&kind!=='shelter'&&total===0)w*=30;
+  else if(count===0)w*=1.5;else w/=1+count*.9;
+  if((def.food??0)>0&&foodCapacity(world,s.id)<stats.people+4)w*=4;
+  if(['feeder','trough','corral'].includes(kind)&&count===0)w*=2;
+  if(isAnimal(kind)&&!recent.some(k=>isAnimal(k)))w*=8;
+  if(w>0)entries.push([kind,w]);
+ }
+ if(!entries.length)throw Error('没有合适的新元素');let n=r()*entries.reduce((n,[,w])=>n+w,0);for(const[k,w]of entries){n-=w;if(n<=0)return k;}return entries.at(-1)![0];
 }
-
-export function riverX(z: number, seed: number) {
-  const shift = ((seed % 11) - 5) * 0.08;
-  return Math.sin(z * 0.35 + seed * 0.002) * 0.75 + z * 0.18 + shift;
+function makeElement(world:World,s:Settlement,kind:ElementKind,id:string,at:number,forcedVariant?:number,activity?:Activity){const r=random(hash(id)^world.seed),e:WorldElement={id,kind,x:0,z:0,rotation:0,variant:forcedVariant??Math.floor(r()*2147483647),model:Math.floor(r()*3),boundary:[],createdAt:at,settlementId:s.id,districtId:'',access:{x:0,z:0}};
+ if(kind==='shelter'&&forcedVariant===undefined){const homes=world.elements.filter(e=>e.kind==='shelter'&&e.settlementId===s.id),preference=s.habitat==='shore'?[2,1,5,0,4,3]:s.habitat==='forest'?[0,5,1,4,2,3]:[3,0,4,1,5,2];e.variant=preference.sort((a,b)=>homes.filter(h=>h.variant%6===a).length-homes.filter(h=>h.variant%6===b).length)[0];}
+ if(kind==='person'){const count=world.elements.filter(e=>e.kind==='person').length;e.archetypeId=shuffled(Array.from({length:10},(_,i)=>i),world.seed+Math.floor(count/10)*613)[count%10];e.activity=activity??shuffled([...ACTIVITIES],s.seed)[count%ACTIVITIES.length];const homes=world.elements.filter(h=>h.settlementId===s.id&&capacity(h)>world.elements.filter(p=>p.homeId===h.id).length).sort((a,b)=>world.elements.filter(p=>p.homeId===a.id).length/capacity(a)-world.elements.filter(p=>p.homeId===b.id).length/capacity(b));if(!homes.length)throw Error('需要先准备居所');e.homeId=homes[0].id;}
+ if(stallKindForElement(kind))e.boundary=[{x:-.76,z:-.48},{x:.76,z:-.48},{x:.76,z:.56},{x:-.76,z:.56}];
+ if(isField(kind)){e.shape=FIELD_SHAPES[(hash(id)+s.seed)%FIELD_SHAPES.length];if(kind==='rice'||kind==='lotus')e.shape=['cove','paddy','contour'][e.variant%3] as FieldShape;e.boundary=outline(e.shape,e.variant,elementRadius(e));}
+ const path=placeElement(world,e);return{element:e,path};}
+function append(world:World,s:Settlement,kind:ElementKind,id:string,at:number,variant?:number,activity?:Activity){if(isCrossing(kind)||kind==='canoeLanding'||kind==='cargoCanoe'){const e:WorldElement={id,kind,x:0,z:0,rotation:0,variant:variant??hash(id),model:hash(id)%3,boundary:[],createdAt:at,settlementId:s.id,districtId:'',access:{x:0,z:0}};return kind==='canoeLanding'?appendLanding(world,e,s):kind==='cargoCanoe'?appendCargoCanoe(world,e,s):appendCrossing(world,e,s);}const{element,path}=makeElement(world,s,kind,id,at,variant,activity);return{...world,elements:[...world.elements,element],scenery:world.scenery.filter(t=>isAnimal(kind)||['plant','natural'].includes(definition(kind).group)||Math.hypot(t.x-element.x,t.z-element.z)>elementRadius(element)+.65),paths:path?[...world.paths,path]:world.paths};}
+function event(world:World,before:World,id:string,at:number,s:Settlement,kind:GrowthEvent['kind']):World{const added=world.elements.filter(e=>!before.elements.some(v=>v.id===e.id)),last=before.elements.find(e=>e.id===before.events.at(-1)?.elementId)?.kind,primary=added.find(e=>e.kind!==last)??added[0];return ensureMarkets({...world,events:[...before.events,{id,at,elementId:primary.id,elementIds:added.map(e=>e.id),kind,settlementId:s.id,focus:kind==='founding'?s.center:{x:primary.x,z:primary.z},message:kind==='founding'?`${s.name}诞生，2位开拓者正沿路前往`:`${elementName(primary)}，出现在${s.name}`,number:before.events.length+1}]},[],false);}
+export function grow(world:World,id:string,at=Date.now()):World{if(world.events.some(e=>e.id===id))return world;const main=world.settlements[0],next=world.settlements.find(s=>s.foundedAt===null),thresholds=[24,56,96,144];
+ if(next&&world.events.length+1>=thresholds[next.order-1]&&summaries(world,main.id).people>=10){const s={...next,foundedAt:at};let w={...world,settlements:world.settlements.map(v=>v.id===s.id?s:v),paths:[...world.paths,...villagePaths(s)]};w={...w,bridges:[...w.bridges,...activeLinks(w).flatMap(l=>l.bridge&&!w.bridges.some(b=>b.x===l.bridge!.x&&b.z===l.bridge!.z)?[l.bridge]:[])]};const food=s.habitat==='shore'?'rice':s.habitat==='forest'?'berries':'vegetables';for(const[k,i]of(['shelter','fire',food,'person','person']as ElementKind[]).map((k,i)=>[k,i]as const)){try{w=append(w,s,k,`element-${id}-${i}`,at,undefined,k==='person'?i===3?'harvest':'cook':undefined);}catch{if(k===food)w=append(w,s,'berries',`element-${id}-${i}`,at);else throw Error('营地配套尚未准备好');}}
+ w={...w,elements:w.elements.map(e=>e.kind==='person'&&e.settlementId===s.id?{...e,originSettlementId:main.id}:e)};return event(w,world,id,at,s,'founding');}
+ const r=random(hash(id)^world.seed),active=activeSettlements(world),satellites=active.slice(1),preferred=satellites.length&&r()>.6?satellites[Math.floor(r()*satellites.length)]:main;for(const s of[preferred,...active.filter(s=>s.id!==preferred.id)]){const excluded=new Set<ElementKind>();for(let i=0;i<Object.keys(ELEMENTS).length;i++){let kind:ElementKind;try{kind=chooseKind(world,s,r,excluded);}catch{break;}try{return event(append(world,s,kind,`element-${id}`,at),world,id,at,s,'element');}catch{excluded.add(kind);}}}throw Error('聚落周围暂时没有合适的空地');}
+export function createWorld(seed:number,name:string,createdAt=Date.now(),id=`world-${seed}`):World{const plan=settlementPlan(seed);let world:World={id,layoutVersion:2,...(isLivingTerrain(seed)?{profile:'living' as const,terrainVersion:2 as const}:{}),environment:initialEnvironment(),scenery:[],seed,theme:themeFor(seed),name,createdAt,events:[],elements:[],settlements:plan.settlements,links:plan.links,paths:villagePaths(plan.settlements[0]),bridges:[]};world=ensureMarkets(world);const s=world.settlements[0],initial:ElementKind[]=['shelter','shelter',...(isLivingTerrain(seed)?['shelter' as const]:[]),'fire','pottery','baskets','drying','vegetables','rice','orchard','berries','flowers','herbs','waterSteps','laundry','clothesline','corral','feeder','trough','sheep','dog','granary','grindingStone','millet',...(isLivingTerrain(seed)?['clayPit','fishingNet','canoeLanding','cargoCanoe','loomHut','flax'] as ElementKind[]:[]),'person','person','person','person','person','person',...(isLivingTerrain(seed)?['person','person'] as ElementKind[]:[])];const activities:Activity[]=['plant','wash','grind','cook','weave','feed'];let person=0,home=0;for(let i=0;i<initial.length;i++){const k=initial[i];try{world=append(world,s,k,`initial-${seed}-${i}`,createdAt,k==='shelter'?[4,1,3][home++]:undefined,k==='person'?activities[person++]:undefined);}catch(err){if(k==='rice'||k==='herbs')world=append(world,s,'vegetables',`initial-${seed}-${i}`,createdAt);else if(['shelter','person','fire','vegetables'].includes(k))throw err;}}world=ensureMarkets(world);world.scenery=seedScenery(world);return world;}
+export function createFreshWorld(theme:TerrainTheme,name:string,id:string){for(let i=0;i<4;i++)try{return createWorld(freshSeed(theme),name,Date.now(),id);}catch{}return createWorld(WORLD_PRESETS.find(p=>p.theme===theme)!.seed,name,Date.now(),id);}
+export function createSave():Save{return{version:5,activeId:'world-plain',worlds:WORLD_PRESETS.map(p=>createFreshWorld(p.theme,p.name,`world-${p.theme}`))};}
+export function stageFor(total:number){if(total<12)return{name:'初生营地',next:12,index:0,start:0};if(total<48)return{name:'生息村落',next:48,index:1,start:12};if(total<96)return{name:'大部落',next:96,index:2,start:48};return{name:'繁荣聚落',next:null,index:3,start:96};}
+function validInfrastructure(world:World){
+ const point=(p:Point|undefined)=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+ const bridgeIds=new Set<string>();
+ for(const b of world.bridges){
+  if(!(b.length>0)||(b.width!==undefined&&(!Number.isFinite(b.width)||b.width<=0))||(b.deckHeight!==undefined&&!Number.isFinite(b.deckHeight)))return false;
+  if(b.id){if(bridgeIds.has(b.id)||!world.elements.some(e=>e.id===b.id&&isCrossing(e.kind)))return false;bridgeIds.add(b.id);}
+ }
+ for(const e of world.elements){
+  const i=e.infrastructure;
+  if(i&&(!point(i.endA)||!point(i.endB)||!Number.isFinite(i.deckHeight)||Math.hypot(i.endA.x-i.endB.x,i.endA.z-i.endB.z)<.1))return false;
+  if(isCrossing(e.kind)&&(!i||!world.bridges.some(b=>b.id===e.id&&b.kind===e.kind)))return false;
+  if(e.kind==='canoeLanding'&&!i)return false;
+  if(e.kind==='cargoCanoe'&&!world.elements.some(d=>d.id===e.parentId&&d.kind==='canoeLanding'&&d.settlementId===e.settlementId))return false;
+ }
+ return true;
 }
+export function parseSave(raw:string|null):Save|null{try{if(!raw)return null;const data=JSON.parse(raw)as Save;if(data.version!==5||data.worlds?.length!==3||!data.worlds.some(w=>w.id===data.activeId))return null;const worldIds=new Set<string>();for(const w of data.worlds){for(const e of [...(w.elements??[]),...(w.plan?.lots??[]).map(l=>l.element)])if((e as {kind:string}).kind==='waterwheel')Object.assign(e,{kind:'waterSteps'});if(w.layoutVersion!==2||worldIds.has(w.id)||!Number.isInteger(w.seed)||themeFor(w.seed)!==w.theme||!Array.isArray(w.settlements)||w.settlements.length<3||w.settlements.length>5||!Array.isArray(w.elements)||!Array.isArray(w.links)||!Array.isArray(w.paths)||!Array.isArray(w.events)||!Array.isArray(w.bridges))return null;if(!validEnvironment(w.environment)||!Array.isArray(w.scenery)||w.scenery.length>700)return null;const trees=new Set<string>();for(const t of w.scenery){if(typeof t.id!=='string'||trees.has(t.id)||![t.x,t.z,t.scale,t.rotation].every(Number.isFinite)||t.scale<=0||!Number.isInteger(t.species)||t.species<0||t.species>9||!Number.isInteger(t.model)||t.model<0||t.model>2)return null;trees.add(t.id);}worldIds.add(w.id);const villages=new Set<string>();for(const s of w.settlements){if(villages.has(s.id)||![s.center?.x,s.center?.z,s.angle,s.seed,s.radius].every(Number.isFinite)||!Array.isArray(s.homeLots)||s.homeLots.some(p=>![p.x,p.z].every(Number.isFinite))||!Array.isArray(s.patches)||s.patches.some(p=>![p.center?.x,p.center?.z,p.angle].every(Number.isFinite)))return null;villages.add(s.id);}const ids=new Set<string>();for(const e of w.elements){if(ids.has(e.id)||!Object.hasOwn(ELEMENTS,e.kind)||!villages.has(e.settlementId)||!Number.isInteger(e.variant)||e.variant<0||!Number.isInteger(e.model)||e.model<0||e.model>2||!Array.isArray(e.boundary)||e.boundary.length<3||(isField(e.kind)&&(!e.shape||!FIELD_SHAPES.includes(e.shape)||e.boundary.length<9))||e.boundary.some(p=>![p.x,p.z].every(Number.isFinite))||![e.x,e.z,e.access?.x,e.access?.z,e.rotation,e.createdAt].every(Number.isFinite))return null;ids.add(e.id);if(e.enclosureId){const pen=w.elements.find(p=>p.id===e.enclosureId&&p.kind==='corral'&&p.settlementId===e.settlementId);if(!isAnimal(e.kind)||!pen||!pointInside(e,elementBoundary(pen)))return null;}if(e.kind==='person'&&(!Object.hasOwn(ACTIVITY_NAMES,e.activity!)||!Number.isInteger(e.archetypeId)||e.archetypeId!<0||e.archetypeId!>9||!w.elements.some(h=>h.id===e.homeId&&h.kind==='shelter'&&h.settlementId===e.settlementId)))return null;}if(w.settlements[0].role!=='main'||w.settlements[0].foundedAt===null||w.bridges.some(b=>![b.x,b.z,b.length,b.rotation].every(Number.isFinite)))return null;for(const village of activeSettlements(w)){const stats=summaries(w,village.id);if(stats.people>POPULATION_LIMITS[village.role]||stats.people>foodCapacity(w,village.id))return null;}for(const h of w.elements.filter(e=>e.kind==='shelter'))if(w.elements.filter(p=>p.homeId===h.id).length>capacity(h))return null;const events=new Set<string>();for(const e of w.events){if(events.has(e.id)||!ids.has(e.elementId)||!Array.isArray(e.elementIds)||e.elementIds.some(id=>!ids.has(id))||!villages.has(e.settlementId)||!Number.isFinite(e.at)||![e.focus?.x,e.focus?.z].every(Number.isFinite))return null;events.add(e.id);}const validPoints=(points:Point[])=>Array.isArray(points)&&points.length>0&&points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z));if(!validMarkets(w))return null;for(const p of w.paths)if(!validPoints(p.points)||!villages.has(p.settlementId)||(p.surface!==undefined&&!validPathSurface(p.surface)))return null;for(const l of w.links){if(!villages.has(l.from)||!villages.has(l.to)||!['walk','water','bridge'].includes(l.mode)||!validPoints(l.points))return null;if(l.mode==='water'&&(!validPoints(l.landA)||!validPoints(l.landB)||![l.dockA?.land?.x,l.dockA?.land?.z,l.dockA?.water?.x,l.dockA?.water?.z,l.dockB?.land?.x,l.dockB?.land?.z,l.dockB?.water?.x,l.dockB?.water?.z].every(Number.isFinite)))return null;}if(!validInfrastructure(w)||summaries(w).people>POPULATION_LIMITS.world)return null;}if(new Set(data.worlds.map(w=>w.theme)).size!==3)return null;return{...data,worlds:data.worlds.map(w=>repairScenery(ensureMarkets(w.environment.weatherOverride==='mist'?{...w,environment:{...w.environment,weatherOverride:'cloudy'}}:w)))};}catch{return null;}}
 
-export function islandRadius(angle: number, seed: number) {
-  return 6.8 + Math.sin(angle * 3 + seed) * 0.4 + Math.cos(angle * 5 + seed * 0.1) * 0.22;
-}
-
-export function placements(seed: number): Placement[] {
-  const rand = random(seed);
-  const result: Placement[] = [];
-  // A stable, shuffled set of lots keeps old buildings in place as the village grows.
-  const candidates: Placement[] = [];
-  for (let z = -4.6; z <= 4.6; z += 1.8) {
-    for (let x = -4.6; x <= 4.6; x += 1.9) {
-      const px = x + (rand() - 0.5) * 0.5;
-      const pz = z + (rand() - 0.5) * 0.5;
-      if (Math.hypot(px, pz) > 5.45 || Math.abs(px - riverX(pz, seed)) < 1.08) continue;
-      if (Math.hypot(px + 1.25, pz - 0.65) < 1.15) continue;
-      if (px < -3.1 && pz > 0.7) continue; // Shared crop plots.
-      if (px < -2.7 && pz < -3) continue; // Memory grove.
-      candidates.push({ x: px, z: pz, rotation: (rand() - 0.5) * 0.3, variant: Math.floor(rand() * 4) });
-    }
-  }
-  while (candidates.length) result.push(candidates.splice(Math.floor(rand() * candidates.length), 1)[0]);
-  const first: Placement[] = [];
-  for (const [side, half] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-    const index = result.findIndex(p => Math.sign(p.x - riverX(p.z, seed)) === side && Math.sign(p.z) === half);
-    if (index >= 0) first.push(result.splice(index, 1)[0]);
-  }
-  return [...first, ...result];
-}
-
-export function counts(world: World): Record<TaskType, number> {
-  const total = { feature: 0, fix: 0, refactor: 0, docs: 0, test: 0 };
-  for (const event of world.events) total[event.type]++;
-  return total;
-}
-
-export function stageFor(total: number) {
-  if (total < 8) return { name: '初生营地', next: 8, index: 0, start: 0 };
-  if (total < 20) return { name: '溪畔村落', next: 20, index: 1, start: 8 };
-  if (total < 40) return { name: '丰饶聚落', next: 40, index: 2, start: 20 };
-  return { name: '繁荣家园', next: null, index: 3, start: 40 };
-}
-
-export function completeTask(world: World, type: TaskType, id: string, at = Date.now()): World {
-  if (world.events.some(event => event.id === id)) return world;
-  const c = counts(world);
-  const messages: Record<TaskType, string[]> = {
-    feature: ['一座新草屋落成了', '村落迎来了一处新院落', '又一个想法有了自己的家'],
-    fix: ['溪边的小路铺上了石头', '一段石径变得更好走了', '村民脚下的路更平整了'],
-    refactor: ['木桥多了一道牢靠的护栏', '溪上的木桥变得更宽了', '桥边添上了新的木桩'],
-    docs: ['一块记事碑立在了树下', '新的故事被刻进了石头里', '记事林又留下了一段知识'],
-    test: ['村落添上了一段新围栏', '木桩守护着这片小小家园', '田野边的围栏更完整了'],
-  };
-  const homeCapacity = placements(world.seed).length - 5;
-  const homeDetails = ['草屋添上了一处新门廊', '一处院落变得更温暖了', '家门口又多了一点新生活'];
-  const message = type === 'feature' && c.feature >= homeCapacity ? homeDetails[(c.feature - homeCapacity) % homeDetails.length]
-    : type === 'test' && c.test >= 15 ? '围栏添上了更牢靠的支撑'
-    : type === 'docs' && c.docs >= 15 ? '一段新的知识刻进了记事碑'
-    : messages[type][c[type] % 3];
-  const event: TaskEvent = { id, type, at, number: world.events.length + 1, message };
-  return { ...world, events: [...world.events, event] };
-}
-
-export function createSave(): Save {
-  const worlds = WORLD_PRESETS.map(p => ({ id: `world-${p.seed}`, seed: p.seed, name: p.name, events: [], createdAt: Date.now() }));
-  return { version: 1, activeId: worlds[0].id, worlds };
-}
-
-export function parseSave(raw: string | null): Save | null {
-  try {
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (data.version !== 1 || !Array.isArray(data.worlds) || data.worlds.length !== WORLD_PRESETS.length) return null;
-    for (const preset of WORLD_PRESETS) {
-      const world = data.worlds.find((w: World) => w.id === `world-${preset.seed}`);
-      if (!world || world.seed !== preset.seed || typeof world.name !== 'string' || !Array.isArray(world.events)) return null;
-      const ids = new Set<string>();
-      if (!world.events.every((e: TaskEvent) => {
-        if (!e || typeof e.id !== 'string' || ids.has(e.id) || !Object.hasOwn(TASKS, e.type) || typeof e.message !== 'string' || !Number.isFinite(e.at)) return false;
-        ids.add(e.id);
-        return true;
-      })) return null;
-    }
-    if (!data.worlds.some((w: World) => w.id === data.activeId)) return null;
-    return data as Save;
-  } catch { return null; }
-}
+export const appendElement=append;

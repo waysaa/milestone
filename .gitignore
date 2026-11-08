@@ -8,3 +8,8 @@ coverage/
 .env
 .env.*
 !.env.example
+docs/qa/
+designs/**/qa/
+designs/baselines/
+designs/**/source-baseline/
+*.optimized

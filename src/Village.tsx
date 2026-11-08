@@ -1,473 +1,111 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, Component, type ReactNode } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import {zoomCamera} from './cameraControls';
+import {planePoint} from './pixelProjection';
+import {Sculpt,ART_MATERIAL} from './art';
+import {fromPlane} from './pixelProjection';
+import {designedRoads} from './roadDesign';
+import {fitPixelCamera} from './pixelRenderer';
+import {clampPlanView} from './worldPlan';
+import {VillageRuntime,retainedRuntimeFor} from './villageRuntime';
+import {PixelVillage} from './PixelVillage';
+import {MarketView} from './MarketView';
+import {marketsFor} from './markets';
+import type {VisualStyle} from './visualStyle';
+import {isMainVillage} from './mainVillageWorld';
+import type {VillageSimulation} from './simulation';
+import {VillageGround} from './VillageGround';
+import {FieldCommons} from './FieldCommons';
+import {Environment} from './Atmosphere';
+import {Component,Suspense,useEffect,useMemo,useRef,useState,type ReactNode,type RefObject} from 'react';
+import {Canvas,useFrame,useThree} from '@react-three/fiber';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { counts, islandRadius, placements, random, riverX, type World, type TaskType } from './world';
-
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const ROCK = new THREE.IcosahedronGeometry(1, 0);
-const ROUND = new THREE.IcosahedronGeometry(1, 1);
-const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 7);
-const CONE = new THREE.ConeGeometry(1, 1, 5);
-const materials = new Map<string, THREE.MeshStandardMaterial>();
-function material(color: string) {
-  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.94, flatShading: true }));
-  return materials.get(color)!;
-}
-type V3 = [number, number, number];
-function Part({ color, at = [0, 0, 0], size = [1, 1, 1], turn = [0, 0, 0], shape = 'box' }: { color: string; at?: V3; size?: V3; turn?: V3; shape?: 'box' | 'rock' | 'round' | 'cylinder' | 'cone' }) {
-  const geo = { box: BOX, rock: ROCK, round: ROUND, cylinder: CYLINDER, cone: CONE }[shape];
-  return <mesh position={at} scale={size} rotation={turn} geometry={geo} material={material(color)} castShadow receiveShadow />;
-}
-
-const ROOF = (() => {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.75, 0); shape.lineTo(0.75, 0); shape.lineTo(0, 0.72); shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.42, bevelEnabled: false });
-  geo.translate(0, 0, -0.71);
-  return geo;
-})();
-
-const THATCH = (() => {
-  const rand = random(74);
-  const parts: THREE.BufferGeometry[] = [];
-  const palette = ['#e8b044', '#edb94e', '#e0a339', '#efbc56'].map(c => new THREE.Color(c));
-  for (const side of [-1, 1]) for (let row = 0; row < 3; row++) for (let tile = 0; tile < 7; tile++) {
-    const d = 0.15 + row * 0.255;
-    const part = new THREE.BoxGeometry(0.43 + rand() * 0.055, 0.055, 0.222 + rand() * 0.015);
-    part.rotateZ(-side * 0.765);
-    part.translate(side * d, 0.75 - d * 0.96 + row * 0.018, (tile - 3) * 0.21 + (row % 2) * 0.01);
-    const color = palette[Math.floor(rand() * palette.length)], colors: number[] = [];
-    for (let i = 0; i < part.getAttribute('position').count; i++) colors.push(color.r, color.g, color.b);
-    part.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    parts.push(part);
-  }
-  const result = mergeGeometries(parts)!;
-  parts.forEach(p => p.dispose());
-  return result;
-})();
-const THATCH_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
-
-function Arrival({ children, born }: { children: ReactNode; born: boolean }) {
-  const ref = useRef<THREE.Group>(null);
-  const start = useRef<number | null>(null);
-  useEffect(() => { start.current = null; if (!born) ref.current?.scale.setScalar(1); }, [born]);
-  useFrame(({ clock }) => {
-    if (!born || !ref.current) return;
-    if (start.current === null) start.current = clock.elapsedTime;
-    const t = Math.min((clock.elapsedTime - start.current) / 0.75, 1);
-    const s = t === 1 ? 1 : 1 - Math.pow(1 - t, 3) + Math.sin(t * Math.PI) * 0.12;
-    ref.current.scale.setScalar(Math.max(s, 0.01));
-  });
-  return <group ref={ref}>{children}</group>;
+import {Terrain,Stream,Scenery,GroundCover,Part,groundHeight} from './Landscape';
+import {ElementView,SpawnBeacon} from './Elements';
+import {Residents} from './Residents';
+import {settlementCenter} from './terrain';
+import {activeLinks,activeSettlements} from './settlement';
+import {samplePolyline,pathHeight,onBridge} from './navigation';
+import {Landings} from './Transport';
+import {elementName,type World,type GrowthEvent} from './world';
+const CAMERA_OFFSET=new THREE.Vector3(55,66,80),Y_AXIS=new THREE.Vector3(0,1,0);
+function scenePoint(x:number,y:number,z:number){return new THREE.Vector3(x,y+.1,z).applyAxisAngle(Y_AXIS,-.16);}
+function Camera({world,closeView,focusId,event,reducedMotion,runtime,viewRevision=0}:{viewRevision?:number;runtime:VillageRuntime;world:World;closeView:boolean;focusId:string;event:GrowthEvent|undefined;reducedMotion:boolean}){
+ const{camera,size,invalidate,gl}=useThree(),focus=useRef(new THREE.Vector3()),goal=useRef<THREE.Vector3|null>(null),initialized=useRef(false);
+ const live=useRef({world,closeView,focusId,event,viewRevision});live.current={world,closeView,focusId,event,viewRevision};
+ const targetFor=(x:number,y:number)=>{const p=fromPlane(x,y);return scenePoint(p.x,-.1,p.z);};
+ const base=()=>fitPixelCamera(live.current.world,size.width,size.height,false,live.current.world.settlements[0].id,null);
+ const current=()=>{const saved=runtime.view,b=base();return{x:saved?.x??b.x,y:saved?.y??b.y,scale:b.scale*(saved?.zoom??1),width:size.width,height:size.height};};
+ const setView=(view:{x:number;y:number;scale:number;width:number;height:number},animate=false)=>{const l=live.current,bounded=clampPlanView(l.world,view.x,view.y,{...view,close:l.closeView}),target=targetFor(bounded.x,bounded.y);runtime.view={context:`${l.closeView}:${l.focusId}:${l.viewRevision}`,x:bounded.x,y:bounded.y,zoom:view.scale/base().scale};
+  if(camera instanceof THREE.OrthographicCamera){camera.zoom=view.scale;camera.updateProjectionMatrix();}
+  if(animate&&!reducedMotion&&initialized.current)goal.current=target;else{focus.current.copy(target);goal.current=null;}
+  initialized.current=true;camera.position.copy(CAMERA_OFFSET).add(focus.current);camera.lookAt(focus.current);camera.updateMatrixWorld();invalidate();
+ };
+ useEffect(()=>{const context=`${closeView}:${focusId}:${viewRevision}`,saved=runtime.view,view=saved?.context===context?current():fitPixelCamera(world,size.width,size.height,closeView,focusId,null);
+  if(event&&!world.growthBatch){const p=planePoint(event.focus.x,groundHeight(event.focus.x,event.focus.z,world.seed)+.1,event.focus.z),x=size.width/2+(p.x-view.x)*view.scale,y=size.height/2-(p.y-view.y)*view.scale;if(x<80||x>size.width-80||y<125||y>size.height-150){view.x=p.x;view.y=p.y;}}
+  setView(view,true);
+ },[world.seed,world.elements,runtime,closeView,focusId,event?.id,viewRevision,size.width,size.height]);
+ useFrame((_,dt)=>{if(!goal.current)return;focus.current.lerp(goal.current,1-Math.exp(-Math.min(dt,.08)*8));camera.position.copy(CAMERA_OFFSET).add(focus.current);camera.lookAt(focus.current);camera.updateMatrixWorld();if(focus.current.distanceTo(goal.current)<.01)goal.current=null;invalidate();});
+ useEffect(()=>{const canvas=gl.domElement;let drag:{id:number;x:number;y:number;startX:number;startY:number;moved:boolean}|null=null,suppress=false;
+  const down=(e:PointerEvent)=>{if(e.button!==0)return;canvas.focus({preventScroll:true});drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};};
+  const move=(e:PointerEvent)=>{if(!drag||drag.id!==e.pointerId)return;drag.moved ||=Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>6;if(drag.moved){const c=current();setView({...c,x:c.x-(e.clientX-drag.x)/c.scale,y:c.y+(e.clientY-drag.y)/c.scale});canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';e.preventDefault();e.stopImmediatePropagation();}drag.x=e.clientX;drag.y=e.clientY;};
+  const up=(e:PointerEvent)=>{if(!drag)return;suppress=drag.moved;drag=null;canvas.style.cursor='grab';if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);};
+  const click=(e:MouseEvent)=>{if(suppress){e.preventDefault();e.stopImmediatePropagation();suppress=false;}};
+  const zoom=(factor:number,pointer?:{x:number;y:number})=>setView(zoomCamera(live.current.world,current(),factor,base().scale,pointer));
+  const wheel=(e:WheelEvent)=>{e.preventDefault();const r=canvas.getBoundingClientRect();zoom(Math.exp(-e.deltaY*(e.ctrlKey?.012:.0015)),{x:e.clientX-r.left,y:e.clientY-r.top});};
+  const zoomEvent=(e:Event)=>zoom((e as CustomEvent<{factor:number}>).detail.factor);
+  const key=(e:KeyboardEvent)=>{const c=current(),moves:Record<string,[number,number]>={ArrowLeft:[-.65,0],ArrowRight:[.65,0],ArrowUp:[0,.65],ArrowDown:[0,-.65]};if(moves[e.key]){e.preventDefault();setView({...c,x:c.x+moves[e.key][0],y:c.y+moves[e.key][1]});}else if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?1/1.2:1.2);}else if(e.key==='Home'){e.preventDefault();dispatchEvent(new Event('village-recenter'));}};
+  canvas.style.cursor='grab';canvas.tabIndex=0;canvas.setAttribute('aria-label','原野画布，可拖动、滚轮或双指缩放，Home 键返回主村');
+  canvas.addEventListener('pointerdown',down,true);canvas.addEventListener('pointermove',move,true);canvas.addEventListener('pointerup',up,true);canvas.addEventListener('pointercancel',up,true);canvas.addEventListener('click',click,true);canvas.addEventListener('wheel',wheel,{passive:false});canvas.addEventListener('keydown',key);addEventListener('village-zoom',zoomEvent);
+  return()=>{canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointermove',move,true);canvas.removeEventListener('pointerup',up,true);canvas.removeEventListener('pointercancel',up,true);canvas.removeEventListener('click',click,true);canvas.removeEventListener('wheel',wheel);canvas.removeEventListener('keydown',key);removeEventListener('village-zoom',zoomEvent);};
+ },[camera,gl,runtime,size.width,size.height,reducedMotion]);return null;
 }
 
-const House = memo(function House({ x, z, variant, rotation, born, upgrade, onSelect }: { x: number; z: number; variant: number; rotation: number; born: boolean; upgrade: number; onSelect: () => void }) {
-  const wall = ['#cbac7c', '#d8b886', '#bfa27b', '#d9bf98'][variant];
-  const straw = ['#e7b64e', '#dba446', '#edbe63', '#d8a64c'][variant];
-  return <group position={[x, 0.15, z]} rotation={[0, rotation, 0]} onClick={e => { e.stopPropagation(); onSelect(); }}>
-    <Arrival born={born}>
-      <Part color="#a58a66" at={[0, 0.045, 0]} size={[1.16, 0.1, 1.06]} />
-      <Part color={wall} at={[0, 0.48, 0]} size={[1.02, 0.88, 0.98]} />
-      <mesh geometry={ROOF} position={[0, 0.91, 0]} material={material(straw)} castShadow receiveShadow />
-      <mesh geometry={THATCH} position={[0, 0.91, 0]} material={THATCH_MATERIAL} castShadow receiveShadow />
-      {[-0.48, 0.48].flatMap(x => [-0.48, 0.48].map(z => <Part key={`${x}-${z}`} color="#836341" at={[x, 0.5, z]} size={[0.075, 0.95, 0.07]} />))}
-      <Part color="#71533a" at={[0, 0.34, 0.501]} size={[0.28, 0.62, 0.018]} />
-      <Part color="#a17b4e" at={[-0.16, 0.36, 0.53]} size={[0.055, 0.7, 0.07]} />
-      <Part color="#a17b4e" at={[0.16, 0.36, 0.53]} size={[0.055, 0.7, 0.07]} />
-      <Part color="#997145" at={[0, 0.69, 0.53]} size={[0.4, 0.06, 0.07]} />
-      <Part color="#66523c" at={[0.516, 0.56, 0.05]} size={[0.018, 0.23, 0.23]} />
-      <Part color="#9e7948" at={[0.54, 0.56, 0.05]} size={[0.04, 0.27, 0.035]} />
-      <Part color="#a47b4d" at={[0, 1.65, 0]} size={[0.065, 0.065, 1.56]} />
-      {[-0.65, 0.65].map(z => <group key={z}>
-        <Part color="#86603c" at={[0, 1.68, z]} size={[0.055, 0.38, 0.055]} turn={[0, 0, 0.8]} />
-        <Part color="#86603c" at={[0, 1.68, z]} size={[0.055, 0.38, 0.055]} turn={[0, 0, -0.8]} />
-      </group>)}
-      <Part color="#ac744d" at={[0.43, 0.15, 0.7]} size={[0.12, 0.16, 0.12]} shape="round" />
-      <Part color="#795c3d" at={[0.43, 0.29, 0.7]} size={[0.055, 0.028, 0.055]} shape="cylinder" />
-      {variant % 2 === 0 && <group position={[-0.75, 0.1, 0.15]}>
-        {[0, 1, 2].map(i => <Part key={i} color="#b48a55" at={[0, i * 0.09, 0]} size={[0.07, 0.38, 0.07]} shape="cylinder" turn={[Math.PI / 2, 0, 0]} />)}
-      </group>}
-      {upgrade > 0 && <group>
-        <Part color="#ae8554" at={[0, 0.065, 0.78]} size={[0.83, 0.08, 0.52]} />
-        <Part color={['#c9a26b', '#a9ac75', '#c58d6c'][Math.floor((upgrade - 1) / 3) % 3]} at={[0, 0.85, 0.77]} size={[0.9, 0.06, 0.58]} turn={[0.13, 0, 0]} />
-        {[-0.39, 0.39].map(x => <Part key={x} color="#9f784c" at={[x, 0.45, 1]} size={[0.045, 0.8, 0.045]} />)}
-      </group>}
-      {upgrade > 1 && [-0.38, 0.38].map(x => <group key={x} position={[x, 0.12, 1.12]}><Part color="#a87851" size={[0.09, 0.1, 0.09]} shape="cylinder" /><Part color="#87964d" at={[0, 0.11, 0]} size={[0.12, 0.12, 0.12]} shape="rock" /></group>)}
-      {upgrade > 2 && <Part color="#9d987b" at={[-0.72, 0.08, 0.7]} size={[0.29, 0.05, 0.45]} shape="rock" />}
-    </Arrival>
-  </group>;
-});
-
-function Terrain({ seed }: { seed: number }) {
-  const geometry = useMemo(() => {
-    const rand = random(seed + 78);
-    const positions: number[] = [], colors: number[] = [];
-    const segments = 54, rings = 16;
-    const verts: THREE.Vector3[][] = [];
-    const palette = (seed % 3 === 0 ? ['#9fb460', '#98ab53', '#a6b968', '#99ad59'] : ['#a4b763', '#acbd6c', '#9caf58', '#9fb05c']).map(c => new THREE.Color(c));
-    for (let r = 0; r <= rings; r++) {
-      verts[r] = [];
-      for (let a = 0; a < segments; a++) {
-        const angle = a / segments * Math.PI * 2;
-        const radius = islandRadius(angle, seed) * r / rings;
-        const x = Math.cos(angle) * radius;
-        const z = Math.sin(angle) * radius;
-        const distance = Math.abs(x - riverX(z, seed));
-        const y = distance < 0.65 ? -0.12 : 0.12 + rand() * 0.055;
-        verts[r].push(new THREE.Vector3(x, y, z));
-      }
-    }
-    const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: THREE.Color) => {
-      for (const v of [a, b, c]) { positions.push(v.x, v.y, v.z); colors.push(color.r, color.g, color.b); }
-    };
-    for (let r = 0; r < rings; r++) for (let a = 0; a < segments; a++) {
-      const b = (a + 1) % segments;
-      tri(verts[r][a], verts[r + 1][b], verts[r + 1][a], palette[Math.floor(rand() * palette.length)]);
-      tri(verts[r][a], verts[r][b], verts[r + 1][b], palette[Math.floor(rand() * palette.length)]);
-    }
-    const earth = ['#ae8b60', '#a48258', '#b5986a', '#95774f', '#b49567'].map(c => new THREE.Color(c));
-    const bottom = verts[rings].map((v, a) => new THREE.Vector3(v.x * 0.94, -0.85 + Math.sin(a * 1.7 + seed) * 0.07, v.z * 0.94));
-    for (let a = 0; a < segments; a++) {
-      const b = (a + 1) % segments;
-      const topA = verts[rings][a], topB = verts[rings][b];
-      const lowA = bottom[a], lowB = bottom[b];
-      tri(topA, topB, lowA, earth[a % earth.length]); tri(topB, lowB, lowA, earth[(a + 2) % earth.length]);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    return geo;
-  }, [seed]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} receiveShadow castShadow><meshStandardMaterial vertexColors roughness={1} flatShading side={THREE.DoubleSide} /></mesh>;
-}
-
-function Stream({ seed }: { seed: number }) {
-  const geometry = useMemo(() => {
-    const vertices: number[] = [], colors: number[] = [];
-    const palette = ['#6cb6aa', '#78c5b6', '#8aceba', '#68b2a4'].map(c => new THREE.Color(c));
-    for (let i = 0; i < 54; i++) {
-      const z = -6.7 + i * 13.4 / 54, next = z + 13.4 / 54;
-      const x = riverX(z, seed), nx = riverX(next, seed);
-      const clip = (px: number, pz: number) => {
-        const radius = Math.hypot(px, pz), edge = islandRadius(Math.atan2(pz, px), seed) - 0.06;
-        const scale = Math.min(1, edge / radius);
-        return [px * scale, 0.018, pz * scale];
-      };
-      const left = clip(x - 0.47, z), right = clip(x + 0.47, z);
-      const nl = clip(nx - 0.47, next), nr = clip(nx + 0.47, next);
-      [left, nl, right, right, nl, nr].forEach((point, j) => { const color = palette[(i + (j < 3 ? 0 : 1)) % palette.length]; vertices.push(...point); colors.push(color.r, color.g, color.b); });
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.computeVertexNormals(); return g;
-  }, [seed]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return <group>
-    <mesh geometry={geometry} receiveShadow><meshStandardMaterial vertexColors roughness={0.45} side={THREE.DoubleSide} /></mesh>
-    {Array.from({ length: 14 }, (_, i) => {
-      const z = -5.5 + i * 0.85;
-      return <Part key={i} color="#c3e0cc" at={[riverX(z, seed) + Math.sin(i) * 0.22, 0.027, z]} size={[0.15 + i % 3 * 0.07, 0.004, 0.018]} />;
-    })}
-  </group>;
-}
-
-const Tree = memo(function Tree({ x, z, scale, variant }: { x: number; z: number; scale: number; variant: number }) {
-  const greens = ['#7d9445', '#91a452', '#a9af4b', '#708c48', '#b6ac51'];
-  return <group position={[x, 0.15, z]} scale={scale}>
-    <Part color="#947145" at={[0, 0.75, 0]} size={[0.12, 1.5, 0.12]} shape="cylinder" />
-    <Part color="#947145" at={[0.23, 1.05, 0]} size={[0.065, 0.7, 0.065]} turn={[0, 0, -0.65]} shape="cylinder" />
-    <Part color={greens[variant % greens.length]} at={[0, 1.65, 0]} size={[0.85, 0.83, 0.76]} shape="rock" />
-    <Part color={greens[(variant + 1) % greens.length]} at={[0.49, 1.5, 0.07]} size={[0.6, 0.63, 0.61]} shape="rock" />
-    <Part color={greens[(variant + 3) % greens.length]} at={[-0.42, 1.43, 0.15]} size={[0.54, 0.56, 0.58]} shape="rock" />
-  </group>;
-});
-
-function Road({ points, width = 0.36 }: { points: [number, number][]; width?: number }) {
-  const geo = useMemo(() => {
-    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.178, z)));
-    const vertices: number[] = [];
-    for (let i = 0; i < 20; i++) {
-      const p = curve.getPoint(i / 20), q = curve.getPoint((i + 1) / 20);
-      const t = curve.getTangent(i / 20), u = curve.getTangent((i + 1) / 20);
-      const n = new THREE.Vector3(-t.z, 0, t.x).multiplyScalar(width / 2), m = new THREE.Vector3(-u.z, 0, u.x).multiplyScalar(width / 2);
-      for (const v of [p.clone().add(n), q.clone().add(m), p.clone().sub(n), p.clone().sub(n), q.clone().add(m), q.clone().sub(m)]) vertices.push(v.x, v.y, v.z);
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3)); g.computeVertexNormals(); return g;
-  }, [JSON.stringify(points), width]);
-  useEffect(() => () => geo.dispose(), [geo]);
-  return <mesh geometry={geo} receiveShadow><meshStandardMaterial color="#d8c19a" roughness={1} side={THREE.DoubleSide} /></mesh>;
-}
-
-function Crops() {
-  return <group position={[-4.4, 0.18, 1.6]} rotation={[0, -0.12, 0]}>
-    {[0, 1].map(plot => <group key={plot} position={[0, 0, plot * 1.7]}>
-      <Part color="#947147" at={[0, 0.02, 0]} size={[1.37, 0.06, 1.4]} />
-      {Array.from({ length: 20 }, (_, i) => {
-        const x = (i % 4 - 1.5) * 0.3, z = (Math.floor(i / 4) - 2) * 0.24;
-        return <group key={i} position={[x, 0.05, z]}>
-          <Part color={plot ? '#81944f' : '#c3aa54'} at={[0, plot ? 0.12 : 0.26, 0]} size={[0.025, plot ? 0.25 : 0.5, 0.025]} shape="cylinder" />
-          <Part color={plot ? '#81994c' : '#e3ba52'} at={[0, plot ? 0.2 : 0.5, 0]} size={plot ? [0.12, 0.1, 0.12] : [0.055, 0.15, 0.055]} shape="rock" />
-        </group>;
-      })}
-      {[-0.78, 0.78].map(x => <group key={x}>
-        {[-0.72, 0, 0.72].map(z => <Part key={z} color="#b38b54" at={[x, 0.23, z]} size={[0.07, 0.46, 0.07]} />)}
-        <Part color="#bca06a" at={[x, 0.3, 0]} size={[0.045, 0.07, 1.5]} />
-      </group>)}
-    </group>)}
-  </group>;
-}
-
-function Bridge({ seed, level }: { seed: number; level: number }) {
-  const x = riverX(1.5, seed);
-  return <group position={[x, 0.2, 1.5]}>
-    {Array.from({ length: 15 }, (_, i) => <Part key={i} color={i % 3 ? '#b28b56' : '#c39b65'} at={[(i - 7) * 0.135, Math.sin(i / 14 * Math.PI) * 0.07, 0]} size={[0.127, 0.1, 0.81 + Math.min(level, 5) * 0.025]} />)}
-    {[-0.8, 0.8].flatMap(px => [-0.43, 0.43].map(pz => <Part key={`${px}-${pz}`} color="#896c47" at={[px, 0.19, pz]} size={[0.085, 0.66, 0.085]} />))}
-    {level > 0 && [-0.43, 0.43].map(z => <Part key={z} color="#c19b65" at={[0, 0.43, z]} size={[1.95, 0.085, 0.07]} />)}
-    {level > 1 && [-0.43, 0.43].map(z => <Part key={z} color="#a47b4d" at={[0, 0.25, z]} size={[1.95, 0.06, 0.05]} />)}
-    {level > 2 && [-1, 1].map(px => <Part key={px} color="#b4b0a0" at={[px, -0.03, 0]} size={[0.24, 0.2, 0.6]} shape="rock" />)}
-    {Array.from({ length: Math.min(level, 12) }, (_, i) => <Part key={`step-${i}`} color="#c4bc9e" at={[(i % 2 ? 1 : -1) * (1.15 + Math.floor(i / 2) * 0.15), -0.005, Math.sin(i) * 0.2]} size={[0.12, 0.045, 0.14]} shape="rock" />)}
-  </group>;
-}
-
-function Memorial({ level, onSelect }: { level: number; onSelect: () => void }) {
-  return <group position={[-3.7, 0.18, -3.8]} onClick={e => { e.stopPropagation(); onSelect(); }}>
-    {Array.from({ length: Math.min(3 + level, 18) }, (_, i) => {
-      const a = i / 9 * Math.PI * 2;
-      const radius = 0.72 + Math.floor(i / 9) * 0.3;
-      const extra = Math.max(0, level - 15);
-      const inscriptions = Math.floor(extra / 18) + (i < extra % 18 ? 1 : 0);
-      return <group key={i} position={[Math.cos(a) * radius, 0, Math.sin(a) * radius]} rotation={[0, -a, (i % 3 - 1) * 0.08]}>
-        <Part color={i % 2 ? '#aaa99a' : '#bdb7a3'} at={[0, 0.43, 0]} size={[0.24, 0.85 + i % 2 * 0.15, 0.18]} />
-        {i >= 3 && <Part color="#7a8065" at={[0, 0.56, 0.095]} size={[0.1, 0.035, 0.01]} />}
-        {i >= 3 && <Part color="#7a8065" at={[0, 0.46, 0.095]} size={[0.07, 0.035, 0.01]} />}
-        {Array.from({ length: Math.min(inscriptions, 4) }, (_, n) => <Part key={n} color={['#7e8c6d', '#a28a5e', '#839294'][Math.floor(inscriptions / 4) % 3]} at={[0, 0.72 - n * 0.12, 0.1]} size={[0.14, 0.035, 0.015]} />)}
-      </group>;
-    })}
-    {level > 3 && <Part color="#beb8a7" at={[0.3, 1.01, 0.6]} size={[0.9, 0.18, 0.35]} turn={[0, 0.5, -0.08]} />}
-  </group>;
-}
-
-function Fence({ seed, level }: { seed: number; level: number }) {
-  return <group>{Array.from({ length: Math.min(5 + level * 4, 64) }, (_, i) => {
-    const a = i / 64 * Math.PI * 2 + 0.4;
-    const x = Math.cos(a) * 5.72, z = Math.sin(a) * 5.72;
-    if (Math.abs(x - riverX(z, seed)) < 0.85) return null;
-    const extra = Math.max(0, level - 15) * 4;
-    const tier = Math.floor(extra / 64) + (i < extra % 64 ? 1 : 0);
-    return <group key={i} position={[x, 0.15, z]} rotation={[0, -a, 0]}>
-      <Part color="#ab8958" at={[0, 0.27, 0]} size={[0.065, 0.55, 0.065]} />
-      <Part color="#b99c6b" at={[0.01, 0.36, -0.28]} size={[0.045, 0.075, 0.58]} />
-      <Part color="#a88b5b" at={[0.01, 0.18, -0.28]} size={[0.04, 0.06, 0.58]} />
-      {tier > 0 && <Part color="#9f7f4f" at={[0.01, 0.27, -0.28]} size={[0.055, 0.05, 0.6]} turn={[0.34, 0, 0]} />}
-      {tier > 1 && <Part color="#c0b399" at={[0, 0.55, 0]} size={[0.1, 0.12, 0.1]} shape="cone" />}
-      {tier > 2 && <Part color={['#b1ae76', '#c49a71', '#97a682'][Math.floor(tier / 3) % 3]} at={[0, 0.58, -0.13]} size={[0.025, 0.16, 0.2]} />}
-    </group>;
-  })}</group>;
-}
-
-function Person({ x, z, variant = 0 }: { x: number; z: number; variant?: number }) {
-  const ref = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => { if (ref.current) ref.current.rotation.z = Math.sin(clock.elapsedTime * 1.3 + variant * 2) * 0.045; });
-  const shirts = ['#a67645', '#c79755', '#b76f42', '#d6c294', '#8f9a70', '#ba975c'];
-  return <group position={[x, 0.19, z]} rotation={[0, variant * 0.8, 0]}>
-    <Part color="#775e42" at={[-0.065, 0.12, 0]} size={[0.075, 0.24, 0.085]} />
-    <Part color="#775e42" at={[0.065, 0.12, 0]} size={[0.075, 0.24, 0.085]} />
-    <group ref={ref} position={[0, 0.25, 0]}>
-      <Part color={shirts[variant % shirts.length]} at={[0, 0.12, 0]} size={[0.23, 0.27, 0.16]} />
-      <Part color="#c99e73" at={[0, 0.38, 0]} size={[0.14, 0.15, 0.13]} shape="round" />
-      <Part color="#554637" at={[0, 0.46, -0.02]} size={[0.14, 0.09, 0.13]} shape="rock" />
-      <Part color="#c99e73" at={[-0.17, 0.08, 0.04]} size={[0.07, 0.24, 0.07]} turn={[0.3, 0, -0.3]} />
-      <Part color="#c99e73" at={[0.17, 0.08, 0.04]} size={[0.07, 0.24, 0.07]} turn={[0.3, 0, 0.3]} />
-      {variant % 2 === 0 && <Part color="#ac8250" at={[0, 0.1, 0.18]} size={[0.31, 0.13, 0.12]} shape="cylinder" turn={[0, 0, Math.PI / 2]} />}
-    </group>
-  </group>;
-}
-
-function Fire() {
-  const flame = useRef<THREE.Group>(null);
-  const smoke = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    if (flame.current) flame.current.scale.set(1 + Math.sin(t * 5) * 0.06, 1 + Math.sin(t * 7) * 0.12, 1);
-    smoke.current?.children.forEach((p, i) => { p.position.y = 0.9 + ((t * 0.14 + i * 0.31) % 1.6); p.position.x = Math.sin(t * 0.5 + i) * 0.11 + (p.position.y - 0.9) * 0.16; });
-  });
-  return <group position={[-1.25, 0.2, 0.65]}>
-    {Array.from({ length: 9 }, (_, i) => <Part key={i} color={i % 2 ? '#aaa38b' : '#b9b19c'} at={[Math.cos(i / 9 * Math.PI * 2) * 0.35, 0.07, Math.sin(i / 9 * Math.PI * 2) * 0.35]} size={[0.12, 0.1, 0.11]} shape="rock" />)}
-    <Part color="#775433" at={[0, 0.09, 0]} size={[0.09, 0.57, 0.09]} shape="cylinder" turn={[1.4, 0, 0.6]} />
-    <Part color="#8f673c" at={[0, 0.09, 0]} size={[0.09, 0.54, 0.09]} shape="cylinder" turn={[1.5, 0, -0.6]} />
-    <group ref={flame}>
-      <mesh position={[0, 0.34, 0]}><coneGeometry args={[0.2, 0.6, 5]} /><meshBasicMaterial color="#eb9845" /></mesh>
-      <mesh position={[0.06, 0.27, 0.07]} rotation={[0, 0, -0.2]}><coneGeometry args={[0.13, 0.42, 5]} /><meshBasicMaterial color="#f6c25f" /></mesh>
-    </group>
-    <group ref={smoke}>{Array.from({ length: 4 }, (_, i) => <mesh key={i} scale={0.08 + i * 0.02} geometry={ROUND}><meshBasicMaterial color="#eee9d8" transparent opacity={0.32 - i * 0.05} depthWrite={false} /></mesh>)}</group>
-    <Part color="#9c774b" at={[-0.75, 0.12, 0.4]} size={[0.15, 0.25, 0.15]} shape="cylinder" />
-    <Part color="#b18b59" at={[-0.75, 0.25, 0.4]} size={[0.18, 0.035, 0.18]} shape="cylinder" />
-  </group>;
-}
-
-function Scenery({ seed }: { seed: number }) {
-  const items = useMemo(() => {
-    const rand = random(seed + 79);
-    const trees = Array.from({ length: 13 }, (_, i) => {
-      const a = i / 13 * Math.PI * 2 + rand() * 0.15;
-      return { x: Math.cos(a) * (5.8 + rand() * 0.3), z: Math.sin(a) * (5.8 + rand() * 0.3), scale: 0.6 + rand() * 0.45, variant: Math.floor(rand() * 5) };
-    }).filter(p => Math.abs(p.x - riverX(p.z, seed)) > 0.85 && !(p.x < -3.5 && p.z > 0.8 && p.z < 4));
-    const rocks = Array.from({ length: 28 }, () => {
-      const a = rand() * Math.PI * 2, radius = 5.7 + rand() * 0.65;
-      return { x: Math.cos(a) * radius, z: Math.sin(a) * radius, scale: 0.12 + rand() * 0.17 };
-    });
-    return { trees, rocks };
-  }, [seed]);
-  return <group>
-    {items.trees.map((t, i) => <Tree key={i} {...t} />)}
-    {items.rocks.map((p, i) => <Part key={i} color={i % 2 ? '#a9a894' : '#b9b6a3'} at={[p.x, 0.21, p.z]} size={[p.scale * 1.4, p.scale, p.scale]} shape="rock" />)}
-    {Array.from({ length: 18 }, (_, i) => {
-      const z = -5.7 + i * 0.65, x = riverX(z, seed) + (i % 2 ? -0.67 : 0.67);
-      return <Part key={`bank-${i}`} color={i % 3 ? '#b9b8a1' : '#aaa58e'} at={[x, 0.09, z]} size={[0.15, 0.11, 0.2]} shape="rock" />;
-    })}
-  </group>;
-}
-
-const GRASS_GEOMETRY = new THREE.ConeGeometry(0.07, 0.19, 3);
-const GRASS_MATERIAL = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
-function GroundCover({ seed }: { seed: number }) {
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  const patches = useMemo(() => {
-    const rand = random(seed + 991), lots = placements(seed), result: { x: number; z: number; angle: number; scale: number }[] = [];
-    for (let i = 0; i < 200; i++) {
-      const a = rand() * Math.PI * 2, r = 2.5 + rand() * 3.65;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (Math.abs(x - riverX(z, seed)) < 0.9 || lots.some(p => Math.hypot(p.x - x, p.z - z) < 0.85)) continue;
-      if (x < -3.35 && z > 0.65 && z < 4) continue;
-      for (let j = 0; j < 3; j++) result.push({ x: x + j * 0.075, z: z + (j % 2) * 0.05, angle: rand() * 6, scale: 0.6 + rand() * 0.6 });
-    }
-    return result;
-  }, [seed]);
-  useLayoutEffect(() => {
-    if (!mesh.current) return;
-    const transform = new THREE.Object3D();
-    const palette = ['#81964c', '#8ea34f', '#b1b859'].map(c => new THREE.Color(c));
-    patches.forEach((p, i) => {
-      transform.position.set(p.x, 0.22 + p.scale * 0.05, p.z); transform.rotation.set(0, p.angle, 0.12); transform.scale.setScalar(p.scale); transform.updateMatrix();
-      mesh.current!.setMatrixAt(i, transform.matrix); mesh.current!.setColorAt(i, palette[i % palette.length]);
-    });
-    mesh.current.instanceMatrix.needsUpdate = true;
-    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
-    mesh.current.computeBoundingSphere();
-  }, [patches]);
-  return <instancedMesh ref={mesh} args={[GRASS_GEOMETRY, GRASS_MATERIAL, patches.length]} receiveShadow />;
-}
-
-function Camera() {
-  const { camera, size, invalidate } = useThree();
+function FrameClock({ reducedMotion }: { reducedMotion: boolean }) {
+  const invalidate = useThree(state => state.invalidate),samples=useRef<number[]>([]),reportAt=useRef(0);
+  useFrame(({gl,clock},dt)=>{if(dt>0&&dt<.2)samples.current.push(dt*1000);if(clock.elapsedTime-reportAt.current>2&&samples.current.length>15){const values=samples.current.splice(0).sort((a,b)=>a-b),canvas=gl.domElement;canvas.dataset.frameMedian=values[Math.floor(values.length*.5)].toFixed(1);canvas.dataset.frameP95=values[Math.floor(values.length*.95)].toFixed(1);canvas.dataset.drawCalls=String(gl.info.render.calls);canvas.dataset.triangles=String(gl.info.render.triangles);reportAt.current=clock.elapsedTime;}});
   useEffect(() => {
-    if (camera instanceof THREE.OrthographicCamera) {
-      camera.zoom = Math.min(size.width / 17.5, size.height / 10.7);
-      camera.position.set(11, 13.2, 16);
-      camera.lookAt(0, 0, 0);
-      camera.updateProjectionMatrix();
-      invalidate();
-    }
-  }, [camera, size.width, size.height, invalidate]);
-  return null;
-}
-
-function FrameClock() {
-  const invalidate = useThree(state => state.invalidate);
-  useEffect(() => {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    if (reducedMotion) return;
     const tick = () => { if (!document.hidden) invalidate(); };
-    const timer = setInterval(tick, reduce.matches ? 250 : 40);
+    const timer = setInterval(tick, 33);
     return () => clearInterval(timer);
-  }, [invalidate]);
+  }, [invalidate, reducedMotion]);
   return null;
 }
 
-function BuildPulse({ position }: { position: V3 }) {
-  const group = useRef<THREE.Group>(null);
-  const ring = useRef<THREE.Mesh>(null);
-  const dust = useRef<THREE.Group>(null);
-  const started = useRef<number | null>(null);
-  useFrame(({ clock }) => {
-    if (started.current === null) started.current = clock.elapsedTime;
-    const t = Math.min((clock.elapsedTime - started.current) / 1.9, 1);
-    if (group.current) group.current.visible = t < 1;
-    if (ring.current) {
-      ring.current.scale.setScalar(0.65 + t * 1.2);
-      (ring.current.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.65;
-    }
-    dust.current?.children.forEach((mesh, i) => {
-      const a = i / 10 * Math.PI * 2;
-      mesh.position.set(Math.cos(a) * (0.3 + t * 0.6), 0.1 + Math.sin(t * Math.PI) * (0.7 + i % 3 * 0.2), Math.sin(a) * (0.3 + t * 0.6));
-      mesh.scale.setScalar((1 - t) * 0.055);
-    });
-  });
-  return <group ref={group} position={position}>
-    <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.07, 0]}><torusGeometry args={[0.65, 0.012, 6, 48]} /><meshBasicMaterial color="#c4aa5e" transparent depthWrite={false} /></mesh>
-    <group ref={dust}>{Array.from({ length: 10 }, (_, i) => <mesh key={i} geometry={ROCK} material={material(i % 2 ? '#dec887' : '#b6bd83')} />)}</group>
-  </group>;
+
+function Trails({world}:{world:World}){
+ const geometry=useMemo(()=>{const positions:number[]=[],colors:number[]=[],routes=designedRoads(world);const earth=new THREE.Color('#baa987'),verge=new THREE.Color(world.theme==='wetland'?'#9fb886':world.theme==='valley'?'#a8bc88':'#afc38b');
+  for(const route of routes){const path=samplePolyline([route.a,route.b],.45);for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];if(world.bridges.some(bridge=>onBridge({x:(a.x+b.x)/2,z:(a.z+b.z)/2},bridge)))continue;const d=Math.hypot(b.x-a.x,b.z-a.z)||1,width=route.width/2,nx=-(b.z-a.z)/d*width,nz=(b.x-a.x)/d*width,ys=[pathHeight(a,world.seed,world.bridges)-.018,pathHeight(b,world.seed,world.bridges)-.018],edges=[-1.3,-.65,.65,1.3];
+   for(let j=0;j<3;j++){const samples=[[0,edges[j]],[1,edges[j]],[0,edges[j+1]],[0,edges[j+1]],[1,edges[j]],[1,edges[j+1]]];for(const [end,offset]of samples){const p=end?b:a,c=Math.abs(offset)>1?verge:earth;positions.push(p.x+nx*offset,ys[end],p.z+nz*offset);colors.push(c.r,c.g,c.b);}}
+  }}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setAttribute('foliage',new THREE.Float32BufferAttribute(new Array(positions.length/3).fill(-2),1));g.computeVertexNormals();return g;},[world.paths,world.links,world.settlements,world.seed]);useEffect(()=>()=>geometry.dispose(),[geometry]);return <mesh geometry={geometry} material={ART_MATERIAL} receiveShadow/>;
+}
+function Crossing({world}:{world:World}){const geometry=useMemo(()=>{const merged=new Sculpt();for(const b of world.bridges){const builder=new Sculpt(),height=(u:number)=>b.entryHeights?b.entryHeights[0]*(1-u)+b.entryHeights[1]*u+Math.max(0,Math.min(1,u/.22,(1-u)/.22))*(b.rise??0):b.deckHeight??.2;
+ if(b.kind==='steppingStones'){const n=Math.ceil(b.length/.44);for(let i=0;i<n;i++)builder.rock(i%2?'#9aa6a0':'#b6b9aa',[((i+.5)/n-.5)*b.length,height((i+.5)/n)-.08,(i%2-.5)*.12],[.24,.09,.29]);}
+ else{for(let i=0;i<18;i++){const u=i/18,v=(i+1)/18;for(let z=0;z<7;z++)builder.beam([(u-.5)*b.length,height(u),(z-3)*.105],[(v-.5)*b.length,height(v),(z-3)*.105],.045,z%2?'#9e7d50':'#8b6c46');}for(const u of[0,.22,.78,1])for(const z of[-.4,.4])builder.beam([(u-.5)*b.length,-.25,z],[(u-.5)*b.length,height(u)+(b.kind==='logBridge'?.58:.08),z],.045,'#80694e');if(b.kind==='logBridge')for(const z of[-.4,.4])for(let i=0;i<3;i++){const a=[0,.22,.78,1][i],c=[0,.22,.78,1][i+1];builder.beam([(a-.5)*b.length,height(a)+.56,z],[(c-.5)*b.length,height(c)+.56,z],.025,'#a38a62');}}
+ for(const part of builder.parts){part.rotateY(b.rotation);part.translate(b.x,0,b.z);merged.parts.push(part);}}
+ return merged.finish();},[world.bridges]);return <mesh geometry={geometry} material={ART_MATERIAL} castShadow receiveShadow/>;}
+function VillageMarkers({world,markers}:{world:World;markers:RefObject<Map<string,HTMLButtonElement>>}){const p=useMemo(()=>new THREE.Vector3(),[]);useFrame(({camera,size})=>{for(const s of activeSettlements(world)){const el=markers.current.get(s.id);if(!el)continue;p.copy(scenePoint(s.center.x,groundHeight(s.center.x,s.center.z,world.seed)+1.1,s.center.z)).project(camera);let x=(p.x*.5+.5)*size.width,y=(-p.y*.5+.5)*size.height;if(x<290&&y<220)y=220;if(x>size.width-250&&y<235)y=235;if(Math.abs(x-size.width/2)<290&&y>size.height-190)y=size.height-195;el.style.left=`${Math.max(65,Math.min(size.width-65,x))}px`;el.style.top=`${y}px`;el.style.visibility=Math.abs(p.x)<1.1&&Math.abs(p.y)<1.1?'visible':'hidden';}});return null;}
+function Scene({world,recent,onSelect,reducedMotion,closeView,focusId,label,speechLayer,markers,journeyStatus,runtime,cameraReducedMotion,viewRevision}:{viewRevision?:number;runtime:VillageRuntime;cameraReducedMotion?:boolean;journeyStatus:RefObject<HTMLDivElement|null>;world:World;recent:string|null;onSelect:(a:string,b:string)=>void;reducedMotion:boolean;closeView:boolean;focusId:string;label:RefObject<HTMLDivElement|null>;speechLayer:RefObject<HTMLDivElement|null>;markers:RefObject<Map<string,HTMLButtonElement>>}){
+ const event=world.events.find(e=>e.id===recent),newIds=new Set(event?.elementIds??[]),primary=world.elements.find(e=>e.id===event?.elementId);
+ return <><Camera viewRevision={viewRevision} runtime={runtime} world={world} closeView={closeView} focusId={focusId} event={event} reducedMotion={cameraReducedMotion??reducedMotion}/><FrameClock reducedMotion={reducedMotion}/><Environment world={world} reducedMotion={cameraReducedMotion??reducedMotion} runtime={runtime}/>
+ <group rotation={[0,-.16,0]} position={[0,.1,0]}><Terrain seed={world.seed}/><Stream seed={world.seed} reducedMotion={reducedMotion}/>{isMainVillage(world)&&<VillageGround world={world}/>}<Trails world={world}/><MarketView world={world} simulation={runtime.simulation} onSelect={onSelect} recent={recent} reducedMotion={reducedMotion}/><Crossing world={world}/><Landings world={world}/><Scenery world={world} reducedMotion={reducedMotion}/><GroundCover world={world}/><FieldCommons world={world}/>{world.elements.filter(e=>e.kind!=='person'&&!['logBridge','steppingStones','wetlandWalk'].includes(e.kind)&&!(e.kind==='cargoCanoe'&&runtime.simulation.boats.has(e.id))).map(e=><ElementView animalState={runtime.animals.get(e.id)} key={e.id} world={world} element={e} seed={world.seed} recent={newIds.has(e.id)?e.id:null} reducedMotion={reducedMotion} onSelect={onSelect}/>)}<Suspense fallback={null}><Residents simulation={runtime.simulation} journeyStatus={journeyStatus} speechLayer={speechLayer} world={world} recent={event?.elementIds??[]} reducedMotion={reducedMotion} onSelect={onSelect}/></Suspense>{primary&&<SpawnBeacon key={event!.id} element={primary} seed={world.seed} reducedMotion={reducedMotion} label={label}/>}<VillageMarkers world={world} markers={markers}/></group></>;
+}
+class SceneBoundary extends Component<{children:ReactNode},{error:boolean}>{state={error:false};static getDerivedStateFromError(){return{error:true};}render(){return this.state.error?<div className="scene-error"><strong>小世界暂时没有加载完整</strong><button onClick={()=>location.reload()}>重新打开</button></div>:this.props.children;}}
+type VillageProps={viewRevision?:number;paused?:boolean;onSimulation?:(s:VillageSimulation)=>void;world:World;recent:string|null;onSelect:(a:string,b:string)=>void;closeView:boolean;focusId:string;onFocus:(id:string)=>void;visualStyle?:VisualStyle};
+function ThreeVillage({world,recent,onSelect,closeView,focusId,onFocus,paused=false,runtime,reducedMotion,viewRevision}:{runtime:VillageRuntime;reducedMotion:boolean}&VillageProps){
+ const label=useRef<HTMLDivElement>(null),speechLayer=useRef<HTMLDivElement>(null),markers=useRef(new Map<string,HTMLButtonElement>()),journeyStatus=useRef<HTMLDivElement>(null),event=world.events.find(e=>e.id===recent),primary=world.elements.find(e=>e.id===event?.elementId);
+ const[ready,setReady]=useState(false);
+ return <SceneBoundary>{!ready&&<div className="scene-loading">正在唤醒这个小世界…</div>}<Canvas shadows orthographic frameloop="demand" dpr={[1,1.6]} camera={{position:[55,66,80],zoom:48,near:.1,far:600}} gl={{antialias:true,alpha:false,powerPreference:'high-performance'}} onCreated={({gl})=>{gl.setClearColor('#cbd3a6',1);gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.05;gl.shadowMap.type=THREE.PCFSoftShadowMap;setReady(true);}}><Scene viewRevision={viewRevision} cameraReducedMotion={reducedMotion} runtime={runtime} key={`${world.id}-${world.seed}`} world={world} recent={recent} onSelect={onSelect} reducedMotion={reducedMotion||paused} closeView={closeView} focusId={focusId} label={label} speechLayer={speechLayer} markers={markers} journeyStatus={journeyStatus}/></Canvas><div ref={speechLayer} className="speech-layer"/><div ref={journeyStatus} className="journey-status" role="status" aria-label="聚落往来"/><div className="settlement-labels" hidden={closeView}>{activeSettlements(world).map(s=><button key={s.id} ref={el=>{if(el)markers.current.set(s.id,el);else markers.current.delete(s.id);}} onClick={()=>onFocus(s.id)}><span>{s.role==='main'?'中心聚落':'小聚落'}</span><strong>{s.name}</strong></button>)}</div>{primary&&<div ref={label} className="spawn-tag"><span>{event?.kind==='founding'?'新聚落 · 开拓者正在前往':event?.kind==='expansion'?'片区扩展':event?.kind==='renewal'?'生活焕新':'新出现'}</span><strong>{event?.kind==='founding'?world.settlements.find(s=>s.id===event.settlementId)?.name:elementName(primary)}</strong></div>}</SceneBoundary>;
 }
 
-function Scene({ world, recent, onSelect }: { world: World; recent: string | null; onSelect: (title: string, detail: string) => void }) {
-  const c = counts(world);
-  const lots = useMemo(() => placements(world.seed), [world.seed]);
-  const houses = lots.slice(0, Math.min(5 + c.feature, lots.length));
-  const latest = world.events.at(-1);
-  const bridgeX = riverX(1.5, world.seed);
-  const lastHouse = houses[houses.length - 1];
-  const extras = Math.max(0, c.feature - (lots.length - 5));
-  const featureLot = extras ? houses[(extras - 1) % houses.length] : lastHouse;
-  const buildPosition: V3 | undefined = !latest ? undefined : {
-    feature: [featureLot.x, 0.2, featureLot.z] as V3,
-    fix: [-2.7, 0.22, 3.7] as V3,
-    refactor: [bridgeX, 0.3, 1.5] as V3,
-    docs: [-3.7, 0.2, -3.8] as V3,
-    test: [3.8, 0.2, 4.3] as V3,
-  }[latest.type];
-  return <>
-    <Camera /><FrameClock />
-    <ambientLight intensity={0.45} color="#fff6dc" />
-    <hemisphereLight args={['#fff9e6', '#b1af8c', 0.9]} />
-    <directionalLight position={[-6, 18, 7]} intensity={1.9} color="#fff4d8" castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-10} shadow-camera-right={10} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-normalBias={0.035} shadow-bias={-0.0002} shadow-radius={4} />
-    <group rotation={[0, -0.16, 0]} position={[0, 0.1, 0]}>
-      <Terrain seed={world.seed} /><Stream seed={world.seed} />
-      <Scenery seed={world.seed} /><GroundCover seed={world.seed} /><Crops />
-      <Road points={[[-4.5, 4.2], [-3.2, 2.2], [-1.25, 0.65], [-1.8, -1], [-2.6, -3.1]]} width={0.45} />
-      <Road points={[[-1.25, 0.65], [bridgeX - 1.1, 1.5], [bridgeX + 1.1, 1.5], [3, 1.5], [4.5, 3.9]]} width={0.4} />
-      {houses.map((p, i) => <group key={i}>
-        <Road points={[[p.x, p.z + 0.7], [p.x * 0.8, p.z + 0.85], [p.x < riverX(p.z, world.seed) ? -1.25 : 3, p.x < riverX(p.z, world.seed) ? 0.65 : 1.5]]} width={0.28} />
-        <House {...p} upgrade={Math.floor(extras / houses.length) + (i < extras % houses.length ? 1 : 0)} born={!extras && i === houses.length - 1 && latest?.id === recent && latest?.type === 'feature'} onSelect={() => onSelect(i < 5 ? '最初的草屋' : '新生的家', i < 5 ? '故事从这里开始。之后的每一次完成，都会为村落添上一点新生活。' : `这是第 ${Math.max(1, i - 4)} 次功能任务留下的痕迹。一个想法，在这里有了家。`)} />
-      </group>)}
-      <Bridge seed={world.seed} level={c.refactor} /><Memorial level={c.docs} onSelect={() => onSelect('记事林', c.docs ? `${c.docs} 次文档任务，让知识在这里留下了痕迹。` : '这片安静的石林，正等着记录你的第一个故事。')} />
-      <Fence seed={world.seed} level={c.test} />
-      {Array.from({ length: Math.min(c.fix * 4, 70) }, (_, i) => {
-        const t = i / 70, z = 4.1 - t * 7.2;
-        const x = -2.7 + Math.sin(t * Math.PI * 2.3) * 0.72;
-        return <Part key={i} color={i % 2 ? '#c3bba3' : '#b6b49b'} at={[x + i % 2 * 0.13, 0.205, z]} size={[0.15, 0.027, 0.12]} shape="rock" />;
-      })}
-      <Fire />
-      <Person x={-2.1} z={1.4} variant={0} /><Person x={-3.6} z={1.4} variant={1} />
-      <Person x={2.8} z={2.2} variant={2} /><Person x={-1.8} z={-1.6} variant={3} />
-      <Person x={bridgeX + 1.2} z={1.7} variant={4} /><Person x={3.7} z={-1.4} variant={5} />
-      {recent && buildPosition && <BuildPulse key={recent} position={buildPosition} />}
-    </group>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1, 0]} receiveShadow><planeGeometry args={[200, 200]} /><shadowMaterial transparent opacity={0.12} /></mesh>
-  </>;
-}
-
-class SceneBoundary extends Component<{ children: ReactNode }, { error: boolean }> {
-  state = { error: false };
-  static getDerivedStateFromError() { return { error: true }; }
-  render() { return this.state.error ? <div className="scene-error"><strong>这个世界需要 WebGL</strong><p>请在支持硬件加速的浏览器中打开，或刷新后重试。</p><button onClick={() => location.reload()}>重新打开</button></div> : this.props.children; }
-}
-
-export function Village({ world, recent, onSelect, onCanvas }: { world: World; recent: string | null; onSelect: (title: string, detail: string) => void; onCanvas: (canvas: HTMLCanvasElement) => void }) {
-  const [ready, setReady] = useState(false);
-  return <SceneBoundary>
-    {!ready && <div className="scene-loading">正在唤醒这个小世界…</div>}
-    <Canvas shadows orthographic frameloop="demand" dpr={[1, 1.8]} camera={{ position: [11, 13.2, 16], zoom: 48, near: 0.1, far: 100 }} gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' }} onCreated={({ gl }) => { gl.setClearColor('#f6f3ec', 0); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.shadowMap.type = THREE.PCFSoftShadowMap; onCanvas(gl.domElement); setReady(true); }}>
-      <Scene key={world.id} world={world} recent={recent} onSelect={onSelect} />
-    </Canvas>
-  </SceneBoundary>;
+export function Village(props:VillageProps){
+ const {world,onSimulation,paused=false,visualStyle='pixel'}=props;
+ const runtime=useMemo(()=>retainedRuntimeFor(world),[world.id,world.seed,world.createdAt]);runtime.sync(world);
+ const[viewRevision,setViewRevision]=useState(0);
+ useEffect(()=>{const reset=()=>{runtime.view=undefined;setViewRevision(v=>v+1);};addEventListener('village-recenter',reset);return()=>removeEventListener('village-recenter',reset);},[runtime]);
+ const [reducedMotion,setReducedMotion]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),root=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const q=matchMedia('(prefers-reduced-motion: reduce)'),change=()=>setReducedMotion(q.matches);q.addEventListener('change',change);return()=>q.removeEventListener('change',change);},[]);
+ useEffect(()=>{onSimulation?.(runtime.simulation);},[runtime,onSimulation]);
+ useEffect(()=>{if(!new URLSearchParams(location.search).has('qa')||!root.current)return;const node=root.current as HTMLDivElement&{__villageRuntime?:VillageRuntime};node.__villageRuntime=runtime;return()=>{delete node.__villageRuntime;};},[runtime]);
+ useEffect(()=>{let frame=0,previous=performance.now(),report=0,inspectedWorld:World|undefined;const tick=(now:number)=>{const dt=(now-previous)/1000;previous=now;if(!document.hidden&&!paused&&!reducedMotion)runtime.tick(dt);if(root.current&&now-report>400){root.current.dataset.simTime=runtime.simulation.time.toFixed(3);root.current.dataset.viewX=String(runtime.view?.x??'');root.current.dataset.viewY=String(runtime.view?.y??'');root.current.dataset.zoom=String(runtime.view?.zoom??'');root.current.dataset.deliveries=String((runtime.simulation as any).report?.deliveries??0);if(import.meta.env.DEV){if(inspectedWorld!==runtime.world){root.current.dataset.worldSnapshot=JSON.stringify(runtime.world);inspectedWorld=runtime.world;}root.current.dataset.lifeSnapshot=JSON.stringify({time:runtime.simulation.time,actors:[...runtime.simulation.actors.values()],merchants:[...runtime.simulation.marketMerchants.values()],inspection:(runtime.simulation as any).inspection});}report=now;}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);const visibility=()=>{previous=performance.now();runtime.clearBacklog();};document.addEventListener('visibilitychange',visibility);return()=>{cancelAnimationFrame(frame);document.removeEventListener('visibilitychange',visibility);};},[runtime,paused,reducedMotion]);
+ return <div className="village-runtime" ref={root} data-runtime-id={runtime.id} data-style={visualStyle} data-world-id={world.id} data-world-seed={world.seed} data-growth={world.events.length}>{visualStyle==='pixel'?<PixelVillage {...props} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>:<ThreeVillage {...props} viewRevision={viewRevision} runtime={runtime} reducedMotion={reducedMotion}/>}</div>;
 }

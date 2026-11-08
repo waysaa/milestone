@@ -1,68 +1,27 @@
-import test from 'node:test';
+import {stallKindForElement} from './marketCatalog.ts';
+import {ELEMENT_KINDS,NEW_KINDS,definition,isAnimal,isField,isCrossing} from './catalog.ts';
+import {polygonsOverlap,polygonArea,pointInside} from './footprints.ts';
+import test,{after} from 'node:test';
+import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { completeTask, counts, createSave, parseSave, placements, riverX, stageFor, WORLD_PRESETS } from './world.ts';
+import {ARCHETYPES,HOME_CAPACITIES,appearanceFor,capacity,createSave,createWorld,elementRadius,elementBoundary,foodCapacity,grow,parseSave,summaries} from './world.ts';
+import {activeLinks,activeSettlements,settlementPlan} from './settlement.ts';
+import {sampleTerrain,waterDistance,themeFor} from './terrain.ts';
+const seeds=[8016,3247,6179,987654,5678902,1897361];
+const fixtures=new Map<number,ReturnType<typeof createWorld>>();
+function grown(seed:number){if(fixtures.has(seed))return fixtures.get(seed)!;let w=createWorld(seed,'测试原野',0);for(let i=0;i<300;i++)w=grow(w,`network-${i}`,i+1);fixtures.set(seed,w);return w;}
 
-test('lots are reproducible, different between worlds, and clear of the stream and one another', () => {
-  const variants = WORLD_PRESETS.map(p => placements(p.seed));
-  assert.deepEqual(placements(8016), variants[0]);
-  assert.notDeepEqual(variants[0], variants[1]);
-  for (let n = 0; n < variants.length; n++) {
-    const lots = variants[n];
-    assert.ok(lots.length >= 10);
-    for (const lot of lots) {
-      assert.ok(Math.hypot(lot.x, lot.z) <= 5.45);
-      assert.ok(Math.abs(lot.x - riverX(lot.z, WORLD_PRESETS[n].seed)) >= 1.08);
-      for (const other of lots) if (other !== lot) assert.ok(Math.hypot(lot.x - other.x, lot.z - other.z) > 1.25);
-    }
-  }
+test('six seeded worlds grow 300 times into connected main villages and two to four hamlets',()=>{
+ for(const seed of seeds){let w=createWorld(seed,'测试原野',0);for(let i=0;i<300;i++){w=grow(w,`network-${i}`,i+1);assert.equal(w.events.length,i+1);assert.ok(summaries(w).people<=96);for(const s of activeSettlements(w)){const n=summaries(w,s.id);assert.ok(n.people<=n.beds&&n.people<=foodCapacity(w,s.id));assert.ok(n.people<=(s.role==='main'?48:12));}for(const p of w.elements.filter(e=>e.kind==='person'))assert.ok(w.elements.some(h=>h.id===p.homeId&&h.settlementId===p.settlementId&&h.kind==='shelter'));for(const animal of w.elements.filter(e=>e.enclosureId)){const pen=w.elements.find(p=>p.id===animal.enclosureId);assert.ok(pen?.kind==='corral'&&pen.settlementId===animal.settlementId&&pointInside(animal,elementBoundary(pen)));}for(const h of w.elements.filter(e=>e.kind==='shelter'))assert.ok(w.elements.filter(e=>e.homeId===h.id).length<=capacity(h));}
+ fixtures.set(seed,w);assert.equal(activeSettlements(w).length,w.settlements.length);assert.ok(w.settlements.length>=3&&w.settlements.length<=5);const connected=new Set(['village-0']);for(let i=0;i<5;i++)for(const l of activeLinks(w)){if(connected.has(l.from))connected.add(l.to);if(connected.has(l.to))connected.add(l.from);}assert.equal(connected.size,w.settlements.length);assert.ok(w.links.some(l=>l.mode==='water'));assert.ok(w.links.some(l=>l.mode==='walk'||l.mode==='bridge'));assert.equal(new Set(w.elements.filter(e=>e.kind==='person').slice(0,10).map(e=>e.archetypeId)).size,10);for(const e of w.events){assert.equal(e.elementIds.length,e.kind==='founding'?5:1);assert.equal(new Set(e.elementIds).size,e.elementIds.length);}assert.equal(grow(w,w.events[0].id,0),w);const beforeTrees=new Map(createWorld(seed,'相同种子',0).scenery.map(t=>[t.id,t]));for(const tree of w.scenery)assert.deepEqual(tree,beforeTrees.get(tree.id),'growth may clear a parcel, but must not reshuffle remaining trees');
+ }
 });
+test('seeded worlds vary in count, orientation, habitat, branches and family plots',()=>{const counts=new Set<number>(),angles=new Set<number>(),parents=new Set<string>();for(const seed of seeds){const w=grown(seed);counts.add(w.settlements.length);angles.add(Math.round(w.settlements[0].angle*10));parents.add(w.links.map(l=>l.from).join(','));for(const a of w.settlements)for(const b of w.settlements)if(a.order<b.order)assert.ok(Math.hypot(a.center.x-b.center.x,a.center.z-b.center.z)>24);const patches=new Map<string,number>();for(const e of w.elements.filter(e=>isField(e.kind)))patches.set(e.districtId,(patches.get(e.districtId)??0)+1);assert.ok([...patches.values()].every(n=>n<=6));}assert.ok(counts.size>=2&&angles.size>=5&&parents.size>=3);});
+test('full footprints obey terrain, preserve access and leave breathing room',()=>{for(const seed of seeds){const w=grown(seed),lots=w.elements.filter(e=>e.kind!=='person'&&!isAnimal(e.kind));for(let i=0;i<lots.length;i++){const a=lots[i],def=definition(a.kind),t=sampleTerrain(a.x,a.z,seed),poly=elementBoundary(a),min=def.zone==='aquatic'?-.95:def.zone==='flow'?-.65:['shore'].includes(def.zone)?-.1:.25;assert.ok(isCrossing(a.kind)?!!a.infrastructure:a.kind==='cargoCanoe'?poly.every(p=>waterDistance(p.x,p.z,seed)<-.31):poly.every(p=>waterDistance(p.x,p.z,seed)>=min-.001),`${seed} ${a.kind} crosses unsuitable water`);assert.ok(waterDistance(a.access.x,a.access.z,seed)>.19);if(isField(a.kind)){assert.ok(t.slope<=.171);assert.ok(polygonArea(a.boundary)>.5);assert.ok(a.boundary.length>=9);}for(const b of lots.slice(i+1))if(Math.hypot(a.x-b.x,a.z-b.z)<elementRadius(a)+elementRadius(b)+1)assert.ok(!polygonsOverlap(poly,elementBoundary(b),.27),`${seed}: ${a.kind}/${b.kind} overlap`);}}});
+test('legacy growth retains broad generated additions in actual generated worlds and fields have distinct organizations',()=>{assert.equal(ELEMENT_KINDS.length,140);assert.equal(NEW_KINDS.length,125);const seen=new Set<string>();for(const seed of seeds){const w=grown(seed);w.elements.forEach(e=>seen.add(e.kind));assert.ok(new Set(w.elements.filter(e=>isField(e.kind)).map(e=>e.shape)).size>=4);assert.ok(new Set(w.scenery.map(t=>t.species)).size>=4);assert.ok(new Set(w.elements.filter(e=>e.kind==='shelter').map(e=>`${e.variant%6}-${e.model}`)).size>=5);}assert.deepEqual(NEW_KINDS.filter(k=>!stallKindForElement(k)&&!seen.has(k)),[]);});
+test('v5 saves persist the full village network, grouped events and local home assignments',()=>{const s=createSave();s.worlds[0]=grown(8016);s.activeId=s.worlds[0].id;const loaded=parseSave(JSON.stringify(s));assert.ok(loaded);assert.equal(JSON.stringify(loaded),JSON.stringify(s));assert.equal(loaded.worlds[0].environment.elapsed,s.worlds[0].environment.elapsed);assert.deepEqual(loaded.worlds[0].scenery,s.worlds[0].scenery);assert.equal(parseSave(JSON.stringify({...s,version:4})),null);assert.equal(parseSave('{bad'),null);const bad=structuredClone(s);bad.worlds[0].elements.find(e=>e.kind==='person')!.homeId='missing';assert.equal(parseSave(JSON.stringify(bad)),null);const duplicate=structuredClone(s);duplicate.worlds[0].events.push(duplicate.worlds[0].events[0]);assert.equal(parseSave(JSON.stringify(duplicate)),null);const badTree=structuredClone(s);badTree.worlds[0].scenery[0].species=10;assert.equal(parseSave(JSON.stringify(badTree)),null);const badPen=structuredClone(s);const animal=badPen.worlds[0].elements.find(e=>isAnimal(e.kind))!;animal.enclosureId='missing';assert.equal(parseSave(JSON.stringify(badPen)),null);});
+test('ten character archetypes and primitive home capacities remain stable',()=>{assert.equal(ARCHETYPES.length,10);assert.deepEqual(HOME_CAPACITIES,[2,3,4,4,6,2]);assert.equal(new Set(ARCHETYPES.map((_,i)=>appearanceFor(79,i).hairstyle)).size,10);assert.deepEqual(appearanceFor(71,4),appearanceFor(71,4));const p=settlementPlan(6179);assert.equal(themeFor(6179),'wetland');assert.ok(p.settlements.every(s=>waterDistance(s.center.x,s.center.z,6179)>3));});
 
-test('replayed completion is idempotent and does not move the stage twice', () => {
-  const original = createSave().worlds[0];
-  const once = completeTask(original, 'feature', 'task-1', 100);
-  const twice = completeTask(once, 'feature', 'task-1', 100);
-  assert.equal(twice, once);
-  assert.equal(original.events.length, 0);
-  assert.equal(counts(twice).feature, 1);
-});
+after(()=>{if(process.env.VILLAGE_AUDIT_FILE)writeFileSync(process.env.VILLAGE_AUDIT_FILE,JSON.stringify({version:5,worlds:[...fixtures.values()].map(w=>({seed:w.seed,theme:w.theme,growth:w.events.length,...summaries(w),newKinds:NEW_KINDS.filter(k=>w.elements.some(e=>e.kind===k)),fieldShapes:[...new Set(w.elements.filter(e=>isField(e.kind)).map(e=>e.shape))],treeSpecies:[...new Set(w.scenery.map(t=>t.species))]})),snapshots:[...fixtures.values()]},null,2));});
 
-test('all five task categories count separately and retain chronological history', () => {
-  let world = createSave().worlds[0];
-  for (const type of ['feature', 'fix', 'refactor', 'docs', 'test'] as const) world = completeTask(world, type, type, 100);
-  assert.deepEqual(counts(world), { feature: 1, fix: 1, refactor: 1, docs: 1, test: 1 });
-  assert.equal(world.events.at(-1)?.number, 5);
-  assert.equal(world.events.length, 5);
-});
-
-test('save round trips and rejects corrupt, incompatible, or duplicate data', () => {
-  const save = createSave();
-  save.worlds[0] = completeTask(save.worlds[0], 'docs', 'event-1', 100);
-  assert.deepEqual(parseSave(JSON.stringify(save)), save);
-  assert.equal(parseSave('{broken'), null);
-  assert.equal(parseSave(JSON.stringify({ ...save, version: 2 })), null);
-  save.worlds[0].events.push(save.worlds[0].events[0]);
-  assert.equal(parseSave(JSON.stringify(save)), null);
-});
-
-test('progress remains independent between worlds', () => {
-  const save = createSave();
-  save.worlds[0] = completeTask(save.worlds[0], 'feature', 'a', 100);
-  assert.equal(save.worlds[1].events.length, 0);
-  assert.equal(save.worlds[0].events.length, 1);
-});
-
-test('milestones stay within the ancient era and handle long sessions', () => {
-  assert.equal(stageFor(7).index, 0);
-  assert.equal(stageFor(8).index, 1);
-  assert.equal(stageFor(20).index, 2);
-  assert.equal(stageFor(40).index, 3);
-  assert.equal(stageFor(1000).next, null);
-});
-
-test('feature tasks improve existing homes after all lots have been used', () => {
-  let world = createSave().worlds[0];
-  const capacity = placements(world.seed).length - 5;
-  for (let i = 0; i <= capacity; i++) world = completeTask(world, 'feature', `feature-${i}`, i);
-  assert.match(world.events.at(-1)!.message, /门廊|院落|家门口/);
-  assert.equal(counts(world).feature, capacity + 1);
-});
+test('legacy mist saves read as clear-contour cloudy weather',()=>{const save=createSave();save.worlds[0].environment.weatherOverride='mist';const loaded=parseSave(JSON.stringify(save));assert.equal(loaded?.worlds[0].environment.weatherOverride,'cloudy');});

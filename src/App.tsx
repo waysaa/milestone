@@ -1,96 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, ArrowClockwise, ArrowUpRight, BookOpen, BugBeetle, Camera, Check, Code, GitBranch, Leaf, ShieldCheck, Shuffle, Sparkle, X, type Icon } from '@phosphor-icons/react';
-import { Village } from './Village';
-import { completeTask, counts, createSave, parseSave, placements, stageFor, STORAGE_KEY, TASKS, WORLD_PRESETS, type Save, type TaskType } from './world';
-
-const ICONS: Record<TaskType, Icon> = { feature: Code, fix: BugBeetle, refactor: GitBranch, docs: BookOpen, test: ShieldCheck };
-const TYPES = Object.keys(TASKS) as TaskType[];
-function load() { try { return parseSave(localStorage.getItem(STORAGE_KEY)) ?? createSave(); } catch { return createSave(); } }
-
-export function App() {
-  const [save, setSave] = useState<Save>(load);
-  const [recent, setRecent] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ title: string; detail: string; type?: TaskType } | null>(null);
-  const [worldMenu, setWorldMenu] = useState(false);
-  const [resetConfirm, setResetConfirm] = useState(false);
-  const [storageProblem, setStorageProblem] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const world = save.worlds.find(w => w.id === save.activeId)!;
-  const c = counts(world), total = world.events.length, stage = stageFor(total);
-  const houseCount = Math.min(5 + c.feature, placements(world.seed).length);
-  const preset = WORLD_PRESETS.find(p => p.seed === world.seed)!;
-  const progress = stage.next ? (total - stage.start) / (stage.next - stage.start) : 1;
-
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); setStorageProblem(false); } catch { setStorageProblem(true); } }, [save]);
-  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 5000); return () => clearTimeout(timer); }, [toast]);
-  useEffect(() => { if (!recent) return; const timer = setTimeout(() => setRecent(null), 2200); return () => clearTimeout(timer); }, [recent]);
-  useEffect(() => { const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setWorldMenu(false); setResetConfirm(false); setToast(null); } }; window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close); }, []);
-
-  function simulate(type: TaskType) {
-    const id = crypto.randomUUID(), next = completeTask(world, type, id);
-    setSave(prev => ({ ...prev, worlds: prev.worlds.map(w => w.id === world.id ? completeTask(w, type, id) : w) }));
-    setRecent(id);
-    setToast({ title: next.events.at(-1)!.message, detail: TASKS[type].hint + '。一次完成，变成一点新生活。', type });
-  }
-  function fastForward() {
-    const events = TYPES.map(type => ({ type, id: crypto.randomUUID() }));
-    setSave(prev => ({ ...prev, worlds: prev.worlds.map(w => w.id === world.id ? events.reduce((next, e) => completeTask(next, e.type, e.id), w) : w) }));
-    setRecent(events[0].id); setToast({ title: '五次完成，五种新的变化', detail: '草屋、石径、木桥、记事碑和围栏，都向前生长了一点。' });
-  }
-  function switchWorld(id: string) { setSave(prev => ({ ...prev, activeId: id })); setWorldMenu(false); setToast(null); setRecent(null); }
-  const selectBuilding = useCallback((title: string, detail: string) => setToast({ title, detail }), []);
-  const attachCanvas = useCallback((canvas: HTMLCanvasElement) => { canvasRef.current = canvas; }, []);
-
-  async function exportPostcard() {
-    const source = canvasRef.current; if (!source || exporting) return;
-    setExporting(true);
-    try {
-      const card = document.createElement('canvas'); card.width = 1800; card.height = 1320;
-      const ctx = card.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable');
-      ctx.fillStyle = '#f6f3ec'; ctx.fillRect(0, 0, card.width, card.height);
-      ctx.fillStyle = '#4b4537'; ctx.font = '500 56px serif'; ctx.fillText(world.name, 90, 116);
-      ctx.fillStyle = '#918777'; ctx.font = '24px sans-serif'; ctx.fillText(`远古 · ${stage.name}`, 92, 162);
-      const image = new Image(); image.src = source.toDataURL('image/png'); await image.decode();
-      const scale = Math.min(1760 / image.width, 1000 / image.height), width = image.width * scale, height = image.height * scale;
-      ctx.drawImage(image, (1800 - width) / 2, 180 + (1000 - height) / 2, width, height);
-      ctx.fillStyle = '#706857'; ctx.font = '25px sans-serif'; ctx.fillText(`${total} 次完成，在这里留下了痕迹。`, 92, 1240);
-      ctx.textAlign = 'right'; ctx.fillStyle = '#998d7b'; ctx.fillText('我的星球 · 让完成生长', 1708, 1240);
-      const blob = await new Promise<Blob | null>(resolve => card.toBlob(resolve, 'image/png')); if (!blob) throw new Error('Image export failed');
-      const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `${world.name}-第${total}次完成.png`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setToast({ title: '明信片已经准备好了', detail: '把这个小世界，分享给你想分享的人。' });
-    } catch { setToast({ title: '这次没有保存成功', detail: '请稍等场景加载完成，再试一次。' }); }
-    finally { setExporting(false); }
-  }
-
-  return <main className="app-shell">
-    <header className="site-header">
-      <a className="brand" href="#" onClick={e => e.preventDefault()} aria-label="我的星球首页"><span className="brand-mark"><Leaf size={24} weight="duotone" /></span><span>我的星球<span className="brand-divider" /><span className="brand-note">让完成生长</span></span></a>
-      <div className="header-actions"><span className="saved-status"><span />{storageProblem ? '本次进度暂未保存' : '已保存在这台设备'}</span><button className="postcard-button" onClick={exportPostcard} disabled={exporting}><Camera size={17} />{exporting ? '正在准备…' : '保存明信片'}<ArrowUpRight size={14} /></button></div>
-    </header>
-    <section className="world-stage" aria-label={`${world.name}的低多边形远古村落`}>
-      <div className="world-intro">
-        <div className="era-label"><span className="era-dot" />远古时代<span className="intro-separator">/</span>{stage.name}</div>
-        <div className="world-name-row"><h1>{world.name}</h1><button className={`world-switch ${worldMenu ? 'is-active' : ''}`} aria-label="切换星球" aria-expanded={worldMenu} onClick={() => setWorldMenu(!worldMenu)}><Shuffle size={19} /></button></div>
-        <p className="world-description">{preset.description}</p>
-        <div className="world-numbers"><span><strong data-testid="task-total">{total}</strong> 次完成</span><span className="small-divider" /><span><strong>{houseCount}</strong> 处居所</span></div>
-        {worldMenu && <div className="world-menu"><div className="world-menu-heading">每个世界，都有自己的来路</div>{save.worlds.map(w => <button key={w.id} className={w.id === world.id ? 'selected' : ''} onClick={() => switchWorld(w.id)}><span><strong>{w.name}</strong><small>{w.events.length} 次完成 · 进度独立保存</small></span>{w.id === world.id ? <Check size={17} /> : <ArrowRight size={16} />}</button>)}</div>}
-      </div>
-      <div className="canvas-container"><Village world={world} recent={recent} onSelect={selectBuilding} onCanvas={attachCanvas} /></div>
-      <aside className="growth-note" aria-label="村落成长阶段">
-        <div className="growth-note-title"><Sparkle size={15} weight="duotone" /><span>一点一点，长成家园</span></div>
-        <div className="growth-heading"><span>{stage.name}</span><small>{stage.next ? `${total - stage.start} / ${stage.next - stage.start}` : '仍在生长'}</small></div>
-        <div className="growth-track" role="progressbar" aria-label="当前阶段建设进度" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${progress * 100}%` }} /></div>
-        <p>{stage.next ? `再有 ${stage.next - total} 次完成，迎来${stage.index === 0 ? '溪畔村落' : stage.index === 1 ? '丰饶聚落' : '繁荣家园'}。` : '新的故事，会继续在这里发生。'}</p>
-      </aside>
-      <div className="scene-caption"><span className="caption-line" /><span>每一次完成，都在这个世界留下痕迹。</span></div>
-      {toast && <div className="event-toast" role="status" aria-live="polite"><span className="toast-icon" style={{ color: toast.type ? TASKS[toast.type].color : '#88976a' }}><Sparkle size={21} weight="duotone" /></span><div><strong>{toast.title}</strong><p>{toast.detail}</p></div><button className="icon-button" aria-label="关闭提示" onClick={() => setToast(null)}><X size={16} /></button></div>}
-      <section className="task-dock" aria-label="模拟任务完成">
-        <div className="dock-heading"><div><span className="simulation-tag">体验生长</span><h2>今天，又完成了一件事。</h2></div><button className="fast-forward" onClick={fastForward}>快进 5 次<ArrowRight size={15} /></button></div>
-        <div className="task-grid">{TYPES.map(type => { const Icon = ICONS[type], task = TASKS[type]; const effect = type === 'feature' && houseCount === placements(world.seed).length ? '为草屋添上新细节' : type === 'test' && c.test >= 15 ? '为围栏增加新支撑' : type === 'docs' && c.docs >= 15 ? '为石碑刻下新记录' : task.action; return <button className={`task-button ${recent && world.events.at(-1)?.type === type ? 'just-completed' : ''}`} key={type} onClick={() => simulate(type)} aria-label={`${task.label}，${effect}`}><span className="task-top"><span className="task-icon" style={{ color: task.color }}><Icon size={22} weight="duotone" /></span><span className="task-count">{c[type] > 0 ? `${c[type]} 次` : '＋'}</span></span><strong>{task.label}</strong><span className="task-effect">{effect}<ArrowUpRight size={13} /></span></button>; })}</div>
-        <div className="dock-footer"><span><span className="local-dot" />点击模拟任务完成，看看村落的新变化</span><button onClick={() => setResetConfirm(true)}><ArrowClockwise size={12} />重新开始</button></div>
-      </section>
-    </section>
-    {resetConfirm && <div className="dialog-backdrop" onClick={() => setResetConfirm(false)}><section className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={e => e.stopPropagation()}><span className="dialog-leaf"><Leaf size={28} weight="duotone" /></span><h2 id="reset-title">回到故事开始的地方？</h2><p>「{world.name}」会回到最初的营地。其他星球的成长记录会好好保留。</p><div><button onClick={() => setResetConfirm(false)}>再看看</button><button className="confirm-reset" onClick={() => { setSave(prev => ({ ...prev, worlds: prev.worlds.map(w => w.id === world.id ? { ...w, events: [] } : w) })); setResetConfirm(false); setToast(null); setRecent(null); }}>重新开始</button></div></section></div>}
-  </main>;
+import {marketsFor} from './markets';
+import {useVisualStyle,StyleSwitcher,type VisualStyle} from './visualStyle';
+import {loadVillageSave,persistVillageSave} from './villagePersistence';
+import {EnvironmentPanel} from './Atmosphere';
+import {useCallback,useEffect,useState,useRef} from 'react';
+import {ArrowRight,ArrowClockwise,Check,Leaf,MagnifyingGlassMinus,MagnifyingGlassPlus,Shuffle,Sparkle,X,Plant,Users,HouseLine} from '@phosphor-icons/react';
+import {Village} from './Village';
+import {activeSettlements} from './settlement';
+import {createFreshWorld,ELEMENTS,elementName,grow,stageFor,summaries,WORLD_PRESETS,type Save} from './world';
+export function App(){
+ const[visualStyle,setVisualStyle]=useVisualStyle();
+ return <WorldApp visualStyle={visualStyle} setVisualStyle={setVisualStyle}/>;
+}
+function WorldApp({visualStyle,setVisualStyle}:{visualStyle:VisualStyle;setVisualStyle:(style:VisualStyle)=>void}){
+ const[save,setSave]=useState<Save>(()=>loadVillageSave()),[recent,setRecent]=useState<string|null>(null),[toast,setToast]=useState<{title:string;detail:string}|null>(null),[worldMenu,setWorldMenu]=useState(false),[resetConfirm,setResetConfirm]=useState(false),[storageProblem,setStorageProblem]=useState(false),[closeView,setCloseView]=useState(true),[focusId,setFocusId]=useState('village-0'),[settlementMenu,setSettlementMenu]=useState(false);
+ const saveRef=useRef(save);
+ const persist=useCallback(()=>{try{persistVillageSave(localStorage,saveRef.current);setStorageProblem(false);}catch{setStorageProblem(true);}},[]);
+ function commitSave(next:Save){saveRef.current=next;setSave(next);}
+ const world=save.worlds.find(w=>w.id===save.activeId)!,total=world.events.length,stage=stageFor(total),stats=summaries(world),lastEvent=world.events.find(e=>e.id===recent),last=world.elements.find(e=>e.id===lastEvent?.elementId),preset=WORLD_PRESETS.find(p=>p.theme===world.theme)!,progress=stage.next?(total-stage.start)/(stage.next-stage.start):1;
+ useEffect(()=>{persist();},[save,persist]);
+ useEffect(()=>{if(!recent)return;const timer=setTimeout(()=>setRecent(null),6800);return()=>clearTimeout(timer);},[recent]);
+ useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(null),5000);return()=>clearTimeout(timer);},[toast]);
+ useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setWorldMenu(false);setSettlementMenu(false);setResetConfirm(false);setToast(null);}};addEventListener('keydown',close);return()=>removeEventListener('keydown',close);},[]);
+ function generate(){const id=crypto.randomUUID(),current=saveRef.current,w=current.worlds.find(w=>w.id===current.activeId)!;try{const next=grow(w,id),updated={...current,worlds:current.worlds.map(v=>v.id===w.id?next:v)};commitSave(updated);setRecent(id);setFocusId(next.events.at(-1)!.settlementId);setCloseView(true);setToast(null);}catch{setToast({title:'暂时没有合适的空地',detail:'可以到另一片原野继续生长，或重新开始一段故事。'});}}
+ function switchWorld(id:string){commitSave({...saveRef.current,activeId:id});setWorldMenu(false);setSettlementMenu(false);setFocusId('village-0');setCloseView(true);setRecent(null);setToast(null);}
+ const focusVillage=useCallback((id:string)=>{dispatchEvent(new Event('village-recenter'));setFocusId(id);setCloseView(true);setSettlementMenu(false);setRecent(null);},[]);
+ const onSelect=useCallback((title:string,detail:string)=>setToast({title,detail}),[]);
+ return <main className={`app-shell ${visualStyle==='pixel'?'pixel-style':''}`}><section className="world-stage" aria-label={`${world.name}的远古生活原野`}>
+  <div className="canvas-container"><Village visualStyle={visualStyle} world={world} recent={recent} onSelect={onSelect} closeView={closeView} focusId={focusId} onFocus={focusVillage}/></div>
+  <StyleSwitcher style={visualStyle} onChange={setVisualStyle}/>
+  <div className="world-intro"><div className="brand"><Leaf size={16} weight="duotone"/><span>我的星球</span><span className="brand-note">让生活生长</span></div><div className="era-label"><span className="era-dot"/>远古时代<span className="intro-separator">/</span>{stage.name}</div><div className="world-name-row"><h1>{world.name}</h1><button className={`world-switch ${worldMenu?'is-active':''}`} aria-label="切换星球" aria-expanded={worldMenu} onClick={()=>setWorldMenu(!worldMenu)}><Shuffle size={18}/></button></div><p className="world-description">{preset.description}</p><div className="world-numbers"><span><strong data-testid="task-total">{total}</strong> 次生长</span><span className="small-divider"/><span><strong>{stats.types}</strong> 种生活</span></div>
+   {worldMenu&&<div className="world-menu"><div className="world-menu-heading">每片原野，都有自己的故事</div>{save.worlds.map(w=><button key={w.id} className={w.id===world.id?'selected':''} onClick={()=>switchWorld(w.id)}><span><strong>{w.name}</strong><small>{w.events.length} 次生长 · 独立保存在本机</small></span>{w.id===world.id?<Check size={17}/>:<ArrowRight size={16}/>}</button>)}</div>}
+  </div>
+  <aside className="growth-note" aria-label="原野成长阶段"><div className="growth-note-title"><Sparkle size={14}/><span>生息不止</span></div><div className="growth-heading"><span>{stage.name}</span><small>{stage.next?`${total-stage.start} / ${stage.next-stage.start}`:'仍在生长'}</small></div><div className="growth-track" role="progressbar" aria-label="当前阶段建设进度" aria-valuenow={Math.round(progress*100)} aria-valuemin={0} aria-valuemax={100}><span style={{width:`${progress*100}%`}}/></div><div className="life-stats"><span><Users size={12}/>{stats.people} 位村民 · {stats.villages} 个聚落</span><span><Plant size={12}/>{stats.plants} 处田园 · {stats.animals} 只动物</span><span><HouseLine size={12}/>{stats.homes}处居所 · 可住{stats.beds}人</span></div><span className={`saved-status ${storageProblem?'save-warning':''}`} role="status"><span/>{storageProblem?'本次进度暂未保存':'进度已保存在本机'}</span></aside>
+  <EnvironmentPanel key={`${world.id}-${world.seed}`} state={world.environment} seed={world.seed} onSave={persist}/>
+  <a className="main-village-link" href={`/?sample=main-village&style=${visualStyle}`}>观察主村样板 <ArrowRight size={13}/></a><p className="scene-hint">拖动原野，探索四周</p><button className="view-toggle" aria-label={closeView?'全域总览':'靠近聚落'} onClick={()=>setCloseView(v=>!v)}>{closeView?<MagnifyingGlassMinus size={18}/>:<MagnifyingGlassPlus size={18}/>}<span>{closeView?'全域总览':'靠近聚落'}</span></button>
+  <div className="settlement-control"><button className="settlement-toggle" aria-label="选择聚落" aria-expanded={settlementMenu} onClick={()=>setSettlementMenu(v=>!v)}><HouseLine size={16}/><span>聚落 {stats.villages}</span></button>{settlementMenu&&<div className="settlement-menu"><p>沿着小径与水路，拜访每一处烟火</p>{activeSettlements(world).map(v=>{const n=summaries(world,v.id);return <button key={v.id} className={v.id===focusId&&closeView?'selected':''} onClick={()=>focusVillage(v.id)}><span><strong>{v.name}</strong><small>{v.role==='main'?'中心聚落':'小聚落'} · {n.people}人 · {n.homes}处居所</small></span><ArrowRight size={14}/></button>;})}{marketsFor(world).map(m=><button key={m.id} onClick={()=>focusVillage(m.id)}><span><strong>{world.settlements.find(s=>s.id===m.settlementId)?.name} · 集市</strong><small>{m.stalls.length} 处交换摊 · 食物与手艺</small></span><ArrowRight size={14}/></button>)}</div>}</div>
+  {toast&&<div className="event-toast" role="status"><Sparkle size={20}/><div><strong>{toast.title}</strong><p>{toast.detail}</p></div><button className="icon-button" aria-label="关闭提示" onClick={()=>setToast(null)}><X size={16}/></button></div>}
+  <section className="grow-dock" aria-label="随机生成生活元素"><div className="grow-copy"><span className="grow-eyebrow">下一次，会长出什么？</span><p>{last?<><span className="new-dot" style={{background:ELEMENTS[last.kind].color}}/>{lastEvent?.kind==='founding'?lastEvent.message:elementName(last)}</>:'水车、田园、工棚，也可能是一位新伙伴。'}</p></div><button className="grow-button" onClick={generate} aria-label="随机生成一个新元素"><Sparkle size={22} weight="duotone"/><span>让原野生长</span><span className="grow-plus">＋</span></button><div className="grow-footer"><span>{lastEvent?.kind==='founding'?'新营地已建立，开拓者正在前往':last?'新事物已用光圈标记':'每次生长，让更多地方有了烟火'}</span><button onClick={()=>setResetConfirm(true)}><ArrowClockwise size={11}/>重新开始</button></div></section>
+ </section>
+ {resetConfirm&&<div className="dialog-backdrop" onClick={()=>setResetConfirm(false)}><section className="reset-dialog" role="dialog" aria-modal="true" aria-labelledby="reset-title" onClick={e=>e.stopPropagation()}><span className="dialog-leaf"><Leaf size={28}/></span><h2 id="reset-title">换一片原野重新扎营？</h2><p>「{world.name}」会换一个新的地形，从营地重新开始。其他原野的记录会保留。</p><div><button autoFocus onClick={()=>setResetConfirm(false)}>再看看</button><button className="confirm-reset" onClick={()=>{commitSave({...saveRef.current,worlds:saveRef.current.worlds.map(w=>w.id===saveRef.current.activeId?createFreshWorld(w.theme,w.name,w.id):w)});setResetConfirm(false);setFocusId('village-0');setCloseView(true);setRecent(null);setToast(null);}}>重新开始</button></div></section></div>}
+ </main>;
 }

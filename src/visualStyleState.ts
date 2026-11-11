@@ -1,10 +1,8 @@
-export const VISUAL_STYLE_TABS=[['pixel','远古 · 像素'],['original','原版 3D']] as const;
-export type VisualStyle=typeof VISUAL_STYLE_TABS[number][0];
-export const VISUAL_STYLE_KEY='little-worlds.visual-style.v1';
+export type VisualStyle='pixel'|'original';
+export const ORIGINAL_3D_PATH='/original-3d.html';
 
-/** Retired links open the current Pixel world, never their former independent save. */
-export function resolveVisualStyle(query:string|null,saved:string|null):VisualStyle{
- if(query==='original'||query==='pixel')return query;
- if(query==='wild'||query==='slime')return'pixel';
- return saved==='original'?'original':'pixel';
+/** Old explicit 3D bookmarks open the independent page. Saved preferences are retired. */
+export function legacyOriginal3DLink(url:URL):string|null{
+ if(!['/','/index.html'].includes(url.pathname)||url.searchParams.get('style')!=='original'||url.searchParams.get('product')==='character')return null;
+ const target=new URL(ORIGINAL_3D_PATH,url);target.search=url.search;target.searchParams.delete('style');target.hash=url.hash;return target.href;
 }

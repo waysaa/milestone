@@ -1,3 +1,4 @@
+import {scenePointer} from './scenePointer';
 import {useMemo} from 'react';
 import {expansionGeometry} from './ExpansionModels';
 import {STALL_DESIGNS,type StallKind} from './marketCatalog';
@@ -32,12 +33,12 @@ function StallStructure({stall}:{stall:MarketStall}){
 }
 
 /** New civic facilities use the same saved parcels and live goods in both renderers. */
-export function MarketView({world,simulation,onSelect,recent=null,reducedMotion=false}:{world:World;simulation:VillageSimulation;onSelect?:(title:string,detail:string)=>void;recent?:string|null;reducedMotion?:boolean}){
+export function MarketView({world,simulation,onSelect,recent=null,reducedMotion=false}:{world:World;simulation:VillageSimulation;onSelect?:(title:string,detail:string,id?:string)=>void;recent?:string|null;reducedMotion?:boolean}){
  const refs=useRef(new Map<string,THREE.Group>()),markets=marketsFor(world);
  useFrame(()=>{const stocks=simulation.marketStocks;for(const [key,group]of refs.current){const [id,kind]=key.split('/');group.visible=(stocks.get(id)?.[kind as Goods]??0)>0;}});
  const event=world.events.find(e=>e.id===recent);
  return <>{markets.map(m=><group key={m.id}>
-  {m.stalls.map(stall=><group key={stall.id} position={[stall.x,groundHeight(stall.x,stall.z,world.seed)+.035,stall.z]} rotation={[0,stall.rotation,0]} onClick={e=>{e.stopPropagation();const stock=simulation.marketStocks.get(stall.id),amount=Object.values(stock??{}).reduce((n,v)=>n+(v??0),0);onSelect?.(MARKET_NAMES[stall.kind],`${world.settlements.find(s=>s.id===m.settlementId)?.name??'村落'}的以物易物处 · 当前 ${amount} 份货物。村民从田地与作坊送货，在这里交换后带回家。`);}}>
+  {m.stalls.map(stall=><group key={stall.id} position={[stall.x,groundHeight(stall.x,stall.z,world.seed)+.035,stall.z]} rotation={[0,stall.rotation,0]} {...scenePointer} onClick={e=>{e.stopPropagation();const stock=simulation.marketStocks.get(stall.id),amount=Object.values(stock??{}).reduce((n,v)=>n+(v??0),0);onSelect?.(MARKET_NAMES[stall.kind],`${world.settlements.find(s=>s.id===m.settlementId)?.name??'村落'}的以物易物处 · 当前 ${amount} 份货物。村民从田地与作坊送货，在这里交换后带回家。`,stall.id);}}>
    <NewThing born={!!event&&event.elementIds.includes(stall.id)} reducedMotion={reducedMotion}><StallStructure stall={stall}/></NewThing>
    {MARKET_GOODS[stall.kind].map((kind,i)=><group key={kind} ref={el=>{if(el)refs.current.set(`${stall.id}/${kind}`,el);else refs.current.delete(`${stall.id}/${kind}`);}} position={[-.43+(i%3)*.3,i<3?.48:.04,i<3?.19:.62]}><Parcel kind={kind} scale={.55}/></group>)}
   </group>)}

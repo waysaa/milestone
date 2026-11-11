@@ -1,5 +1,4 @@
-import {visualUniforms} from './art';
-import {environmentSpeed} from './environment';
+import {scenePointer} from './scenePointer';
 import {MainVillageSimulation} from './mainVillageSimulation';
 import {Parcel,StoreGoods} from './GoodsView';
 import type {Goods} from './goods';
@@ -73,7 +72,7 @@ function prepareAvatar(source:any,element:WorldElement,hairSource?:GLTF){
 
  return{scene,mixer,actions,owned,geometries,right:scene.getObjectByName('handslotr'),left:scene.getObjectByName('handslotl'),look};
 }
-const Villager=memo(function Villager({element,source,seed,recent,reducedMotion,onSelect,state,hairSource,world}:{world:World;hairSource:GLTF;element:WorldElement;state:ResidentState;source:GLTF;seed:number;recent:string|null;reducedMotion:boolean;onSelect:(a:string,b:string)=>void}){
+const Villager=memo(function Villager({element,source,seed,recent,reducedMotion,onSelect,state,hairSource,world,simulation}:{simulation:VillageSimulation;world:World;hairSource:GLTF;element:WorldElement;state:ResidentState;source:GLTF;seed:number;recent:string|null;reducedMotion:boolean;onSelect:(a:string,b:string,id?:string)=>void}){
  const avatar=useMemo(()=>prepareAvatar(source,element,hairSource),[source,hairSource,element.id,element.variant,element.archetypeId]);
  const root=useRef<THREE.Group>(null),held=useRef<THREE.Group>(null),drops=useRef<THREE.Group>(null),fishingLine=useRef<THREE.Mesh>(null),current=useRef<THREE.AnimationAction|null>(null),carry=useRef<THREE.AnimationAction|null>(null),turn=useRef(0),right=useMemo(()=>new THREE.Vector3(),[]),left=useMemo(()=>new THREE.Vector3(),[]);
  const[activity,setActivity]=useState(element.activity??'rest'),shown=useRef<Activity>(element.activity??'rest'),[aboard,setAboard]=useState(false),[paddler,setPaddler]=useState(false),paddle=useRef<THREE.AnimationAction|null>(null),screen=useMemo(()=>new THREE.Vector3(),[]);
@@ -82,7 +81,7 @@ const Villager=memo(function Villager({element,source,seed,recent,reducedMotion,
  const phase=element.variant%997/71,baseY=groundHeight(element.x,element.z,seed)+.04;
  useEffect(()=>()=>{avatar.mixer.stopAllAction();current.current=null;carry.current=null;avatar.owned.forEach(m=>m.dispose());avatar.geometries.forEach(g=>g.dispose());},[avatar]);
  useFrame(({camera},delta)=>{
-  if(!root.current)return;const shared=visualUniforms.time.value,dt=reducedMotion||lastSharedTime.current===undefined?0:Math.max(0,shared-lastSharedTime.current);lastSharedTime.current=shared;motionTime.current=shared;const t=shared+phase;
+  if(!root.current)return;const shared=simulation.time,dt=reducedMotion||lastSharedTime.current===undefined?0:Math.max(0,shared-lastSharedTime.current);lastSharedTime.current=shared;motionTime.current=shared;const t=shared+phase;
   if(cargo!==state.cargo?.kind)setCargo(state.cargo?.kind);
   if(aboard!==state.seated)setAboard(state.seated);if(paddler!==state.paddling)setPaddler(state.paddling);
   const activityAliases:Partial<Record<Activity,Activity>>={angle:'fish',net:'weave',prepareFish:'hang',sortShells:'wash',crack:'chop',press:'grind',knead:'grind',brew:'cook',milk:'rest',strain:'water',mixSalve:'pottery',braid:'weave',carve:'chop',haft:'rope',split:'chop',fold:'weave',mold:'pottery',mixDaub:'plant',assemble:'rope',waitBoat:'rest'};
@@ -110,7 +109,7 @@ const Villager=memo(function Villager({element,source,seed,recent,reducedMotion,
   if(drops.current)drops.current.children.forEach((p,i)=>{const f=(t*.9+i*.17)%1;if(activity==='water'){p.position.set(right.x+.08,Math.max(.025,right.y-f*.43),right.z+.06+f*.1);p.scale.setScalar(reducedMotion?0:.012);}else{p.position.set(Math.sin(i*4)*f*.5,.12+Math.sin(f*Math.PI)*.28,.25+f*.6);p.scale.setScalar(reducedMotion?0:.013*(1-f));}});
  });
  const work=['pottery','weave','chop','grind','rope'].includes(activity);
- return <group position={[element.x,baseY,element.z]} rotation={[0,0,0]} onClick={e=>{e.stopPropagation();onSelect(state.marketStallId?`${elementName(element).split(' · ')[0]} · 集市摊主`:elementName({...element,activity:state.activity}),state.taskLabel??'这位村民有自己的居所，会沿小径劳作、休息，也会与伙伴打招呼。');}}>
+ return <group position={[element.x,baseY,element.z]} rotation={[0,0,0]} {...scenePointer} onClick={e=>{e.stopPropagation();onSelect(state.marketStallId?`${elementName(element).split(' · ')[0]} · 集市摊主`:elementName({...element,activity:state.activity}),state.taskLabel??'这位村民有自己的居所，会沿小径劳作、休息，也会与伙伴打招呼。',element.id);}}>
   <group ref={root}>
    <NewThing born={recent===element.id} reducedMotion={reducedMotion}>
     <primitive object={avatar.scene} dispose={null}/>
@@ -125,11 +124,11 @@ const Villager=memo(function Villager({element,source,seed,recent,reducedMotion,
   </group>
  </group>;
 });
-export function Residents({world,recent,reducedMotion,onSelect,speechLayer,journeyStatus,simulation}:{simulation:VillageSimulation;journeyStatus:RefObject<HTMLDivElement|null>;world:World;recent:string[];reducedMotion:boolean;onSelect:(a:string,b:string)=>void;speechLayer:RefObject<HTMLDivElement|null>}){
+export function Residents({world,recent,reducedMotion,onSelect,speechLayer,journeyStatus,simulation}:{simulation:VillageSimulation;journeyStatus:RefObject<HTMLDivElement|null>;world:World;recent:string[];reducedMotion:boolean;onSelect:(a:string,b:string,id?:string)=>void;speechLayer:RefObject<HTMLDivElement|null>}){
  const models=useLoader(GLTFLoader,['/models/villagers/barbarian.glb?v=living3','/models/villagers/rogue.glb?v=living3']);
  const bubbles=useRef(new Map<string,HTMLDivElement>()),pos=useMemo(()=>new THREE.Vector3(),[]);
  useEffect(()=>{const layer=speechLayer.current;if(!layer)return;for(const e of world.elements.filter(e=>e.kind==='person'))if(!bubbles.current.has(e.id)){const bubble=document.createElement('div');bubble.className='speech-bubble';bubble.setAttribute('role','img');bubble.setAttribute('aria-label','村民正在交谈');for(let i=0;i<3;i++)bubble.appendChild(document.createElement('i'));layer.appendChild(bubble);bubbles.current.set(e.id,bubble);}},[world.elements,speechLayer]);
  useEffect(()=>()=>{for(const el of bubbles.current.values())el.remove();bubbles.current.clear();},[simulation]);
  useFrame(({camera,size})=>{const status=journeyStatus.current;if(status){const trip=[...simulation.journeys.values()].sort((a,b)=>Number(b.purpose==='pioneer')-Number(a.purpose==='pioneer'))[0];if(!trip)status.style.display='none';else{const actor=simulation.actors.get(trip.actors[0])!,destination=world.settlements.find(v=>v.id===(trip.phase==='return'?trip.from:trip.to))!.name,verb=trip.phase==='visit'?'正在拜访':trip.phase==='return'?'正在返回':actor.mode==='sail'?'正划舟前往':actor.mode==='board'?'正登舟前往':actor.mode==='land'?'正靠岸抵达':'正沿小径前往',value=`${trip.purpose==='pioneer'?'开拓新家':'聚落往来'}\n${trip.actors.length}人${verb}${destination}`;status.style.display='block';if(status.textContent!==value)status.textContent=value;}}for(const[id,el]of bubbles.current){const actor=simulation.actors.get(id)!;const visible=(actor.mode==='chat'||actor.mode==='greet')&&!!actor.socialUntil;el.style.display=visible?'flex':'none';if(visible){pos.set(actor.x,groundHeight(actor.x,actor.z,world.seed)+1.18,actor.z).applyAxisAngle(new THREE.Vector3(0,1,0),-.16);pos.y+=.1;pos.project(camera);el.style.left=`${(pos.x*.5+.5)*size.width}px`;el.style.top=`${(-pos.y*.5+.5)*size.height}px`;el.style.visibility=Math.abs(pos.x)<1.1&&Math.abs(pos.y)<1.1?'visible':'hidden';}}},-1);
- return <group>{simulation instanceof MainVillageSimulation&&<StoreGoods simulation={simulation}/>}<Canoes simulation={simulation} reducedMotion={reducedMotion}/>{world.elements.filter(e=>e.kind==='person').map(e=><Villager world={world} key={e.id} element={e} state={simulation.actors.get(e.id)!} hairSource={models[1]} source={models[appearanceFor(e.variant,e.archetypeId).base==='elder'?0:1]} seed={world.seed} recent={recent.includes(e.id)?e.id:null} reducedMotion={reducedMotion} onSelect={onSelect}/>)}</group>;
+ return <group>{simulation instanceof MainVillageSimulation&&<StoreGoods simulation={simulation}/>}<Canoes simulation={simulation} reducedMotion={reducedMotion} onSelect={onSelect}/>{world.elements.filter(e=>e.kind==='person').map(e=><Villager simulation={simulation} world={world} key={e.id} element={e} state={simulation.actors.get(e.id)!} hairSource={models[1]} source={models[appearanceFor(e.variant,e.archetypeId).base==='elder'?0:1]} seed={world.seed} recent={recent.includes(e.id)?e.id:null} reducedMotion={reducedMotion} onSelect={onSelect}/>)}</group>;
 }

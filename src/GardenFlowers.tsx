@@ -1,0 +1,10 @@
+import {scenePointer} from './scenePointer';
+import {useMemo,useLayoutEffect,useRef} from 'react';
+import * as THREE from 'three';
+import {Sculpt,ART_MATERIAL} from './art';
+import {FLOWER_COLORS} from './garden';
+import {groundHeight} from './terrain';
+import type {SceneryItem} from './woodland';
+const flowerArt=FLOWER_COLORS.map((color,species)=>{const b=new Sculpt();for(let i=0;i<6;i++){const a=i*2.4,r=.1+(i%3)*.055,x=Math.cos(a)*r,z=Math.sin(a)*r,h=(species===1||species===3?.32:.16)+(i%3)*.045;b.beam([x,0,z],[x,h,z],.009,'#6c925e');b.leaf(x,.08,z,.08,'#789660');if(species===1){for(let j=0;j<3;j++)b.ball(color,[x+.02*j,h-j*.035,z],[.032,.04,.03]);}else for(let j=0;j<5;j++){const t=j/5*Math.PI*2;b.ball(color,[x+Math.cos(t)*.028,h,z+Math.sin(t)*.028],[species===3?.022:.029,.016,.024]);}b.ball('#d7b65c',[x,h+.009,z],[.013,.012,.013]);}return b.finish();});
+function FlowerBatch({items,species,seed,onSelect}:{items:SceneryItem[];species:number;seed:number;onSelect?:(item:SceneryItem)=>void}){const ref=useRef<THREE.InstancedMesh>(null),dummy=useMemo(()=>new THREE.Object3D(),[]);useLayoutEffect(()=>{if(!ref.current)return;items.forEach((t,i)=>{dummy.position.set(t.x,groundHeight(t.x,t.z,seed)+.025,t.z);dummy.rotation.set(0,t.rotation,0);dummy.scale.setScalar(t.scale*1.7);dummy.updateMatrix();ref.current!.setMatrixAt(i,dummy.matrix);});ref.current.instanceMatrix.needsUpdate=true;ref.current.computeBoundingSphere();},[items,seed]);return <instancedMesh ref={ref} args={[flowerArt[species],ART_MATERIAL,items.length]} receiveShadow {...scenePointer} onClick={e=>{if(e.instanceId!==undefined&&items[e.instanceId]){e.stopPropagation();onSelect?.(items[e.instanceId]);}}}/>;}
+export function GardenFlowers({items,seed,onSelect}:{items:SceneryItem[];seed:number;onSelect?:(item:SceneryItem)=>void}){return <>{FLOWER_COLORS.map((_,i)=>{const group=items.filter(t=>t.species===i);return group.length?<FlowerBatch key={i} items={group} species={i} seed={seed} onSelect={onSelect}/>:null;})}</>;}

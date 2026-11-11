@@ -22,6 +22,7 @@ export const ELEMENT_DESIGNS:Record<ElementKind,string>={
   "stones": "不规则灰绿刻痕立石和可围坐的小石块",
   "mushrooms": "朽木边不同伞盖高低的小菌簇",
   "reeds": "岸边灰绿芦苇、高低苇穗与浅水根部",
+  "communalGranary": "高架双仓、分层编壁、灰蓝泥灰基座和开放装卸坡台，宽阔公共储运地标",
   "granary": "防潮支脚、编壁或树皮屋面与粮筐院落",
   "kilnHut": "红泥窑体与敞口遮棚，待烧和成品陶器分区",
   "loomHut": "高织架、浅色经线与低饱和布匹",

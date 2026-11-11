@@ -1,5 +1,128 @@
 # Prototype Instructions
 
+## Confirmed pixel product and npm-only distribution (2026-11-11)
+
+- Ship only the confirmed Pixel town. Character/room demos, Original 3D, retained prototype viewers and their model/image assets are private explorations and must not enter the production dependency graph, public entry points or npm payload. This supersedes earlier requests to ship an independent 3D page. Old exploration bookmarks may return to the Pixel town without modifying saved progress.
+- npm is the only installation format. Do not generate or distribute a Mac app, DMG or standalone plugin archive. Keep the internal Codex task adapter, durable runtime, fixed loopback URL and user-level login startup needed by npm setup. Preserve worlds, residents, tasks, credits, provenance and all progress.
+- Continue verified-task-only construction, the 200 non-resident element limit and the approved Pixel art/UI. Do not reintroduce debug growth or simulated-task APIs.
+
+## Local distribution and verified growth (2026-11-11)
+
+- Historical delivery proposal: Mac plus npm. Superseded by the npm-only decision above; the shared data directory, fixed address and login startup still apply.
+- Remove manual growth, simulated tasks and debug/event-injection HTTP routes from official builds. Keep normal weather, speed, pause and exploration settings. Only independently verified, normally completed real Codex root requests earn construction credit. Never accept a hook's claimed completion as proof. Preserve historical debug/imported progress honestly.
+- First-time Hook trust remains a user action; do not auto-trust. Keep review media outside Git.
+
+## 200-element experience completion (2026-11-10)
+
+- Prosperity is one point per non-resident element in `world.elements`, capped at 200. Residents and the separate fixed natural scenery do not consume this limit. Building task costs remain independent at 1/2/3 completions.
+- At 200, stop all new reward/debug/batch growth and show “体验完成，请期待后续内容”. Keep the living scene and task collection running. Check grouped founding, dependency structures and parallel reservations before committing so they cannot exceed the remaining slots.
+- Preserve existing saves, earned credits and provenance. Do not delete over-cap imported elements; treat those saves as complete. UI progress is linear from 0 to 200, with no intermediate-stage reset, and remains a number-free visual bar.
+
+## Approved runtime image compression (2026-11-10)
+
+- The user accepted the complete landmark atlas comparison with approximately 90% fewer bytes and requested the same standard for all runtime image assets. This supersedes the older lossless-only requirement for those shipped images; high-quality resampling and lossy WebP are allowed.
+- Preserve authored logical dimensions, crop rectangles, foot/seat/grip anchors, every animation frame, identities and saves. Keep native small character/cargo art readable; use the overall byte target without damaging tiny silhouettes to satisfy a per-file ratio.
+- Keep necessary build sources and test inputs as sources. Use an explicit image manifest to separate encoded resolution from authored coordinates, update encoded hashes honestly, and keep originals/review comparisons outside Git. The selected landmark result has user visual acceptance; other assets still require actual scene checks.
+
+## Independent original 3D page (2026-11-10)
+
+- The town page and current material-density preview use Pixel only; remove their Pixel/Original 3D switch and ignore saved renderer preferences. Retain the complete original 3D renderer and content as a separately addressable page at `/original-3d.html`, included in local/plugin builds. Preserve explicit old 3D bookmarks by routing them to that independent entry.
+- Preserve all worlds, tasks, residents, fixed scenery and construction progress. Keep the existing 200-material scene available in an independent 3D preview without regenerating or rearranging it. Save its address outside the main page; no 3D promotion or switch is needed on the Pixel page.
+
+## Autumn visuals in winter and button-only zoom (2026-11-10)
+
+- Remove falling snow, accumulation, winter whitening and winter-only scene assets. Winter keeps its season name and clock but uses autumn terrain, foliage, crop and structure visuals. Snow is no longer a weather choice or automatic weather; migrate legacy snow overrides to cloudy without resetting world progress, time, speeds or pause.
+- Manual map zoom uses only the plus/minus buttons, with bounded reusable steps. Wheel, trackpad pinch/gesture and keyboard plus/minus must not zoom the map; retain panning, exact scene locating, both renderers and shared camera state.
+- Ground/water surface patterns must join without horizontal or vertical repeat seams. Preserve authored source pixels and stable world anchoring while fixing their cached repetition.
+
+
+## Current era material target: 200 (2026-11-10)
+
+- Use at most 200 constructed non-resident elements as the current era's capacity/density target, superseding the tentative 150-element proposal. Residents and fixed natural scenery remain separate from this count.
+- Continue density previews from the existing world rather than regenerating terrain or rearranging established elements. The former 150-material preview now continues to exactly 200; retain the surrounding fixed forest and both banks' settlements.
+
+## No permanent map captions (2026-11-10)
+
+- Remove the always-visible settlement, camp and market caption cards from the map in both renderers. Do not show category copy such as 中心聚落、小聚落、往来与交换 or 交换集市 over the landscape. Preserve object selection, exact locating markers and the requested compact HUD and inspectors.
+
+## Fixed forest and two-bank settlement planning (2026-11-10)
+
+- The surrounding seeded forest is permanent natural scenery, including during the one-resident/one-dog opening. Do not clear it with constructed elements or count it toward an era's material total. Repair previously erased backdrops from the saved seed, construction plan and exact exits without resetting progress or granting rewards.
+- New watershed plans must reserve a reachable settlement across the river and keep each settlement's homes and land facilities on its own bank. Preserve existing saved layouts; a disposable preview may be re-planned on the same terrain to review the correction.
+- A fraction of planned parcel count does not establish visual land occupancy. Judge the proposed 150-material era threshold with the fixed forest, both banks and the unchanged farthest overview before choosing the final threshold.
+
+## Only ongoing and completed tasks (2026-11-10)
+
+- The task list contains only 进行中 and 已完成. Remove waiting, unknown, interrupted/paused and failed task records instead of retaining extra states. Release their unbuilt reward reservations; the next task chooses a suitable reward again.
+- Preserve earned credits, completed-task provenance, built elements and village progress. Prune old discarded states on upgrade; internal verification may continue without showing extra task states or awarding unconfirmed work.
+
+## Scene animation follows life speed (2026-11-10)
+
+- Fire, smoke, water flow, wind motion and other visible scene animation follow the same persistent speed as residents and animals, defaulting to 2×. Daylight, season and weather progression retain their independent 5× default. Both renderers share the same animation phase and life pause; daylight previews must not freeze scene motion.
+
+## Complete occluder fading and companion opening (2026-11-10)
+
+- When a tree obscures a resident, fade the complete authored sprite and its root details uniformly. Never redraw a lower slice or trunk at full opacity. Apply this consistently to woodland trees, flowering trees, orchards and willows; preserve their source pixels and selection bounds.
+- New main villages and deliberate restarts begin with exactly one resident and one dog near the camera center, with no prebuilt structures, crops, paths or reward decorations. Retain fixed natural woodland, terrain and the surveyed future construction plan. This supersedes the older five-founder starting layout; existing saved villages retain their progress.
+- The original resident may camp outdoors until the first real home is built, then acquire that home without teleporting. Additional residents still require actual housing and food. Initial inhabitants have no fabricated task provenance or rewards.
+
+## Approved reed-and-hide UI and immersion (2026-11-10)
+
+- Use the selected second design, 草编与兽皮, throughout the town page: pale hide surfaces, slender tied reed frames, dark brown copy, moss green primary actions and clay red destructive actions. Apply it to dialogs, inspectors, both HUDs, settings, notices, labels and all related controls; keep windows compact at desktop size.
+- Place an icon-only immersion button immediately left of zoom. While active, hide all information overlays, labels, selection markers and controls, leaving the living scene visible. Keep simulation, task collection and construction running; preserve camera and progress. Escape restores the UI; offer an unobtrusive lower-right exit that appears on hover or keyboard focus.
+- Preserve actual task provenance, usage and exact element location. Initial/imported elements must remain honestly unassociated with real requests. Keep both renderers, the independent 2×/5× defaults and the single ongoing/completed task list.
+- Keep review captures and generated design boards outside Git. Engineering and design QA do not establish the user's aesthetic acceptance.
+
+## Independent pace and unified tasks (2026-11-10)
+
+- Default residents, animals, work and transport to 2×; default daylight, seasons, weather and environmental animation to 5×. Expose independent persistent speed controls. Old shared-speed saves adopt these defaults without resetting their moment, world or pause state. Preserve shared runtime ownership, background pause, manual previews and both renderers.
+- The top-right panel is one task list split into 进行中 and 已完成. Remove the separate 历史 tab and 其他会话 fold. Show each root request individually, including multiple tasks from the same conversation; search all saved tasks and allow incremental access to older completions.
+- Running requests show a spinner. A newly completed request stays in its current list position while green fills its whole row from left to right, then a check appears; afterward it moves to 已完成. Initial load, usage backfills and reload must not replay completion feedback or rewards. Respect reduced motion.
+- Retain task details, actual root-request token usage and every associated generated element, including all contributors to multi-credit construction and grouped rewards. Clicking a task's generated element retains the existing exact scene locator and inspector.
+
+## Compact town information (2026-11-10)
+
+- Remove the 小镇 / 人物 switch from the town page. Keep the character demo independently accessible; later character work belongs on its own page.
+- The top-left HUD shows a compact era tag, settlement name, season, weather and live time. Show prosperity as a progress bar without visible numbers. Keep 我的星球 and the old large information card removed. This follows the user's latest 2026-11-10 correction.
+- Keep top-right construction information compact and consistent with the pixel scene: muted earth/reed colors, crisp stepped frames, small authored reward previews and concise progress. Show at most two sessions by default and fold additional sessions away. Avoid large rounded white panels, decorative headings and repeated explanatory copy.
+- The top-right panel must also expose the complete generated-element history and its corresponding tasks, including every element from grouped growth and all credits spent on buildings. Keep initial/imported elements and debug growth visibly distinct when no real task association exists. Search and incremental display must never discard older records.
+- Apply the same scene-matched pixel styling to the entire town page, including element/resident/goal inspectors, task history, connection and restart dialogs, construction notices, debug and weather controls, buttons and zoom. Updating only the two top panels is insufficient.
+- Clicking a history element must locate that exact element in the scene with the same ground marker and label styling as newly generated elements. Follow live resident/animal/boat positions, reveal offscreen targets, and keep the marker until the detail is closed or another target is selected. Do not replay construction, alter progress or consume the pending reward queue to implement locating.
+- Direct scene selection also shows a persistent ground marker, including natural scenery, without moving the camera. Clickable objects use a selection pointer on hover; empty land retains the drag gesture. Remove the redundant category label above inspector titles and keep the inspector compact.
+- Show actual root-request token usage in task details when available, including merged automatic continuations. Persist it with task provenance; missing usage stays unavailable. Backfilling usage must never award credit again or replay construction.
+- Preserve town progress, residents, deliveries, both renderers and task collection. UI checks do not establish the user's aesthetic acceptance.
+
+## Approved AI-work companion plugin (2026-11-09)
+
+- Implement the town product as a reusable local core and viewer, initially distributed as a Codex plugin containing bundled runtime, Hooks, and setup/open Skills. Users should not need development dependencies. Future AI-tool adapters share the same user data and construction rules.
+- Automatically collect new local Codex requests after enablement. Each conversation accumulates independently; one normally completed top-level request earns one credit. Merge automatic continuations by root request, exclude internal tool/subagent work, and verify terminal status through read-only Codex APIs. Interrupted, failed and unknown states do not earn rewards.
+- Automatically choose and reserve specific suitable rewards: small elements cost 1 completion, ordinary buildings 2, landmarks 3. Fulfil the displayed design and location, preserve landmark eligibility/three-total cap, and keep debug growth from consuming reserved goals.
+- Preserve the current village, identities, homes, cargo, two renderers and character demo. Persist task records while the page is closed, replay new construction sequentially on return, guide the camera once after a batch, and retain existing background/clock pause rules.
+- Use top-left world information, top-right per-conversation construction cards, a collapsed bottom-left debug panel, and only zoom buttons at bottom right. Scene selection shows material name/acquisition time; residents show saved random name/current live activity.
+- Store canonical progress outside plugin installation files; preserve it across upgrade/reinstall. Import the existing browser village with validation, retain other worlds, and prevent old browser mirrors from restoring explicitly cleared data. Keep review media temporary and out of Git.
+
+## Golden clear-weather sunrise and sunset (2026-11-09)
+
+- The user finds clear-weather dawn and dusk insufficiently golden. Make the 06:00/18:00 manual previews visibly golden, with warm lit roofs/tree crowns, outward golden rays and water reflections, while retaining cooler shaded areas and smooth transition to later blue hour/night.
+- Do not let elevation-only direct light collapse at the horizon while the blue night overlay dominates. Keep the clear-weather effect distinct from cloudy/rainy light; preserve normal noon colors, shared clock/pause, existing saves and both renderers. Technical checks do not establish aesthetic acceptance.
+
+## Outward sunlight and grounded building art (2026-11-09)
+
+- Follow the user's red-line sketch: sunlight fans outward on both sides from a shared source above the page, with increasing width down the scene. Avoid an isolated bright ellipse or milky upper-screen wash; retain soft edges, coherent day/weather and the shared clock.
+- The user rejected the repeated dark fan beneath buildings. Do not render collision/reservation parcels or the convex hull of an around-the-side entrance route as generic brown foundations. Preserve cultivated field soil; use only restrained, localized wear at real entrances.
+- The old carved ritual landmark looks pasted above the page. Inspect other buildings too: use consistent world pixel density, clean opaque structural cutouts and close contact shadows shaped by the actual pillar/stone/base alpha. Preserve source PNG pixels, architecture choice, footprints, residents, entrances, cargo and saves. Keep real solar shadows distinct from doorstep wear and local contact occlusion.
+
+## Prominent landmarks, natural woodland edges and complete exploration (2026-11-09)
+
+- The user first found landmarks invisible, then rejected the enlarged result as too large and incongruous. Keep landmarks proportionate: new structures about 1.4–1.7 times an ordinary roof's width, with simpler primitive materials and distinct silhouettes; reduce the older tall structures further. Ordinary roofs still need breathing room. Preserve coordinates, residents, homes, deliveries and progress; do not rebuild the current village.
+- Add **15 new landmark designs** to the original three, with saved, seed-specific selection from the 18-design pool. A world may grow **at most three landmarks total**, never three of every design. Preserve chosen designs through reload, later growth and renderer switching. Pixel and Original 3D share the choice and corresponding useful gathering/storage activity.
+- The entire area visible at the farthest zoom must remain reachable and displayable after zooming. Derive panning bounds from that exact overview rectangle, including natural margins and aspect-ratio space; keep Pixel and Original 3D on the same camera/world.
+- Building areas must not reveal a straight rectangular construction cutoff. New placement follows an irregular clearing with larger structural clearances; soften saved outskirts with layered woodland while retaining existing parcels and access.
+- The user now explicitly wants the map surrounded by forest. This supersedes the earlier blanket prohibition of perimeter woodland: use irregular depth, clustered species and open river corridors rather than a uniformly spaced tree wall.
+- Randomly leave **one or two land exits**, visibly connected to village paths. Survey real dry, unobstructed routes; save the seed-specific exits and forest so reload/zoom cannot reroll them. Keep entrance corridors clear of trees and future construction.
+- Enlarge the top-edge sunlight footprint and radiate from a small source into a wider, smoothly fading fan. Keep coherent day/weather behavior, clear contours, shared pause/time and no hard triangles, rectangles or fog. Downpour must be far denser than drizzle, with stronger rain streaks and ground/water impacts.
+- Continue local desktop/browser verification, preserve both renderers, keep review media out of Git, and leave aesthetic acceptance to the user.
+
 ## Resource cleanup and lossless delivery (2026-11-08)
 
 - The user canceled the large upload and explicitly does not want review screenshots. Keep only current runtime assets and the source/test inputs required to build and validate them; remove review images/videos, rejected concepts and obsolete source archives from the repository and uploads. This supersedes earlier instructions to retain those repository media archives. Preserve actual browser worlds and saved progress.
@@ -240,3 +363,16 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Match the selected original flat 2D adult character: clear contours, cel-like color/shadow blocks, exaggerated cold posture, large character in an empty autumn room. Do not replace it with glossy 3D or pixel art.
 - Keep the demo deliberately small: underwear and bare feet, then a ragged short-sleeve shirt, ragged trousers, worn shoes, an old bed, and a closed window. Each step retains prior items. Provide Next, Back and Reset; no real-task API or rewards integration.
 - Use only a subtle whole-character shiver, reduced as clothes accumulate and eased to a stop after the window is installed. No walking, cheering or extra character actions. Support reduced motion, a readable mobile layout and local-only progress for this demo.
+
+## Garden village and animal continuity (2026-11-09)
+
+- Implement the approved 57 × 35.625 main-village frame (25% larger on both axes). Rebuild only the current living main village into v6, initially five residents and unchanged population caps. Verify the new save before removing superseded active main-village keys; no new backup, no effect on other worlds or historical backups, no stale HMR resurrection.
+- The farthest free zoom equals the fixed whole-world overview and buildable extent. Keep continuous natural background and pointer-anchored zoom in both renderers.
+- Audit all fourteen animals in five authored views across walking, quiet and feeding actions. Preserve whole-body identity, consistent torso scale, real support-foot contact, shadows and continuous lowering/raising; horse and donkey need eight grounded walk phases with distance-synchronized gait. No segmented-body animation or freezing to hide defects.
+- Night animals follow species-specific rest/activity cycles, never a global motion ban. Preserve enclosures, useful-work locks, one clock, pause and reduced motion.
+- Build a garden village with four new flowering trees and eight new flower families, saved explicit plant positions, connected supply clusters, small housing groups and meaningful unbuilt spaces. Add prominent primitive council, ritual and grain-storage landmarks through 12/48/96 growth milestones, with full footprints, working entrances and real activity. No church or medieval architecture.
+- Cache terrain in fixed world chunks with a few LOD levels, sample in workers, coalesce camera inputs and avoid synchronous whole-ground rebuilds. Reuse stable shoreline geometry and keep only latest requested views.
+- Strengthen soft top-edge sunlight, coherent surface lighting and visible water glints including noon. Land has soft changing light patches; UI stays stable. All effects share the simulation clock and pause rules.
+- Check both desktop sizes, three landforms/two seeds, initial/12/48/96/300/600 growth, cold/cached/steady/interactive timing, all animals and daylight/weather. Keep review media temporary, runtime art lossless and visual acceptance with the user.
+
+- Additional approved color feedback (2026-11-09): architecture remains too monochrome. Use coherent but richer materials across the whole product: ivory hide, red bark, blue-gray stone/clay, moss/reed green, ochre walls and restrained dyed textiles. Give landmarks and supply districts recognizable palette accents rather than recoloring every roof brown/yellow.

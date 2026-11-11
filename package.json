@@ -2,7 +2,9 @@
   "name": "little-worlds-poc",
   "version": "0.0.0",
   "private": true,
-  "engines": { "node": ">=22.18.0" },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "packageManager": "pnpm@11.25.0",
   "type": "module",
   "scripts": {
@@ -10,7 +12,12 @@
     "build": "tsc --noEmit && vite build && node scripts/prepare-sites-build.mjs",
     "test": "node --experimental-strip-types --test src/*.test.ts",
     "preview": "vite preview",
-    "test:sites": "node --test tests/sites-worker.test.mjs"
+    "test:sites": "node --test tests/sites-worker.test.mjs",
+    "test:assets": "node --experimental-strip-types --test src/imageAssets.test.ts tests/image-server.test.mjs",
+    "build:release": "node scripts/build-release.mjs",
+    "check:plugin": "node scripts/verify-town-plugin.mjs",
+    "test:town": "node --test src/townCore.test.ts src/townTaskList.test.ts src/townRoute.test.ts tests/town-service.test.mjs tests/town-cli.test.mjs tests/town-codex.test.mjs tests/task-usage.test.mjs tests/task-title.test.mjs tests/release-security.test.mjs tests/desktop-install.test.mjs tests/era-limit-service.test.mjs tests/image-server.test.mjs",
+    "test:install": "node --test tests/town-npm.test.mjs tests/release-package.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "5.0.4",

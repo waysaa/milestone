@@ -2,8 +2,8 @@ import {random} from './random.ts';
 import {sampleTerrain,waterDistance,type Point} from './terrain.ts';
 import {edgeDistance,polygonDistance,transformPolygon} from './footprints.ts';
 import type {VillageMarket} from './markets.ts';
-export const TREE_NAMES=['阔冠栎','伞冠榆','白桦','槭树','赤杨','垂柳','松树','冷杉','野苹果','梨树'];
-export type SceneryItem=Point&{id:string;species:number;model:number;scale:number;rotation:number};
+export const TREE_NAMES=['阔冠栎','伞冠榆','白桦','槭树','赤杨','垂柳','松树','冷杉','野苹果','梨树','野樱','野桃','木兰','山楂'];
+export type SceneryItem=Point&{id:string;botany?:'flower';species:number;model:number;scale:number;rotation:number};
 export function seedScenery(world:{seed:number;theme:string;elements:(Point&{kind:string})[];paths:{points:Point[]}[];links:{points:Point[];landA:Point[];landB:Point[]}[];settlements:{center:Point;homeLots:Point[]}[];markets?:VillageMarket[]}):SceneryItem[]{
  const marketPlots=world.markets?.flatMap(m=>m.stalls.map(s=>transformPolygon(s.boundary,s,s.rotation)))??[];
  const out:SceneryItem[]=[],routes=[...world.paths.map(p=>p.points),...world.links.flatMap(l=>[l.points,l.landA,l.landB]),...(world.markets??[]).flatMap(m=>m.connectors.map(p=>p.points))],reserved=world.settlements.flatMap(s=>s.homeLots);

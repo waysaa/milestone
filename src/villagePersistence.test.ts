@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createWorld,grow,STORAGE_KEY,WORLD_PRESETS,type Save} from './world.ts';
 import {createMainVillage,growMainVillage,SAMPLE_STORAGE} from './mainVillageWorld.ts';
 import {loadVillageSave,loadMainVillageSave,persistVillageSave,persistMainVillageSave,type VillageStorage} from './villagePersistence.ts';
-import {resolveVisualStyle,VISUAL_STYLE_TABS} from './visualStyleState.ts';
+import {legacyOriginal3DLink,ORIGINAL_3D_PATH} from './visualStyleState.ts';
 
 class MemoryStorage implements VillageStorage{
  data=new Map<string,string>();reads:string[]=[];writes:string[]=[];removed:string[]=[];failWrite=false;failRemove=false;
@@ -20,11 +20,12 @@ function savedWorlds():Save{
  })};
 }
 
-test('retired URLs and saved style preferences select Pixel; only the two retained designs are tabs',()=>{
- assert.deepEqual(VISUAL_STYLE_TABS.map(t=>t[0]),['pixel','original']);
- for(const query of['slime','wild'])for(const saved of['slime','pixel','original',null])assert.equal(resolveVisualStyle(query,saved),'pixel');
- assert.equal(resolveVisualStyle(null,'slime'),'pixel');assert.equal(resolveVisualStyle(null,'original'),'original');
- assert.equal(resolveVisualStyle('original','slime'),'original');assert.equal(resolveVisualStyle('pixel','original'),'pixel');
+test('explicit old 3D links open the independent entry while town and character URLs stay in place',()=>{
+ for(const path of ['/','/index.html']){
+  const link=legacyOriginal3DLink(new URL(`http://127.0.0.1:5173${path}?style=original&worlds=retained&qa#village`));
+  assert.equal(link,`http://127.0.0.1:5173${ORIGINAL_3D_PATH}?worlds=retained&qa=#village`);
+ }
+ for(const path of ['/','/?style=pixel','/?style=wild','/?style=slime','/?product=character&style=original','/character?style=original','/original-3d.html'])assert.equal(legacyOriginal3DLink(new URL(path,'http://127.0.0.1:5173')),null);
 });
 
 test('retained village loads preserve seeds, layouts, progress and assignments and never read abandoned keys',()=>{

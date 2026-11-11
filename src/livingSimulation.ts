@@ -4,7 +4,7 @@ import {inPlan} from './worldPlan.ts';
 import {VillageSimulation,type ResidentState} from './simulation.ts';
 import {LIVING_RECIPES,recipeInputs,type FacilityRecipe} from './livingRecipes.ts';
 import {definition,isAnimal,isField} from './catalog.ts';
-import {elementBoundary,elementName,type World,type WorldElement,type Activity} from './world.ts';
+import {elementBoundary,elementName,isCampResident,type World,type WorldElement,type Activity} from './world.ts';
 import {marketsFor,MARKET_GOODS,marketStallById} from './markets.ts';
 import {roadRoute} from './settlement.ts';
 import {environmentAt} from './environment.ts';
@@ -37,23 +37,25 @@ export class LivingVillageSimulation extends VillageSimulation{
  override sync(world:World,initial=false){
   super.sync(world,initial);if(!this.jobs)return;
   for(const e of world.elements){
-   if(!this.stocks.has(e.id)){const recipe=LIVING_RECIPES[e.kind],stock:Stock={};if(recipe?.output&&!recipeInputs(recipe).length)stock[recipe.output]=2;if(e.kind==='granary')Object.assign(stock,{grain:5,vegetables:4,meal:2});this.stocks.set(e.id,stock);}
-   if(e.kind!=='person'||this.initialized.has(e.id))continue;this.initialized.add(e.id);
-   const home=world.elements.find(h=>h.id===e.homeId),a=this.actors.get(e.id);if(!home||!a)continue;
-   if(!a.tripId){const door=interactionSpace(world,home).point;a.x=door.x;a.z=door.z;a.targetId=home.id;a.inside=true;a.mode='rest';a.activity='rest';a.nextAt=Infinity;}
+   if(!this.stocks.has(e.id)){const recipe=LIVING_RECIPES[e.kind],stock:Stock={};if(recipe?.output&&!recipeInputs(recipe).length)stock[recipe.output]=2;if(['granary','communalGranary'].includes(e.kind))Object.assign(stock,{grain:5,vegetables:4,meal:2});this.stocks.set(e.id,stock);}
+   if(e.kind!=='person'||this.initialized.has(e.id))continue;
+   const home=world.elements.find(h=>h.id===e.homeId),a=this.actors.get(e.id);if(!a)continue;if(!home){if(isCampResident(world,e)){a.inside=false;a.mode='wait';a.activity='rest';a.taskLabel='和狗在草地歇息，等待扎营';}continue;}
+   this.initialized.add(e.id);
+   const camping=isCampResident(world,e);
+   if(!a.tripId&&!camping){const door=interactionSpace(world,home).point;a.x=door.x;a.z=door.z;a.targetId=home.id;a.inside=true;a.mode='rest';a.activity='rest';a.nextAt=Infinity;}
    this.jobs.set(e.id,{steps:[],index:0,arrived:true,until:this.time+(hash(e.id)%13)*.65,homeId:home.id,cycle:0});
   }
   for(const canoe of world.elements.filter(e=>e.kind==='cargoCanoe'))if(!this.boats.has(canoe.id))this.boats.set(canoe.id,{id:canoe.id,x:canoe.x,z:canoe.z,facing:canoe.rotation,portId:canoe.parentId!});
   for(const canoe of world.elements.filter(e=>e.kind==='cargoCanoe')){
    if([...this.fishing.values()].some(f=>f.canoeId===canoe.id))continue;
-   const dock=world.elements.find(e=>e.id===canoe.parentId),actor=[...this.actors.values()].filter(a=>a.homeSettlementId===canoe.settlementId&&!a.tripId&&!this.market.busy(a.id)&&!this.fishing.has(a.id)).sort((a,b)=>hash(a.id+canoe.id)-hash(b.id+canoe.id))[0];
+   const dock=world.elements.find(e=>e.id===canoe.parentId),actor=[...this.actors.values()].filter(a=>world.elements.some(e=>e.id===a.id&&e.homeId)&&a.homeSettlementId===canoe.settlementId&&!a.tripId&&!this.market.busy(a.id)&&!this.fishing.has(a.id)).sort((a,b)=>hash(a.id+canoe.id)-hash(b.id+canoe.id))[0];
    if(!dock?.infrastructure||!actor)continue;
    const n=toTerrain(canoe.x,canoe.z,world.seed),path=[-8,-12,8,12,-5,5].map(offset=>terrainRoute(world.seed,canoe,riverPoint(n.z+offset,world.seed),'water')).find(route=>route&&world.bridges.every(b=>Math.hypot(route.at(-1)!.x-b.x,route.at(-1)!.z-b.z)>3)&&(!world.plan||route.every(p=>inPlan(world.plan!,p,1.5))));if(!path)continue;
-   const person=world.elements.find(e=>e.id===actor.id)!,store=world.elements.find(e=>e.kind==='granary'&&e.settlementId===canoe.settlementId);
+   const person=world.elements.find(e=>e.id===actor.id)!,store=world.elements.find(e=>['granary','communalGranary'].includes(e.kind)&&e.settlementId===canoe.settlementId);
    const trip:FishingTrip={actorId:actor.id,canoeId:canoe.id,dockId:dock.id,homeId:person.homeId!,storeId:store?.id??person.homeId!,phase:'dock',until:0,started:this.time,distance:0,out:samplePolyline(path,.25),origin:{x:canoe.x,z:canoe.z}};
    this.fishing.set(actor.id,trip);this.boats.get(canoe.id)!.reservedBy='fishing-'+actor.id;const weather=environmentAt(world.environment,world.seed);if(weather.night||weather.rain>.7||weather.snow){trip.phase='rest';trip.until=this.time+8;actor.route=[];actor.inside=true;actor.mode='wait';actor.activity='rest';}else this.fishWalk(actor,dock.access,'沿着岸路去码头，准备出舟');
   }
-  this.market.merchants.configure([...this.actors.keys()].filter(id=>!this.fishing.has(id)));
+  this.market.merchants.configure([...this.actors.keys()].filter(id=>!this.fishing.has(id)&&world.elements.some(e=>e.id===id&&e.homeId)));
   for(const event of world.events){if(this.growthSeen.has(event.id))continue;this.growthSeen.add(event.id);if(this.growthInitialized&&['expansion','renewal'].includes(event.kind)){this.growthQueue=this.growthQueue.filter(id=>id!==event.elementId);this.growthQueue.push(event.elementId);if(['storyCircle','ritualPole','meetingHouse'].includes(world.elements.find(e=>e.id===event.elementId)!.kind))this.growthQueue.push(event.elementId);if(this.growthQueue.length>48)this.growthQueue.shift();}}this.growthInitialized=true;
  }
  togglePause(){if(!this.paused){this.beforePause=this.world.environment.running;this.world.environment.running=false;}else this.world.environment.running=this.beforePause;this.paused=!this.paused;}
@@ -140,7 +142,7 @@ export class LivingVillageSimulation extends VillageSimulation{
   }else steps.push({target:e.id,activity:recipe.activity,seconds:recipe.seconds,label:recipe.label,operation:{kind:'work',recipe}});
   if(recipe.output){
    steps.push({target:e.id,activity:'carry',seconds:2,label:'装好刚备妥的'+GOODS_NAMES[recipe.output],operation:{kind:'take',goods:recipe.output,amount:Math.min(2,recipe.amount??1)}});
-   const store=local.filter(v=>v.id!==e.id&&['granary','rootCellar'].includes(v.kind)).sort((x,y)=>distance(x.access,e.access)-distance(y.access,e.access))[0];
+   const store=local.filter(v=>v.id!==e.id&&['communalGranary','granary','rootCellar'].includes(v.kind)).sort((x,y)=>distance(x.access,e.access)-distance(y.access,e.access))[0];
    const stalls=marketsFor(this.world).filter(m=>m.settlementId===a.homeSettlementId).flatMap(m=>m.stalls).filter(s=>MARKET_GOODS[s.kind].includes(recipe.output!)),market=job.cycle%3===2?stalls[hash(a.id)%Math.max(1,stalls.length)]:undefined;
    const consumer=local.filter(v=>v.id!==e.id&&recipeInputs(LIVING_RECIPES[v.kind]??{activity:'rest',seconds:0,label:''}).some(input=>input.kind===recipe.output&&this.stock(v.id,input.kind)<input.amount)).sort((x,y)=>{const remaining=(v:WorldElement)=>recipeInputs(LIVING_RECIPES[v.kind]!).filter(input=>input.kind!==recipe.output&&this.stock(v.id,input.kind)<input.amount).length;return remaining(x)-remaining(y)||(this.facilityCycles.get(x.id)??0)-(this.facilityCycles.get(y.id)??0)||distance(x.access,e.access)-distance(y.access,e.access);})[0];
    const destination=consumer??market??(recipe.output==='meal'?home:store??home);
@@ -191,8 +193,13 @@ export class LivingVillageSimulation extends VillageSimulation{
   }
   return true;
  }
- protected override localBusy(id:string){return this.jobs.has(id);}
+ protected override localBusy(id:string){return this.jobs.has(id)||this.world.elements.some(e=>e.id===id&&isCampResident(this.world,e)&&!e.homeId);}
  protected override tickLocal(dt:number){
+  for(const e of this.world.elements.filter(e=>isCampResident(this.world,e)&&!e.homeId)){
+   const a=this.actors.get(e.id);if(!a)continue;
+   a.inside=false;a.mode='wait';a.activity='rest';a.nextAt=Infinity;a.taskLabel='和狗在草地歇息，等待扎营';
+   const dog=this.animalPosition?.(this.world.startingCamp!.dogId);if(dog)a.facing=Math.atan2(dog.x-a.x,dog.z-a.z);
+  }
   this.tickFishing(dt);
   this.tickGatherings();
   for(const[id,job]of this.jobs){

@@ -1,4 +1,6 @@
 import type {Sprite} from './pixelAssets';
+import {loadImageAsset} from './imageAssets.ts';
+import type {AnimalBehavior} from './animalBehavior.ts';
 import {directionForFacing,type ActorDirection} from './pixelActors.ts';
 
 export const LEGACY_ANIMAL_KINDS=['sheep','pig','chicken','cow','horse','donkey','dog','deer','fox','wolf'] as const;
@@ -9,12 +11,12 @@ export const ANIMAL_SOURCE_DIRECTIONS=['E','SE','NE','S','N'] as const;
 export type AnimalSourceDirection=typeof ANIMAL_SOURCE_DIRECTIONS[number];
 export type AnimalAction='walk'|'idle'|'feed'|'rest';
 type Rect={x:number;y:number;width:number;height:number};
-export type AnimalSourceFrame={species:PixelAnimalKind;phase:number;direction?:AnimalSourceDirection;rect:Rect;anchor:{x:number;y:number};contentBounds:Rect};
+export type AnimalSourceFrame={species:PixelAnimalKind;phase:number;direction?:AnimalSourceDirection;rect:Rect;anchor:{x:number;y:number};contentBounds:Rect;nativeScale?:number;bodyOrigin?:{x:number;y:number};supportFoot?:{x:number;y:number};contactRadius?:number};
 export type AnimalSourceMetadata={width:number;height:number;columnWidth:number;alphaFloor?:number;frames:AnimalSourceFrame[]};
-export type AnimalFrame=Sprite&{action:AnimalAction;direction:ActorDirection;sourceDirection:AnimalSourceDirection;phase:number;flip:boolean};
+export type AnimalFrame=Sprite&{action:AnimalAction;direction:ActorDirection;sourceDirection:AnimalSourceDirection;phase:number;flip:boolean;supportOffset?:{x:number;y:number}};
 export type PixelAnimalAtlas={image:CanvasImageSource;frames:Map<string,AnimalFrame>};
 export type PixelAnimals=Map<string,PixelAnimalAtlas>;
-export type AnimalRequest={kind:string;facing:number;time:number;walking:boolean;seed:number;reducedMotion?:boolean;night?:boolean;feeding?:boolean};
+export type AnimalRequest={kind:string;facing:number;time:number;walking:boolean;seed:number;reducedMotion?:boolean;night?:boolean;feeding?:boolean;behavior?:AnimalBehavior;actionTime?:number;gait?:number;paused?:boolean};
 const LEGACY_WIDTHS:Record<typeof LEGACY_ANIMAL_KINDS[number],number>={sheep:1.02,pig:1.02,chicken:.64,cow:1.38,horse:1.38,donkey:1.02,dog:1.02,deer:1.02,fox:1.02,wolf:1.02};
 const DEPTH:Record<AnimalSourceDirection,number>={E:1,SE:1.06,NE:1.06,S:1.1,N:1.1};
 const PALETTE=[[55,43,32],[79,53,36],[108,70,43],[140,88,49],[171,111,58],[204,143,78],[233,176,105],[249,205,143],[255,231,187],[255,245,220],[201,177,143],[164,141,119],[128,110,100],[100,89,87],[143,130,128],[178,165,160],[209,199,187],[239,230,211],[246,180,165],[222,144,134],[183,112,105],[143,81,74],[247,204,189],[250,118,64],[215,83,43],[173,61,36],[236,169,44],[253,207,65],[187,129,37],[253,251,234],[239,211,169],[82,76,75]];
@@ -27,7 +29,7 @@ export function animalSourceDirection(direction:ActorDirection):{source:AnimalSo
  return{source,flip:direction==='W'||direction==='SW'||direction==='NW'};
 }
 export function animalAnimation(request:AnimalRequest):AnimalAction{
- if(request.walking)return'walk';if(request.night)return'rest';if(request.feeding)return'feed';
+ if(request.walking)return'walk';if(request.behavior)return request.behavior==='rest'?'rest':request.behavior==='idle'?'idle':'feed';if(request.night)return'rest';if(request.feeding)return'feed';
  const phase=((request.time+request.seed%37)%26+26)%26;return phase>15&&phase<24?'feed':'idle';
 }
 export function animalPhase(request:AnimalRequest,action:AnimalAction):number{
@@ -39,8 +41,13 @@ export function animalPhase(request:AnimalRequest,action:AnimalAction):number{
  return 0;
 }
 export function getAnimalFrame(animals:PixelAnimals,request:AnimalRequest):AnimalFrame|undefined{
- const atlas=animals.get(request.kind);if(!atlas)return;const action=animalAnimation(request),direction=directionForFacing(request.facing),phase=animalPhase(request,action);
- return atlas.frames.get(`${action}/${direction}/${phase}`);
+ const atlas=animals.get(request.kind);if(!atlas)return;const action=animalAnimation(request),direction=directionForFacing(request.facing);
+ // New atlases keep every complete pose at one species/view scale. Gait follows
+ // travelled distance, and quiet transitions follow the same runtime clock.
+ const modern=atlas.frames.has(`walk/${direction}/7`);
+ let phase=animalPhase(request,action);
+ if(modern){if(request.reducedMotion)phase=8;else if(action==='walk')phase=Math.floor(((request.gait??request.time*.7)%1+1)%1*8);else if(action==='feed')phase=request.behavior==='lower'?9:request.behavior==='raise'?11:10;else phase=8;}
+ return atlas.frames.get(`${action}/${direction}/${phase}`)??atlas.frames.get(`idle/${direction}/8`);
 }
 function paletteColour(r:number,g:number,b:number){let best=PALETTE[0],distance=Infinity;for(const c of PALETTE){const d=(r-c[0])**2*1.1+(g-c[1])**2*1.25+(b-c[2])**2;if(d<distance){distance=d;best=c;}}return best;}
 /** Downsample complete authored images, preserving their own contours without expanding alpha. */
@@ -59,10 +66,10 @@ export function normalizeAnimalPixels(input:Uint8ClampedArray,sourceWidth:number
 }
 type Source={image:HTMLImageElement;metadata:AnimalSourceMetadata;pixels:CanvasRenderingContext2D};
 async function loadSource(path:string):Promise<Source>{
- const revision='?v=20261107-authored-directions-6-author-outline',image=new Image();image.src=path+'.png'+revision;await image.decode();
+ const revision='?v=20261107-authored-directions-6-author-outline',asset=await loadImageAsset(path+'.png'+revision),{image,width,height}=asset;
  const response=await fetch(path+'.json'+revision);if(!response.ok)throw Error('Missing animal art '+path);const metadata=await response.json() as AnimalSourceMetadata;
- if(metadata.width!==image.width||metadata.height!==image.height)throw Error('Animal art dimensions '+path);
- const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const pixels=canvas.getContext('2d',{willReadFrequently:true})!;pixels.drawImage(image,0,0);return{image,metadata,pixels};
+ if(metadata.width!==width||metadata.height!==height)throw Error('Animal art dimensions '+path);
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const pixels=canvas.getContext('2d',{willReadFrequently:true})!;pixels.imageSmoothingEnabled=false;pixels.drawImage(image,0,0,width,height);return{image,metadata,pixels};
 }
 type Native={width:number;height:number;anchor:{x:number;y:number};pixels:Uint8ClampedArray};
 function nativeFrame(source:Source,f:AnimalSourceFrame,scale:number,ground:number):Native{
@@ -71,33 +78,17 @@ function nativeFrame(source:Source,f:AnimalSourceFrame,scale:number,ground:numbe
 }
 export function loadPixelAnimals():Promise<PixelAnimals>{
  return pending??=(async()=>{
-  const [east,se,ne,s,n,feed,idle]=await Promise.all([loadSource('/pixel/animals-walk'),...['SE','NE','S','N','feed','idle'].map(d=>loadSource('/pixel/v2/animals-'+d))]);
-  const sources:Record<AnimalSourceDirection,Source>={E:east,SE:se,NE:ne,S:s,N:n},canvas=document.createElement('canvas');canvas.width=1024;canvas.height=2048;const ctx=canvas.getContext('2d',{willReadFrequently:true})!,animals:PixelAnimals=new Map();let x=0,y=0,rowHeight=0;
-  const pack=(native:Native)=>{if(x+native.width+2>canvas.width){x=0;y+=rowHeight+2;rowHeight=0;}if(y+native.height>canvas.height)throw Error('Animal native atlas overflow');const at={x,y},buffer=ctx.createImageData(native.width,native.height);buffer.data.set(native.pixels);ctx.putImageData(buffer,x,y);x+=native.width+2;rowHeight=Math.max(rowHeight,native.height);return at;};
-  for(const kind of LEGACY_ANIMAL_KINDS){
-   const frames=new Map<string,AnimalFrame>(),old=east.metadata.frames.filter(f=>f.species===kind),referenceHeight=median(old.map(f=>f.contentBounds.height))/east.metadata.columnWidth*LEGACY_WIDTHS[kind]/1.3*48,walks=new Map<string,AnimalFrame>(),feeds=new Map<AnimalSourceDirection,AnimalFrame>(),neutrals=new Map<AnimalSourceDirection,AnimalFrame>();
-   for(const direction of ANIMAL_SOURCE_DIRECTIONS){
-    const source=sources[direction],row=source.metadata.frames.filter(f=>f.species===kind),scale=Math.max(10,referenceHeight*DEPTH[direction])/median(row.map(f=>f.contentBounds.height));
-    for(const f of row){const native=nativeFrame(source,f,scale,f.anchor.y),at=pack(native);walks.set(`${direction}/${f.phase}`,{image:canvas,x:at.x,y:at.y,w:native.width,h:native.height,ax:at.x+native.anchor.x,ay:at.y+native.anchor.y,baseW:48,baseH:64,action:'walk',sourceDirection:direction,direction,phase:f.phase,flip:false});}
-    const down=feed.metadata.frames.find(f=>f.species===kind&&f.direction===direction);if(!down)throw Error(`Missing authored feeding animal ${kind}/${direction}`);
-    // Preserve a lowered neck's actual pose-height rather than stretching it upright.
-    const feedScale=scale*source.metadata.columnWidth/feed.metadata.columnWidth,native=nativeFrame(feed,down,feedScale,down.anchor.y),at=pack(native);feeds.set(direction,{image:canvas,x:at.x,y:at.y,w:native.width,h:native.height,ax:at.x+native.anchor.x,ay:at.y+native.anchor.y,baseW:48,baseH:64,action:'feed',sourceDirection:direction,direction,phase:1,flip:false});
-    const quiet=idle.metadata.frames.find(f=>f.species===kind&&f.direction===direction);if(!quiet)throw Error(`Missing authored quiet animal ${kind}/${direction}`);const quietScale=Math.max(10,referenceHeight*DEPTH[direction])/quiet.contentBounds.height,standing=nativeFrame(idle,quiet,quietScale,quiet.anchor.y),position=pack(standing);neutrals.set(direction,{image:canvas,x:position.x,y:position.y,w:standing.width,h:standing.height,ax:position.x+standing.anchor.x,ay:position.y+standing.anchor.y,baseW:48,baseH:64,action:'idle',sourceDirection:direction,direction,phase:0,flip:false});
-   }
-   for(const direction of ['E','SE','S','SW','W','NW','N','NE'] as ActorDirection[]){const{source,flip}=animalSourceDirection(direction);for(let phase=0;phase<4;phase++)frames.set(`walk/${direction}/${phase}`,{...walks.get(`${source}/${phase}`)!,direction,flip});const neutral=neutrals.get(source)!;for(const action of ['idle','rest','feed'] as AnimalAction[])frames.set(`${action}/${direction}/0`,{...neutral,action,direction,phase:0,flip});frames.set(`feed/${direction}/1`,{...feeds.get(source)!,direction,flip});}
-   animals.set(kind,{image:canvas,frames});
-  }
-  for(const kind of LIVING_ANIMAL_KINDS){
-   const source=await loadSource((kind==='crane'?'/pixel/v8/':kind==='rabbit'?'/pixel/v7/':'/pixel/v6/')+kind),frames=new Map<string,AnimalFrame>(),targetHeight={duck:14,rabbit:14,goose:20,crane:29}[kind];
-   for(const direction of ['E','SE','S','SW','W','NW','N','NE'] as ActorDirection[]){const{source:sd,flip}=animalSourceDirection(direction),row=source.metadata.frames.filter(f=>f.direction===sd),scale=targetHeight/median(row.slice(0,5).map(f=>f.contentBounds.height));
-    for(const f of row){const native=nativeFrame(source,f,scale,f.anchor.y),at=pack(native),base={image:canvas,x:at.x,y:at.y,w:native.width,h:native.height,ax:at.x+native.anchor.x,ay:at.y+native.anchor.y,baseW:48,baseH:64,sourceDirection:sd,direction,flip};
-     if(f.phase<4)frames.set(`walk/${direction}/${f.phase}`,{...base,action:'walk',phase:f.phase});
-     else if(f.phase===4)for(const action of ['idle','rest','feed'] as AnimalAction[])frames.set(`${action}/${direction}/0`,{...base,action,phase:0});
-     else frames.set(`feed/${direction}/1`,{...base,action:'feed',phase:1});
-    }
+  const animals:PixelAnimals=new Map();
+  await Promise.all(PIXEL_ANIMAL_KINDS.map(async kind=>{
+   const source=await loadSource('/pixel/v11/'+kind),canvas=document.createElement('canvas');canvas.width=5*12*92;canvas.height=88;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true})!,frames=new Map<string,AnimalFrame>();let index=0;
+   for(const f of source.metadata.frames){
+    const native=nativeFrame(source,f,f.nativeScale!,f.bodyOrigin!.y),px=index++*92;const pixels=ctx.createImageData(native.width,native.height);pixels.data.set(native.pixels);ctx.putImageData(pixels,px,0);
+    const common={image:canvas,x:px,y:0,w:native.width,h:native.height,ax:px+native.anchor.x,ay:native.anchor.y,baseW:48,baseH:64,sourceDirection:f.direction!,phase:f.phase,flip:false,supportOffset:{x:0,y:(f.supportFoot!.y-f.bodyOrigin!.y)*f.nativeScale!}};
+    for(const direction of ['E','SE','S','SW','W','NW','N','NE'] as ActorDirection[]){const mapping=animalSourceDirection(direction);if(mapping.source!==f.direction)continue;const action:AnimalAction=f.phase<8?'walk':f.phase===8?'idle':'feed';frames.set(`${action}/${direction}/${f.phase}`,{...common,direction,flip:mapping.flip,action});if(f.phase===8)frames.set(`rest/${direction}/8`,{...common,direction,flip:mapping.flip,action:'rest'});}
    }
    animals.set(kind,{image:canvas,frames});
-  }
+  }));
   return animals;
  })().catch(e=>{pending=undefined;throw e;});
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "打开小镇"
+  short_description: "打开属于我的小镇，看看工作带来的新花草、住所与部落地标。"
+  default_prompt: "使用 $open-town 打开我的小镇。"

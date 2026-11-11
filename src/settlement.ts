@@ -1,6 +1,7 @@
 import {expansionBuilding} from './expansionCatalog.ts';
 import {stallKindForElement} from './marketCatalog.ts';
 import {inPlan,roleFor} from './worldPlan.ts';
+import {clearingDistance} from './villageLandscape.ts';
 import {marketObstacles,marketReservationPaths} from './markets.ts';
 import {definition,isField,isAnimal,isWild,isCrossing,type PlacementZone} from './catalog.ts';
 import {circleOutline,outline,FIELD_SHAPES,polygonsOverlap,polygonDistance,edgeDistance,pointInside,transformPolygon,type FieldShape} from './footprints.ts';
@@ -38,7 +39,7 @@ export function activeSettlements(world:World){return world.settlements.filter(s
 export function activeLinks(world:World){const ids=new Set(activeSettlements(world).map(s=>s.id));return world.links.filter(l=>ids.has(l.from)&&ids.has(l.to));}
 export function villagePaths(s:Settlement):VillagePath[]{const p=localPoint(s.center,s.angle,.6,0),q=localPoint(s.center,s.angle,-.6,0);return[{id:`hub-${s.id}`,points:[p,s.center,q],settlementId:s.id,kind:'trail'}];}
 const obstacleCache=new WeakMap<World,{elements:World['elements'];scenery:World['scenery'];markets:World['markets'];elementCount:number;treeCount:number;obstacles:Obstacle[]}>();
-export function obstaclesFor(world:World):Obstacle[]{const cached=obstacleCache.get(world);if(cached&&cached.elements===world.elements&&cached.scenery===world.scenery&&cached.markets===world.markets&&cached.elementCount===world.elements.length&&cached.treeCount===world.scenery.length)return cached.obstacles;const obstacles=[...world.elements.filter(e=>e.kind!=='person'&&!isAnimal(e.kind)&&!isCrossing(e.kind)&&!['reeds','flowers','mushrooms','moss','fern'].includes(e.kind)).map(e=>({...e,radius:Math.max(elementRadius(e),...e.boundary.map(p=>Math.hypot(p.x,p.z))),polygon:elementBoundary(e)})),...world.scenery.map(t=>({...t,radius:.22,tree:true})),...marketObstacles(world).filter(o=>!world.elements.some(e=>e.id===(o as {id?:string}).id))];obstacleCache.set(world,{elements:world.elements,scenery:world.scenery,markets:world.markets,elementCount:world.elements.length,treeCount:world.scenery.length,obstacles});return obstacles;}
+export function obstaclesFor(world:World):Obstacle[]{const cached=obstacleCache.get(world);if(cached&&cached.elements===world.elements&&cached.scenery===world.scenery&&cached.markets===world.markets&&cached.elementCount===world.elements.length&&cached.treeCount===world.scenery.length)return cached.obstacles;const obstacles=[...world.elements.filter(e=>e.kind!=='person'&&!isAnimal(e.kind)&&!isCrossing(e.kind)&&!['reeds','flowers','mushrooms','moss','fern'].includes(e.kind)).map(e=>({...e,radius:Math.max(elementRadius(e),...e.boundary.map(p=>Math.hypot(p.x,p.z))),polygon:elementBoundary(e)})),...world.scenery.filter(t=>!t.botany).map(t=>({...t,radius:.22,tree:true})),...marketObstacles(world).filter(o=>!world.elements.some(e=>e.id===(o as {id?:string}).id))];obstacleCache.set(world,{elements:world.elements,scenery:world.scenery,markets:world.markets,elementCount:world.elements.length,treeCount:world.scenery.length,obstacles});return obstacles;}
 function reservedPaths(world:World){return[...world.links.flatMap(l=>l.mode==='water'?[l.landA,l.landB]:[l.points]),...marketReservationPaths(world)];}
 type RoadSegment={x:number;z:number;dx:number;dz:number;lengthSquared:number};
 const nearestRoadCache=new WeakMap<World,Map<string,RoadSegment[]>>();
@@ -97,21 +98,36 @@ export function placeElement(world:World,e:WorldElement){
  const rejected:Record<string,number>={},reject=(reason:string)=>{rejected[reason]=(rejected[reason]??0)+1;};
  let searches=0;for(const c of candidates(world,e,s)){
   const p=c.point,t=sampleTerrain(p.x,p.z,seed);if(dist(p,s.center)>s.radius+(world.plan?5:isWild(e.kind)?7:shore?3:0)||dist(p,s.center)<radius+1.05)continue;
+  if(world.plan?.frame.layout==='watershed'&&!['aquatic','flow'].includes(def.zone)){
+   const local=toTerrain(p.x,p.z,seed),home=toTerrain(s.center.x,s.center.z,seed);
+   if(Math.sign(local.x-riverX(local.z,seed))!==Math.sign(home.x-riverX(home.z,seed)))continue;
+  }
   if(def.resource==='clay'&&t.waterDistance>4||def.resource==='wood'&&!t.forest||def.resource==='stone'&&(t.waterDistance<3||Math.sin(p.x*.19+p.z*.13+seed)<-.4)||def.resource==='ochre'&&(t.waterDistance<3||Math.cos(p.x*.16-p.z*.17+seed)<-.25)||def.resource==='salt'&&(world.theme!=='wetland'||t.waterDistance>8||Math.sin(p.x*.17+p.z*.23+seed)<.1))continue;
   if(e.kind!=='shelter'&&unbuiltHomes.some(l=>dist(l,p)<1.7+radius)){reject('reserved-home');continue;}
   if(t.slope>(isField(e.kind)||e.kind==='shelter'?.17:.5))continue;
   if(def.zone==='wetfields'&&t.waterDistance>8)continue;
   if(isWild(e.kind)&&dist(p,s.center)<(world.plan?s.radius*.55:13))continue;
   const road=nearestRoad(world,s,p),rotation=shore?Math.atan2(waterDistance(p.x+.2,p.z,seed)-waterDistance(p.x-.2,p.z,seed),waterDistance(p.x,p.z+.2,seed)-waterDistance(p.x,p.z-.2,seed))+Math.PI:def.zone==='wetfields'?Math.atan2(waterDistance(p.x+.2,p.z,seed)-waterDistance(p.x-.2,p.z,seed),waterDistance(p.x,p.z+.2,seed)-waterDistance(p.x,p.z-.2,seed))+Math.PI/2:(e.kind==='shelter'||def.group==='building')?Math.atan2(road.x-p.x,road.z-p.z):c.patch.angle+(e.model-1)*.17;
-  if(isField(e.kind)){e.shape=def.zone==='wetfields'?(['cove','paddy','contour'] as FieldShape[])[(e.variant+hash(c.patch.id))%3]:c.patch.shape??e.shape;e.boundary=outline(e.shape!,e.variant,radius);}
+  if(isField(e.kind)){
+   e.shape=def.zone==='wetfields'?(['cove','paddy','contour'] as FieldShape[])[(e.variant+hash(c.patch.id))%3]:c.patch.shape??e.shape;
+   // Legacy worlds have no reserved planting plan. Avoid letting the few most
+   // accessible patches repeat one outline throughout an otherwise varied town.
+   // Existing fields stay intact; wet-field contours still follow the bank.
+   if(!world.plan&&def.zone!=='wetfields'){
+    const fields=world.elements.filter(v=>isField(v.kind)),seen=new Set(fields.map(v=>v.shape));
+    if(seen.size<4&&fields.filter(v=>v.shape===e.shape).length>=2){const missing=FIELD_SHAPES.filter(shape=>!seen.has(shape));e.shape=missing[hash(c.patch.id+e.id)%missing.length];}
+   }
+   e.boundary=outline(e.shape!,e.variant,radius);
+  }
   if(e.kind==='fishWeir')e.boundary=[{x:-.78,z:-.03},{x:.78,z:-.03},{x:.78,z:.56},{x:-.78,z:.56}];
   if(e.kind==='fishTrap')e.boundary=[{x:-.23,z:-.34},{x:.23,z:-.34},{x:.23,z:.34},{x:-.23,z:.34}];
   const poly=transformPolygon(e.boundary,p,rotation),minimum=def.zone==='aquatic'?-.95:def.zone==='flow'?-.65:shore?-.1:.25;
   if(poly.some(v=>waterDistance(v.x,v.z,seed)<minimum)){reject('wet-footprint');continue;}
   if(world.plan&&!poly.every(q=>inPlan(world.plan!,q,.5))){reject('frame');continue;}
+  if(world.plan?.revision===6&&['building','home','field'].includes(def.group)&&!poly.every(q=>clearingDistance(world.plan!,seed,q)>.35)){reject('natural-clearing');continue;}
   if(world.plan&&e.kind!=='shelter'){const district=world.plan.districts.find(d=>d.id===c.patch.id);if(!district||!poly.every(q=>pointInside(q,district.outline)))continue;}
   if(!shore&&t.waterDistance<radius*.6+.3)continue;
-  if(collision.some(o=>dist(o.element,p)<elementRadius(o.element)+radius+.8&&polygonsOverlap(poly,o.polygon,.28))||marketObstacles(world,true).some(o=>polygonsOverlap(poly,o.polygon!,.28))){reject('occupied');continue;}
+  if(collision.some(o=>dist(o.element,p)<elementRadius(o.element)+radius+2.6&&polygonsOverlap(poly,o.polygon,world.plan?.revision===6&&(e.landmark||o.element.landmark)?1.15:world.plan?.revision===6&&['building','home'].includes(def.group)&&['building','home'].includes(definition(o.element.kind).group)?roleFor(o.element.kind)===roleFor(e.kind)?.8:1.35:.28))||marketObstacles(world,true).some(o=>polygonsOverlap(poly,o.polygon!,.28))){reject('occupied');continue;}
   if(['plant','natural'].includes(def.group)&&world.scenery.some(o=>Math.abs(o.x-p.x)<radius+.5&&Math.abs(o.z-p.z)<radius+.5&&polygonDistance(o,poly)<.35))continue;
   if(reserved.some(v=>distanceToSegment(p,v.a,v.b)<radius+.65&&(poly.some(q=>distanceToSegment(q,v.a,v.b)<.4)||distanceToSegment(p,v.a,v.b)<.5))){reject('travel-corridor');continue;}
   if(shore&&waterRoutes.some(v=>distanceToSegment(p,v.a,v.b)<radius+1&&(poly.some(q=>distanceToSegment(q,v.a,v.b)<.85))))continue;
@@ -122,7 +138,7 @@ export function placeElement(world:World,e:WorldElement){
   if(shore){const dx=waterDistance(p.x+.2,p.z,seed)-waterDistance(p.x-.2,p.z,seed),dz=waterDistance(p.x,p.z+.2,seed)-waterDistance(p.x,p.z-.2,seed),n=Math.hypot(dx,dz)||1;access={x:p.x+dx/n*(radius+.45),z:p.z+dz/n*(radius+.45)};}
   if(waterDistance(access.x,access.z,seed)<.2||world.plan&&!inPlan(world.plan,access,.2))continue;
   const parcels=unbuiltHomes.filter(l=>dist(l,p)>1).map(l=>({...l,radius:world.plan?.frame.layout==='watershed'?1.9:1.6})),blocked=[...obstacles.filter(o=>!(o.tree&&polygonDistance(o,poly)<.65)),...parcels,{...p,radius,polygon:poly}];
-  let path:Point[]|null=null;if(segmentClear(access,road,seed,'walk',blocked,world.bridges))path=[access,road];else if(searches++<(world.plan?.frame.layout==='watershed'?(stallKindForElement(e.kind)?24:expansionBuilding(e.kind)||e.kind==='shelter'?12:isField(e.kind)?6:3):5))path=terrainRoute(seed,access,road,'walk',blocked,world.bridges,world.plan?.frame.layout==='watershed'?1800:700);
+  let path:Point[]|null=null;if(segmentClear(access,road,seed,'walk',blocked,world.bridges))path=[access,road];else if(searches++<(world.plan?.frame.layout==='watershed'?(stallKindForElement(e.kind)?64:expansionBuilding(e.kind)||e.kind==='shelter'?12:isField(e.kind)?6:3):5))path=terrainRoute(seed,access,road,'walk',blocked,world.bridges,world.plan?.frame.layout==='watershed'?1800:700);
   if(!path||world.plan&&!path.every(q=>inPlan(world.plan!,q,.15))){reject('access-route');continue;}e.x=p.x;e.z=p.z;e.access=access;e.districtId=c.patch.id;e.rotation=rotation;if(parents[0])e.parentId=parents[0].id;
   return{id:`access-${e.id}`,points:path,settlementId:s.id,kind:['plant','natural','animal'].includes(def.group)?'garden':'trail'} as VillagePath;
  }throw new Error(`没有适合 ${e.kind} 的地块`,{cause:rejected});

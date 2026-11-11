@@ -1,23 +1,23 @@
-import {sampleGround,paddedGroundCamera,type GroundCamera,type GroundRaster} from './terrainRaster.ts';
-type Request={seed:number;profile:string|undefined;camera:GroundCamera};
-const rasters=new Map<string,GroundRaster>(),pending=new Map<string,Request>(),references=new Map<string,Request&{raster:GroundRaster}>();let worker:Worker|undefined,unavailable=false;
+import {groundLOD} from './terrainTiles.ts';
+import {paddedGroundCamera,resampleGround,type GroundCamera,type GroundRaster} from './terrainRaster.ts';
+type Request={key:string;seed:number;profile:string|undefined;camera:GroundCamera;prime?:boolean};
+type Waiter={resolve:()=>void;reject:(error:Error)=>void};
+const rasters=new Map<string,GroundRaster>(),references=new Map<string,Request&{raster:GroundRaster}>(),waiting=new Map<string,Waiter[]>();let worker:Worker|undefined,unavailable=false,active:Request|undefined,queue:Request[]=[];
 const keyFor=(seed:number,profile:string|undefined,c:GroundCamera)=>[seed,profile,c.x,c.y,c.scale,c.width,c.height].join(':');
-function keep(key:string,raster:GroundRaster,request?:Request){rasters.delete(key);rasters.set(key,raster);while(rasters.size>4)rasters.delete(rasters.keys().next().value!);if(request&&!raster.provisional){const id=request.seed+':'+request.profile,old=references.get(id),area=(c:GroundCamera)=>c.width*c.height/(c.scale*c.scale);if(!old||area(request.camera)>area(old.camera)){references.set(id,{...request,raster});while(references.size>3)references.delete(references.keys().next().value!);}}}
-export function primeGround(seed:number,profile:string|undefined,camera:GroundCamera){
- const padding=Math.min(400,Math.max(240,Math.round(camera.width*.22))),c=paddedGroundCamera(camera,padding);requestGround(seed,profile,c);
+function keep(request:Request,raster:GroundRaster){rasters.delete(request.key);rasters.set(request.key,raster);while(rasters.size>6)rasters.delete(rasters.keys().next().value!);const id=request.seed+':'+request.profile,old=references.get(id),area=(c:GroundCamera)=>c.width*c.height/(c.scale*c.scale);if(!old||area(request.camera)>=area(old.camera)){references.set(id,{...request,raster});while(references.size>3)references.delete(references.keys().next().value!);}}
+function pump(){if(active||!queue.length||unavailable)return;active=queue.shift()!;worker!.postMessage(active);}
+function requestGround(seed:number,profile:string|undefined,camera:GroundCamera,prime=false){
+ const key=keyFor(seed,profile,camera);if(rasters.has(key)||active?.key===key||queue.some(q=>q.key===key)||unavailable||typeof Worker==='undefined')return key;
+ try{if(!worker){worker=new Worker(new URL('./terrainRaster.worker.ts',import.meta.url),{type:'module'});worker.onmessage=e=>{const request=active;active=undefined;if(request&&request.key===e.data.key){keep(request,e.data.raster);for(const done of waiting.get(request.key)??[])done.resolve();waiting.delete(request.key);}pump();};worker.onerror=()=>{unavailable=true;active=undefined;queue=[];for(const callbacks of waiting.values())callbacks.forEach(f=>f.reject(Error('Terrain worker unavailable')));waiting.clear();worker?.terminate();};}
+ // Keep priming tasks, but a moving camera has just one pending view per world.
+ queue=queue.filter(q=>q.prime||q.seed!==seed||q.profile!==profile);queue.push({key,seed,profile,camera,prime});pump();
+ }catch{unavailable=true;}return key;
 }
-function requestGround(seed:number,profile:string|undefined,camera:GroundCamera,key=keyFor(seed,profile,camera)){
- if(rasters.has(key)||pending.has(key)||unavailable||typeof Worker==='undefined')return;
- try{
-  if(!worker){worker=new Worker(new URL('./terrainRaster.worker.ts',import.meta.url),{type:'module'});worker.onmessage=e=>{const request=pending.get(e.data.key);pending.delete(e.data.key);keep(e.data.key,e.data.raster,request);};worker.onerror=()=>{unavailable=true;worker?.terminate();pending.clear();};}
-  pending.set(key,{seed,profile,camera});worker.postMessage({key,seed,profile,camera});
- }catch{unavailable=true;}
+export function primeGround(seed:number,profile:string|undefined,camera:GroundCamera):Promise<void>{
+ const padding=Math.min(480,Math.max(320,Math.round(camera.width*.25))),c=paddedGroundCamera({...camera,scale:groundLOD(camera.scale)},padding),key=requestGround(seed,profile,c,true);if(rasters.has(key))return Promise.resolve();if(unavailable||typeof Worker==='undefined')return Promise.reject(Error('Terrain worker unavailable'));return new Promise((resolve,reject)=>waiting.set(key,[...(waiting.get(key)??[]),{resolve,reject}]));
 }
-export function fullGroundReady(seed:number,profile:string|undefined,camera:GroundCamera){const key=keyFor(seed,profile,camera);if(unavailable&&(!rasters.get(key)||rasters.get(key)!.provisional))keep(key,sampleGround(seed,profile,camera),{seed,profile,camera});else if(!rasters.has(key))requestGround(seed,profile,camera,key);return !!rasters.get(key)&&!rasters.get(key)!.provisional;}
-export function groundRaster(seed:number,profile:string|undefined,camera:GroundCamera){
- const key=keyFor(seed,profile,camera),cached=rasters.get(key);if(cached)return cached;requestGround(seed,profile,camera,key);
- // Never display a coarse temporary shoreline. Its later replacement moved
- // whole riverbanks and produced spikes while dragging. Exact masks are primed
- // off-thread; a cold uncovered visit uses the same deterministic sampler.
- const raster=sampleGround(seed,profile,camera);keep(key,raster,{seed,profile,camera});return raster;
+export function fullGroundReady(seed:number,profile:string|undefined,camera:GroundCamera){const key=keyFor(seed,profile,camera);if(!rasters.has(key))requestGround(seed,profile,camera);return !!rasters.get(key);}
+export function groundRaster(seed:number,profile:string|undefined,camera:GroundCamera):GroundRaster|undefined{
+ const key=keyFor(seed,profile,camera),cached=rasters.get(key);if(cached)return cached;requestGround(seed,profile,camera);
+ const reference=references.get(seed+':'+profile);return reference?resampleGround(reference.raster,reference.camera,camera):undefined;
 }

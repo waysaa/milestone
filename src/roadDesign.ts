@@ -52,6 +52,7 @@ export function designedRoads(world:World):RoadPiece[]{
  // A reservation's saved gate can lie outside the smaller cultivated patch.
  // Continue with a narrow walked entry to the first real furrow, not a road stub.
  for(const e of world.elements.filter(e=>isField(e.kind))){const first=fieldLayout(e).sites[0];if(first&&distance(first,e.access)>.18)result.push({a:e.access,b:first,demand:.25,width:.17,surface:'earth',pathId:'field-entry-'+e.id});}
+ for(const exit of world.plan?.landscape?.exits??[])for(let i=1;i<exit.points.length;i++)result.push({a:exit.points[i-1],b:exit.points[i],demand:1,width:.27,surface:'earth',pathId:exit.id});
  cache.set(world,result);return result;
 }
 

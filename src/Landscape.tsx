@@ -1,5 +1,6 @@
 import {ART_MATERIAL,Sculpt,visualUniforms} from './art';
 import {WoodlandTrees} from './TreeModels';
+import {sceneryName} from './sceneInfo';
 import {Suspense,memo,useEffect,useLayoutEffect,useMemo,useRef,type ReactNode} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -73,9 +74,9 @@ export function CampFire({ reducedMotion }: { reducedMotion: boolean }) {
   </group>;
 }
 
-export function Scenery({world}:{world:World;reducedMotion:boolean}){
+export function Scenery({world,onSelect}:{world:World;reducedMotion:boolean;onSelect?:(title:string,detail:string,id?:string)=>void}){
  const rocks=useMemo(()=>{const out:{x:number;z:number;scale:number}[]=[];for(let i=0;i<140;i++){const r=random(world.seed+i*317),x=(r()-.5)*170,z=(r()-.5)*170;if(waterDistance(x,z,world.seed)<1||world.elements.some(e=>Math.hypot(e.x-x,e.z-z)<2))continue;out.push({x,z,scale:.08+r()*.18});}return out;},[world.seed]);
- return <><Suspense fallback={null}><WoodlandTrees items={world.scenery} seed={world.seed}/></Suspense>{rocks.map((p,i)=><Part key={i} color={i%3?'#acb29d':'#bdbeaa'} at={[p.x,groundHeight(p.x,p.z,world.seed)+.025,p.z]} size={[p.scale*1.5,p.scale*.6,p.scale]} shape="rock"/>)}</>;
+ return <><Suspense fallback={null}><WoodlandTrees items={world.scenery} seed={world.seed} onSelect={item=>onSelect?.(sceneryName(item),'初始景观',item.id)}/></Suspense>{rocks.map((p,i)=><Part key={i} color={i%3?'#acb29d':'#bdbeaa'} at={[p.x,groundHeight(p.x,p.z,world.seed)+.025,p.z]} size={[p.scale*1.5,p.scale*.6,p.scale]} shape="rock"/>)}</>;
 }
 
 const GRASS_GEOMETRY=(()=>{const b=new Sculpt();for(let i=0;i<6;i++){const a=i*2.4,x=Math.cos(a)*.035,z=Math.sin(a)*.035,h=.13+(i%3)*.035;b.triangle([x-.009,0,z],[x+.009,0,z],[x+Math.cos(a)*.055,h,z+Math.sin(a)*.055],'#ffffff',3);}return b.finish();})();

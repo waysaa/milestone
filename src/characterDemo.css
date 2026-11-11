@@ -1,37 +1,3 @@
-.product-tabs{
-  position:fixed;
-  top:max(12px,env(safe-area-inset-top));
-  left:50%;
-  transform:translateX(-50%);
-  z-index:45;
-  display:flex;
-  padding:4px;
-  gap:4px;
-  background:#fcf8f0f2;
-  border:1px solid #cbbfab;
-  border-radius:12px;
-  box-shadow:0 4px 20px #30271a18;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
-.product-tabs button{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  padding:9px 15px;
-  background:transparent;
-  border-radius:8px;
-  color:#72685b;
-  font-size:14px;
-  white-space:nowrap}
-.product-tabs button span{
-  font-size:10px;
-  opacity:.7}
-.product-tabs button[aria-selected=true]{
-  background:#453d32;
-  color:#fff9ee}
-.product-demo [role=tabpanel][hidden]{
-  display:none!important}
-.product-town .style-switcher{
-  top:70px}
 .character-demo{
   position:fixed;
   inset:0;
@@ -197,19 +163,11 @@
   font-size:10px;
   margin-top:13px;
   text-align:center}
-.character-demo button:focus-visible,.product-tabs button:focus-visible{
+.character-demo button:focus-visible{
   outline:3px solid #a67540;
   outline-offset:3px}
 
 @media(max-width:700px){
-  .product-tabs{
-  top:max(9px,env(safe-area-inset-top))}
-.product-tabs button{
-  padding:8px 12px}
-.product-tabs button span{
-  display:none}
-.product-town .style-switcher{
-  top:61px}
 .character-demo{
   padding:65px 14px 22px}
 .character-heading{
@@ -275,14 +233,3 @@
 .character-demo *{
   transition:none!important}
 }
-
-
-/* Keep the hidden canvas dimensions stable: no zero-size resize or camera reset. */
-.product-demo .product-town[hidden]{
-  display:block!important;
-  visibility:hidden;
-  pointer-events:none}
-
-
-.product-demo .product-town[hidden] *{
-  visibility:hidden!important}

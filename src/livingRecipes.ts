@@ -73,6 +73,7 @@ export const LIVING_RECIPES:Partial<Record<ElementKind,FacilityRecipe>>={
  saltHearth:{activity:'cook',seconds:24,output:'salt',amount:1,label:'照看卤水浅盘，收起析出的盐晶'},
  smokehouse:{activity:'smoke',seconds:23,input:'fish',output:'meal',amount:3,label:'在熏制屋里保存河鱼'},
  smokingRack:{activity:'smoke',seconds:20,input:'fish',output:'meal',amount:2,label:'将带来的河鱼挂上熏架'},
+ communalGranary:{activity:'carry',seconds:12,label:'在公共谷仓接收、分拣与转运实际送来的谷物'},
  granary:{activity:'carry',seconds:10,label:'整理谷仓，清点邻居送来的物品'},
  rootCellar:{activity:'harvest',seconds:12,label:'把根茎摆进阴凉地窖，整理存放的位置'},
  threshingFloor:{activity:'grind',seconds:15,input:'grain',output:'grain',amount:2,label:'翻动晒谷台上的谷粒'},

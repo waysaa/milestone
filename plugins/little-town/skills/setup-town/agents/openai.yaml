@@ -1,0 +1,4 @@
+interface:
+  display_name: "设置小镇"
+  short_description: "连接本机 Codex 与小镇，自动把每一份工作积累为新的风景。"
+  default_prompt: "使用 $setup-town 连接本机 Codex 并打开我的小镇。"

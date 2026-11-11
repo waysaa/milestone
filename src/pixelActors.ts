@@ -1,4 +1,5 @@
 import type {Sprite} from './pixelAssets';
+import {loadImageAsset,logicalImageAsset} from './imageAssets.ts';
 import {planePoint} from './pixelProjection.ts';
 import type {Cargo} from './goods';
 import {newActorMotionState,sampleActorMotion,actorPhaseAtCycle,type ActorMotionState,type MotionSpec} from './actorMotion.ts';
@@ -112,9 +113,9 @@ export function createActorAtlas(image:CanvasImageSource,metadata:ActorMetadata,
 }
 
 async function loadAtlas(imageUrl:string,metadataUrl:string,archetype:number,version:2|3,allowIncomplete=false){
- const image=new Image();image.src=imageUrl;const response=await fetch(metadataUrl);if(!response.ok)throw Error('Actor metadata '+archetype);const metadata=await response.json() as ActorMetadata;await image.decode();
- if(metadata.version!==version||metadata.archetype!==archetype||metadata.width!==image.width||metadata.height!==image.height)throw Error('Actor atlas dimensions '+archetype);
- return createActorAtlas(image,metadata,allowIncomplete);
+ const[asset,response]=await Promise.all([loadImageAsset(imageUrl),fetch(metadataUrl)]);if(!response.ok)throw Error('Actor metadata '+archetype);const metadata=await response.json() as ActorMetadata;
+ if(metadata.version!==version||metadata.archetype!==archetype||metadata.width!==asset.width||metadata.height!==asset.height)throw Error('Actor atlas dimensions '+archetype);
+ return createActorAtlas(logicalImageAsset(asset),metadata,allowIncomplete);
 }
 
 /** Load the current complete actor set; older formats remain fixture-only. */

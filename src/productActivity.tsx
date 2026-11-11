@@ -1,4 +1,4 @@
 import {createContext,useContext} from 'react';
-// Product tabs retain mounted worlds, but only the visible product may advance.
+// A host may suspend a village; background visibility also guards its clock.
 export const ProductActivityContext=createContext(true);
 export const useProductActive=()=>useContext(ProductActivityContext);

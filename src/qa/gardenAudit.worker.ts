@@ -1,0 +1,2 @@
+import {createLivingWorld,createCompanionWorld,growLivingWorld} from '../livingWorld';
+self.onmessage=(event:MessageEvent<{seed:number;stage:number;companion?:boolean}>)=>{try{let world=(event.data.companion?createCompanionWorld:createLivingWorld)(event.data.seed,0);for(let i=0;i<event.data.stage;i++)world=growLivingWorld(world,'garden-audit-'+i,i+1);postMessage({world});}catch(error){postMessage({error:String(error)});}};

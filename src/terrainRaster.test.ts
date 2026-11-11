@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {sampleGround,resampleGround,paddedGroundCamera} from './terrainRaster.ts';
 import {groundPlane} from './pixelProjection.ts';
 import {riverPoint,landNear} from './terrain.ts';
-import {groundRaster,fullGroundReady} from './terrainRasterCache.ts';
+import {groundRaster,fullGroundReady,primeGround} from './terrainRasterCache.ts';
 
 test('background masks sample the same projected dry ground and water in all landforms',()=>{
  for(const seed of[1200008016,1200003247,1200006179])for(const z of[-30,0,30]){
@@ -12,11 +12,15 @@ test('background masks sample the same projected dry ground and water in all lan
  }
 });
 
-test('an uncached visit never displays a coarse shoreline while the worker prepares its mask',()=>{
+test('uncached visits coalesce worker views, preserve priming and report a failed worker without synchronous sampling',async()=>{
  const original=globalThis.Worker;let message:any,instance:any;
  class FakeWorker{onmessage:any;onerror:any;constructor(){instance=this;}postMessage(value:any){message=value;}terminate(){}}
  globalThis.Worker=FakeWorker as unknown as typeof Worker;
- try{const camera={x:2,y:3,scale:21,width:90,height:72},r=groundRaster(1200008016,'living',camera);assert.equal(r.provisional,undefined);assert.equal(r.width,30);assert.equal(fullGroundReady(1200008016,'living',camera),true);const full=sampleGround(1200008016,'living',camera);assert.deepEqual(r,full);instance.onmessage({data:{key:message.key,raster:full}});assert.deepEqual(groundRaster(1200008016,'living',camera),r);const smaller={...camera,x:2.2,width:18,height:18},projected=groundRaster(1200008016,'living',smaller);assert.equal(projected.width,6);assert.equal(projected.provisional,undefined);
+ try{const camera={x:2,y:3,scale:21,width:90,height:72};assert.equal(groundRaster(1200008016,'living',camera),undefined);assert.equal(fullGroundReady(1200008016,'living',camera),false);const full=sampleGround(1200008016,'living',camera);instance.onmessage({data:{key:message.key,raster:full}});assert.deepEqual(groundRaster(1200008016,'living',camera),full);const smaller={...camera,x:2.2,width:18,height:18},projected=groundRaster(1200008016,'living',smaller);assert.ok(projected);assert.equal(projected.width,6);assert.equal(projected.provisional,true);
+  const first=message.key,stale={...camera,x:200},latest={...camera,x:300};groundRaster(1200008016,'living',stale);groundRaster(1200008016,'living',latest);assert.equal(message.key,first,'only one view is in flight');
+  instance.onmessage({data:{key:first,raster:sampleGround(1200008016,'living',smaller)}});assert.equal(message.camera.x,latest.x,'obsolete camera work is dropped');
+  const ready=primeGround(1200008016,'living',{...camera,x:500});instance.onmessage({data:{key:message.key,raster:full}});assert.equal(message.prime,true,'camera coalescing keeps explicit priming');instance.onmessage({data:{key:message.key,raster:full}});await ready;
+  const failed=assert.rejects(primeGround(1200008016,'living',{...camera,x:800}),/Terrain worker unavailable/);instance.onerror();await failed;assert.deepEqual(groundRaster(1200008016,'living',camera),full,'completed terrain survives worker failure');
  }finally{globalThis.Worker=original;}
 });
 

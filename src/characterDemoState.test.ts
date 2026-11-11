@@ -16,11 +16,9 @@ test('back and reset are bounded and reversible at every stage',()=>{
 test('clothes soften the same shiver, bed alone does not block wind, window stops it',()=>{
  assert.ok(shiverStrength(0)>shiverStrength(1));assert.ok(shiverStrength(1)>shiverStrength(2));assert.ok(shiverStrength(2)>shiverStrength(3));assert.equal(shiverStrength(3),shiverStrength(4));assert.equal(shiverStrength(5),0);
 });
-test('product tabs preserve mounted town and guard its independent clocks',()=>{
+test('village clocks retain product visibility guards',()=>{
  const read=(name:string)=>readFileSync(new URL(name,import.meta.url),'utf8');
- const shell=read('./ProductDemo.tsx');assert.match(shell,/hidden=\{product!==\x27town\x27\}/);assert.match(shell,/townVisited&&/);assert.match(shell,/ProductActivityContext value=\{product===\x27town\x27\}/);
- assert.match(read('./Village.tsx'),/paused=\(props.paused\?\?false\)\|\|!productActive/);
- assert.match(read('./Atmosphere.tsx'),/productActive&&!document.hidden/);
- assert.match(read('./MainVillageApp.tsx'),/!batch\|\|!simulation\|\|!productActive/);
+ assert.match(read('./TownVillage.tsx'),/paused=\(props.paused\?\?false\)\|\|!productActive/);
+ assert.match(read('./EnvironmentPanel.tsx'),/productActive&&!document.hidden/);
  assert.doesNotMatch(read('./CharacterDemo.tsx'),/localStorage|fetch\(/);
 });

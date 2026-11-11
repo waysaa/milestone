@@ -3,25 +3,23 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {random} from './random.ts';
 export type V3=[number,number,number];
 const box=new THREE.BoxGeometry(1,1,1),round=new THREE.IcosahedronGeometry(1,1),rock=new THREE.IcosahedronGeometry(1,0),log=new THREE.CylinderGeometry(1,1,1,7),cone=new THREE.ConeGeometry(1,1,8);
-export const visualUniforms={season:{value:0},snow:{value:0},wet:{value:0},wind:{value:0},time:{value:0}};
+export const visualUniforms={season:{value:0},wet:{value:0},wind:{value:0},time:{value:0}};
 export function environmentMaterial(){const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,flatShading:true,side:THREE.DoubleSide});m.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{uSeason:visualUniforms.season,uSnow:visualUniforms.snow,uWet:visualUniforms.wet,uWind:visualUniforms.wind,uTime:visualUniforms.time});
- s.vertexShader='attribute float foliage; varying float vFoliage; varying vec3 vArtNormal; uniform float uWind; uniform float uTime; uniform float uSeason;\n'+s.vertexShader;
+ Object.assign(s.uniforms,{uSeason:visualUniforms.season,uWet:visualUniforms.wet,uWind:visualUniforms.wind,uTime:visualUniforms.time});
+ s.vertexShader='attribute float foliage; varying float vFoliage; uniform float uWind; uniform float uTime; uniform float uSeason;\n'+s.vertexShader;
  s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
- vFoliage=foliage;vArtNormal=normal;
+ vFoliage=foliage;
  if(foliage>0.5&&foliage<4.5){transformed.x+=sin(uTime*1.4+position.x*3.0+position.z*2.0)*0.025*uWind*min(1.0,position.y*1.5);}
- if(foliage>2.5&&foliage<4.5){float winter=smoothstep(2.8,3.0,uSeason)*(1.0-smoothstep(3.8,4.0,uSeason));transformed.y*=mix(1.0,0.32,winter);}
  `);
- s.fragmentShader='varying float vFoliage; varying vec3 vArtNormal; uniform float uSeason; uniform float uSnow; uniform float uWet;\n'+s.fragmentShader;
+ s.fragmentShader='varying float vFoliage; uniform float uSeason; uniform float uWet;\n'+s.fragmentShader;
  s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
  
- float ss=mod(uSeason,4.0);float autumn=smoothstep(1.75,2.0,ss)*(1.0-smoothstep(2.85,3.0,ss));float winter=smoothstep(2.8,3.0,ss);
- if(vFoliage>0.5&&vFoliage<1.5){vec3 fall=mix(vec3(0.7,0.38,0.085),vec3(0.55,0.19,0.055),clamp((diffuseColor.g-0.27)*4.0,0.0,1.0));diffuseColor.rgb=mix(diffuseColor.rgb,fall,autumn*0.83);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.35,0.39,0.32),winter*0.7);}
- if(vFoliage>2.5&&vFoliage<4.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.63,0.47,0.26),autumn*0.55+winter*0.5);}
+ float ss=mod(uSeason,4.0);float autumn=smoothstep(1.75,2.0,ss)*(1.0-smoothstep(2.85,3.0,ss));
+ if(vFoliage>0.5&&vFoliage<1.5){vec3 fall=mix(vec3(0.7,0.38,0.085),vec3(0.55,0.19,0.055),clamp((diffuseColor.g-0.27)*4.0,0.0,1.0));diffuseColor.rgb=mix(diffuseColor.rgb,fall,autumn*0.83);}
+ if(vFoliage>2.5&&vFoliage<4.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.63,0.47,0.26),autumn*0.55);}
  diffuseColor.rgb*=1.0-uWet*0.13;
- float cap=smoothstep(0.1,0.75,vArtNormal.y);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.89,0.93,0.9),cap*uSnow*(vFoliage< -1.5?0.2:vFoliage>2.5?0.65:0.9));
  `);
- };m.customProgramCacheKey=()=> 'village-seasonal-art-v5';return m;}
+ };m.customProgramCacheKey=()=> 'village-seasonal-art-v6-no-snow';return m;}
 export const ART_MATERIAL=environmentMaterial();
 export class Sculpt{
  parts:THREE.BufferGeometry[]=[];

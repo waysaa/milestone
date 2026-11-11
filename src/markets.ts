@@ -38,7 +38,9 @@ export function clearMarketCanopies<T extends World>(world:T):T{
  const courts=marketsFor(world).flatMap(m=>m.version===2?m.stalls.map(marketBoundary):[marketCourt(m)]);if(!courts.length)return world;
  // Only the explicitly occupied civic parcel and workcourt gain a clearing.
  // The rest of the saved forest keeps its exact ids, variants and positions.
- const scenery=world.scenery.filter(tree=>!courts.some(court=>polygonDistance(tree,court)<1.4*tree.scale+.35));
+ // Saved perimeter trees already avoid every stall and its real access route.
+ // Additional canopy clearance must not erase this fixed natural backdrop.
+ const scenery=world.scenery.filter(tree=>tree.id.startsWith('forest-fringe-')||!courts.some(court=>polygonDistance(tree,court)<1.4*tree.scale+.35));
  return scenery.length===world.scenery.length?world:{...world,scenery};
 }
 export const marketStallById=(world:MarketWorld,id:string)=>marketsFor(world).flatMap(m=>m.stalls).find(s=>s.id===id);

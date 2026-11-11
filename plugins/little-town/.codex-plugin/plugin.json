@@ -1,0 +1,14 @@
+{
+  "name": "little-town",
+  "version": "0.3.0",
+  "description": "让每一次 AI 工作，长成属于你的小镇。自动记录本机任务，积累花草、住所与地标。",
+  "skills": "./skills",
+  "hooks": "./hooks/hooks.json",
+  "onboardingSkill": "./skills/setup-town/SKILL.md",
+  "interface": {
+    "displayName": "小镇",
+    "shortDescription": "工作留下的风景，一点点长成家园。",
+    "composerIcon": "./assets/town-icon.svg",
+    "logo": "./assets/town-icon.svg"
+  }
+}

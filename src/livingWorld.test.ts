@@ -12,11 +12,12 @@ import {activeSettlements,obstaclesFor} from './settlement.ts';
 import {onBridge,samplePolyline,segmentClear} from './navigation.ts';
 import {LivingVillageSimulation} from './livingSimulation.ts';
 import {VillageRuntime} from './villageRuntime.ts';
+import {readRuntimeImageFile} from './qa/runtimeImageFile.ts';
 
-test('140 semantic elements have distinct explicit design briefs, real atlas cutouts and population limits',()=>{
- assert.equal(ELEMENT_KINDS.length,140);assert.equal(DESIGN_CATALOG.length,140);assert.equal(new Set(DESIGN_CATALOG.map(d=>d.visual)).size,140);assert.deepEqual(POPULATION_LIMITS,{world:144,main:72,satellite:18});
+test('141 semantic elements have distinct explicit design briefs, real atlas cutouts and population limits',()=>{
+ assert.equal(ELEMENT_KINDS.length,141);assert.equal(DESIGN_CATALOG.length,141);assert.equal(new Set(DESIGN_CATALOG.map(d=>d.visual)).size,141);assert.deepEqual(POPULATION_LIMITS,{world:144,main:72,satellite:18});
  for(const d of DESIGN_CATALOG)assert.ok(d.visual.length>=10&&d.footprint>0,d.name);
- for(const[name,count]of[['shelters',18],['facilities',24],['objects',25],['crops',10]] as const){const base=new URL('../public/pixel/v6/'+name,import.meta.url),bytes=readFileSync(base.pathname+'.png'),meta=JSON.parse(readFileSync(base.pathname+'.json','utf8'));assert.equal(meta.frames.length,count);assert.equal(bytes.readUInt32BE(16),meta.width);assert.equal(bytes.readUInt32BE(20),meta.height);for(const f of meta.frames){assert.ok(f.rect.width>5&&f.rect.height>5);assert.ok(f.anchor.x>=f.rect.x&&f.anchor.x<=f.rect.x+f.rect.width);assert.ok(f.anchor.y<=f.rect.y+f.rect.height);}}
+ for(const[name,count]of[['shelters',18],['facilities',24],['objects',25],['crops',10]] as const){const base=new URL('../public/pixel/v6/'+name,import.meta.url),asset=readRuntimeImageFile(base.pathname+'.png'),meta=JSON.parse(readFileSync(base.pathname+'.json','utf8'));assert.equal(meta.frames.length,count);assert.equal(asset.width,meta.width);assert.equal(asset.height,meta.height);for(const f of meta.frames){assert.ok(f.rect.width>5&&f.rect.height>5);assert.ok(f.anchor.x>=f.rect.x&&f.anchor.x<=f.rect.x+f.rect.width);assert.ok(f.anchor.y<=f.rect.y+f.rect.height);}}
 });
 
 test('legacy v2 six terrain identities grow 300 times with broad non-repeating content, complete networks and real crossings',()=>{

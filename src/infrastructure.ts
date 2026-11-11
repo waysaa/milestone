@@ -19,7 +19,7 @@ export function appendLanding(world:World,e:WorldElement,s:Settlement):World{
   if(world.elements.filter(v=>v.kind!=='person'&&!isAnimal(v.kind)).some(v=>polygonsOverlap(poly,elementBoundary(v),.3))||obstacles.some(o=>o.polygon?polygonsOverlap(poly,o.polygon,.3):polygonDistance(o,poly)<o.radius+.2)||marketsFor(world).some(m=>polygonsOverlap(poly,marketCourt(m),.7)))continue;
   const attach=roads.reduce((best,p)=>Math.hypot(access.x-p.x,access.z-p.z)<Math.hypot(access.x-best.x,access.z-best.z)?p:best,roads[0]??s.center),blocked=[...obstacles,{...e,radius:.85,polygon:poly}],route=segmentClear(attach,access,seed,'walk',blocked,world.bridges)?[attach,access]:routeAttempts++<8?terrainRoute(seed,attach,access,'walk',blocked,world.bridges,4000):null;
   if(!route||world.plan&&!route.every(p=>inPlan(world.plan!,p,.3)))continue;
-  return{...world,elements:[...world.elements,e],paths:[...world.paths,{id:'landing-access-'+e.id,settlementId:s.id,kind:'trail',points:route}],scenery:world.scenery.filter(t=>polygonDistance(t,poly)>.8&&!samplePolyline(route,.6).some(p=>Math.hypot(t.x-p.x,t.z-p.z)<.65))};
+  return{...world,elements:[...world.elements,e],paths:[...world.paths,{id:'landing-access-'+e.id,settlementId:s.id,kind:'trail',points:route}],scenery:world.scenery.filter(t=>t.id.startsWith('forest-fringe-')||polygonDistance(t,poly)>.8&&!samplePolyline(route,.6).some(p=>Math.hypot(t.x-p.x,t.z-p.z)<.65))};
  }
  throw Error('没有可连接陆路与航道的岸坪');
 }
@@ -66,7 +66,7 @@ export function appendCrossing(world:World,e:WorldElement,s:Settlement):World{
   if(!exit||samplePolyline(exit,.25).some(p=>waterDistance(p.x,p.z,seed)<.17))continue;
   const paths=[{id:'bridge-access-'+e.id,settlementId:s.id,kind:'trail' as const,points:approach},{id:'bridge-cross-'+e.id,settlementId:s.id,kind:'trail' as const,structureId:e.id,surface:'boardwalk' as const,points:[a,b]},{id:'bridge-exit-'+e.id,settlementId:s.id,kind:'trail' as const,points:exit}];
   const clearance=paths.flatMap(p=>samplePolyline(p.points,.4));
-  const scenery=world.scenery.filter(t=>polygonDistance(t,poly)>.8&&!clearance.some(p=>Math.hypot(p.x-t.x,p.z-t.z)<.7));
+  const scenery=world.scenery.filter(t=>t.id.startsWith('forest-fringe-')||polygonDistance(t,poly)>.8&&!clearance.some(p=>Math.hypot(p.x-t.x,p.z-t.z)<.7));
   return{...world,elements:[...world.elements,e],bridges:[...world.bridges,bridge],paths:[...world.paths,...paths],scenery};
  }
  throw Error('没有真正可达且适合跨越的水段');

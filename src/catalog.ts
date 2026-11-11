@@ -21,6 +21,7 @@ export const ELEMENTS = {
  mushrooms:d('林下菌菇','#bca18a',.7,'plant','forest'),
  reeds:d('河岸芦苇','#a3ad78',.72,'plant','shore'),
  grainMill:d('原始研磨棚','#ada68a',1.35,'building','craft',{near:['millet','wheat','rice','granary'],max:1,covered:true,unlockAt:12}),
+ communalGranary:d('公共谷仓','#9baabd',2.5,'building','craft',{near:['granary','grainMill','millet'],max:1,covered:true,unlockAt:48}),
  granary:d('架高苇编谷仓','#c0a579',1.12,'building','craft',{near:['rice','millet','wheat'],max:2,covered:true}),
  kilnHut:d('泥窑棚','#b98569',1.32,'building','craft',{near:['pottery'],max:1,covered:true}),
  loomHut:d('立架织布棚','#b8a17e',1.3,'building','craft',{near:['baskets','flax','hemp'],max:1,covered:true}),

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PIXEL_ANIMAL_KINDS,LEGACY_ANIMAL_KINDS,ANIMAL_SOURCE_DIRECTIONS,animalSourceDirection,animalAnimation,animalPhase,getAnimalFrame,normalizeAnimalPixels,type AnimalRequest,type PixelAnimals,type AnimalFrame} from './pixelAnimals.ts';
 import {ACTOR_DIRECTIONS,directionForFacing} from './pixelActors.ts';
+import {readRuntimeImageFile} from './qa/runtimeImageFile.ts';
 
 const request:AnimalRequest={kind:'sheep',facing:0,time:0,walking:false,seed:0};
 test('animals use five authored camera angles to cover eight screen directions, with whole left sprites mirrored',()=>{
@@ -20,10 +21,10 @@ test('quiet animals hold authored feeding poses rather than playing walking fram
  assert.equal(new Set(Array.from({length:25},(_,i)=>animalPhase({...request,time:i/20},'walk'))).size,4);
  for(const action of['walk','idle','feed','rest'] as const)assert.equal(animalPhase({...request,time:20,reducedMotion:true},action),0);
 });
-test('authored animal PNG dimensions, actual alpha-gutter crops and grounded anchors cover every species',()=>{
+test('compressed animal images retain authored dimensions, alpha-gutter crops and grounded anchors for every species',()=>{
  for(const direction of['SE','NE','S','N','feed','idle']){
-  const base=new URL(`../public/pixel/v2/animals-${direction}`,import.meta.url).pathname,bytes=readFileSync(base+'.png'),m=JSON.parse(readFileSync(base+'.json','utf8'));
-  const single=direction==='feed'||direction==='idle';assert.equal(m.version,3);assert.equal(bytes.readUInt32BE(16),m.width);assert.equal(bytes.readUInt32BE(20),m.height);assert.equal(m.frames.length,single?50:40);assert.equal(m.rowBoundaries.length,11);assert.equal(m.columnCenters.length,single?5:4);assert.equal(m.alphaFloor,28);
+  const base=new URL(`../public/pixel/v2/animals-${direction}`,import.meta.url).pathname,asset=readRuntimeImageFile(base+'.png'),m=JSON.parse(readFileSync(base+'.json','utf8'));
+  const single=direction==='feed'||direction==='idle';assert.equal(m.version,3);assert.equal(asset.width,m.width);assert.equal(asset.height,m.height);assert.equal(m.frames.length,single?50:40);assert.equal(m.rowBoundaries.length,11);assert.equal(m.columnCenters.length,single?5:4);assert.equal(m.alphaFloor,28);
   const keys=new Set(m.frames.map((f:any)=>`${f.species}/${f.direction}/${f.phase}`));assert.equal(keys.size,m.frames.length);
   for(const kind of LEGACY_ANIMAL_KINDS){const frames=m.frames.filter((f:any)=>f.species===kind);assert.equal(frames.length,single?5:4);if(single)assert.deepEqual(frames.map((f:any)=>f.direction),[...ANIMAL_SOURCE_DIRECTIONS]);}
   for(const f of m.frames){const r=f.rect,b=f.contentBounds,row=LEGACY_ANIMAL_KINDS.indexOf(f.species);assert.ok(r.x>=0&&r.y>=m.rowBoundaries[row]&&r.x+r.width<=m.width&&r.y+r.height<=m.rowBoundaries[row+1]);assert.ok(b.x>=r.x&&b.y>=r.y&&b.x+b.width<=r.x+r.width&&b.y+b.height<=r.y+r.height);assert.ok(f.anchor.x>=r.x&&f.anchor.x<=r.x+r.width);assert.equal(f.anchor.y,b.y+b.height-1,`${f.species}/${direction} actual planted foot anchor`);}

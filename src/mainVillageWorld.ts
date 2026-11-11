@@ -4,7 +4,7 @@ import {circleOutline,outline,polygonDistance,polygonsOverlap} from './footprint
 import {definition,isField,isAnimal} from './catalog.ts';
 import {fromTerrain,toTerrain,terrainAngle,riverX,riverWidth,groundHeight,waterDistance,sampleTerrain,themeFor,shoreX,type Point} from './terrain.ts';
 import {settlementPlan,type Landing} from './settlement.ts';
-import {initialEnvironment,validEnvironment} from './environment.ts';
+import {initialEnvironment,validEnvironment,normalizeEnvironment} from './environment.ts';
 import {seedScenery} from './woodland.ts';
 import {elementRadius,HOME_CAPACITIES,type World,type WorldElement,type ElementKind,type Activity} from './world.ts';
 import {hash,random} from './random.ts';
@@ -118,7 +118,7 @@ export function createFreshMainVillage(previousSeed?:number,createdAt=Date.now()
  throw Error('暂时没有找到能连通主村的新地形，请再试一次');
 }
 
-export function parseMainVillage(raw:string|null):World|null{try{if(!raw)return null;const data=JSON.parse(raw),w=data.world as World;if(data.version!==1||w.id!==SAMPLE_ID||!Number.isSafeInteger(w.seed)||themeFor(w.seed)!==w.theme||!Number.isFinite(w.createdAt)||!validEnvironment(w.environment)||!Array.isArray(w.elements)||!Array.isArray(w.paths)||!Array.isArray(w.scenery)||!Array.isArray(w.events)||!w.settlements?.length)return null;const ids=new Set<string>();for(const e of w.elements){if(ids.has(e.id)||![e.x,e.z,e.rotation,e.access?.x,e.access?.z].every(Number.isFinite)||!e.boundary?.length)return null;ids.add(e.id);}for(const p of w.elements.filter(e=>e.kind==='person'))if(!w.elements.some(h=>h.id===p.homeId&&h.kind==='shelter'))return null;if(!validMarkets(w))return null;return ensureMarkets(repairScenery(w),SAMPLE_PARCELS.map(([x,z])=>villagePoint(x,z,w.seed)));}catch{return null;}}
+export function parseMainVillage(raw:string|null):World|null{try{if(!raw)return null;const data=JSON.parse(raw),w=data.world as World;if(data.version!==1||w.id!==SAMPLE_ID||!Number.isSafeInteger(w.seed)||themeFor(w.seed)!==w.theme||!Number.isFinite(w.createdAt)||!validEnvironment(w.environment)||!Array.isArray(w.elements)||!Array.isArray(w.paths)||!Array.isArray(w.scenery)||!Array.isArray(w.events)||!w.settlements?.length)return null;const ids=new Set<string>();for(const e of w.elements){if(ids.has(e.id)||![e.x,e.z,e.rotation,e.access?.x,e.access?.z].every(Number.isFinite)||!e.boundary?.length)return null;ids.add(e.id);}for(const p of w.elements.filter(e=>e.kind==='person'))if(!w.elements.some(h=>h.id===p.homeId&&h.kind==='shelter'))return null;if(!validMarkets(w))return null;return ensureMarkets(repairScenery({...w,environment:normalizeEnvironment(w.environment)}),SAMPLE_PARCELS.map(([x,z])=>villagePoint(x,z,w.seed)));}catch{return null;}}
 export function growMainVillage(world:World,id:string,at=Date.now()):World{
  if(world.events.some(event=>event.id===id))return world;
  const index=world.events.length,settlement=world.settlements[0];

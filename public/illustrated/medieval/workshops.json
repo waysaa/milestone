@@ -1,0 +1,333 @@
+{
+  "version": 2,
+  "smooth": true,
+  "cols": 6,
+  "rows": 2,
+  "alphaCutoff": 0,
+  "frames": [
+    {
+      "index": 0,
+      "styleId": "tannery",
+      "bounds": [
+        26,
+        67,
+        357,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 191.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "b4c29ffedbb9beab52fa7d039709a3dcfebaa43ee172f5069257067932df6733"
+    },
+    {
+      "index": 1,
+      "styleId": "charcoal-kiln",
+      "bounds": [
+        33,
+        60,
+        350,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 575.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "665203029cb38438ac313203116108b71bfb93efd65854ea0411f4426664db5c"
+    },
+    {
+      "index": 2,
+      "styleId": "stone-tool-workshop",
+      "bounds": [
+        27,
+        55,
+        357,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 960.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "8573dcef0b518dc29c21aa582f82e935457da2708ab19cbe460890b07a27274b"
+    },
+    {
+      "index": 3,
+      "styleId": "salt-boiling-house",
+      "bounds": [
+        25,
+        91,
+        359,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "97c79e064804e6f62865a96d4718b08be1dbcb01ea145b01cda1a91c6d904815"
+    },
+    {
+      "index": 4,
+      "styleId": "nut-oil-press",
+      "bounds": [
+        31,
+        78,
+        352,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1727.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "431249f322cbfc26239246f8392411842dab1e3d01384440274ac335dcf1adf5"
+    },
+    {
+      "index": 5,
+      "styleId": "nut-shelling-bench",
+      "bounds": [
+        36,
+        98,
+        347,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2111.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "ce71578e38b574578a4a9e18e27dcb423c26a25b54e9cfb09ddce93940ee430c"
+    },
+    {
+      "index": 6,
+      "styleId": "cheese-dairy",
+      "bounds": [
+        27,
+        80,
+        356,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 191.5,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "2cf803c6ac3a0b96ab963badd5300fc256aa8e2e1763aeff4bc3024a029927c3"
+    },
+    {
+      "index": 7,
+      "styleId": "bark-container-workshop",
+      "bounds": [
+        27,
+        85,
+        357,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 576.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "f0549e0d472cc48cad234860883609370e478cfeca2de3b45dc3f8103da4773b"
+    },
+    {
+      "index": 8,
+      "styleId": "brick-drying-yard",
+      "bounds": [
+        30,
+        70,
+        353,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 959.5,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "04625e2dadc7c08ae54266f14116b3d1f52f6b55f486ec829f0a1969277fec0d"
+    },
+    {
+      "index": 9,
+      "styleId": "daub-mixing-yard",
+      "bounds": [
+        30,
+        75,
+        354,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "54225623e50ec2fde6aea8e003ef6430f385139b0f4d346273212aaef5402644"
+    },
+    {
+      "index": 10,
+      "styleId": "drying-shelter",
+      "bounds": [
+        17,
+        90,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "a6067beb6ebba1eea5cbc805a333f277475347f0a228c8a909698d9a35a19813"
+    },
+    {
+      "index": 11,
+      "styleId": "rope-net-workshop",
+      "bounds": [
+        17,
+        58,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "2212d601950ff42348055d447ac4e19642111c9e56daaa02017a5b42c4891c90"
+    }
+  ]
+}

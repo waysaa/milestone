@@ -1,0 +1,17 @@
+[
+  {
+    "source": "/illustrated/medieval/civic.webp",
+    "image": "/illustrated/medieval/civic.webp",
+    "width": 1536,
+    "height": 1536,
+    "encodedWidth": 1536,
+    "encodedHeight": 1536,
+    "sha256": "2ef31642464d9f3929b0ad19f7045371a1946768533f784e92e1ab39830909ab",
+    "beforeBytes": 1665163,
+    "afterBytes": 405308,
+    "quality": 94,
+    "lossless": false,
+    "alphaLosslessAfterResize": true,
+    "sourcePacking": "smooth-whole-generated-cutouts"
+  }
+]

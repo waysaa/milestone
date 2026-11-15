@@ -30,6 +30,7 @@ export function retainedRuntimeFor(world:World){
 }
 /** Owns live state independently of either renderer. No renderer creates a second clock. */
 export class VillageRuntime{
+ lastTickCostMs=0;
  readonly id='village-runtime-'+ ++serial;readonly simulation:VillageSimulation;
  animals=new Map<string,AnimalState>();birthTimes=new Map<string,number>();private known=new Set<string>();world:World;environmentTime=0;view?:{context:string;x:number;y:number;zoom?:number};private animalTime=0;private lastEvent?:string;private pendingSeconds=0;
  constructor(world:World){this.world=world;this.simulation=world.profile==='living'?new LivingVillageSimulation(world):isMainVillage(world)?new MainVillageSimulation(world):new VillageSimulation(world);this.sync(world);this.birthTimes.clear();this.lastEvent=world.events.at(-1)?.id;if(this.simulation instanceof LivingVillageSimulation)this.simulation.animalPosition=id=>this.animals.get(id);}

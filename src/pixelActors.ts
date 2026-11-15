@@ -1,3 +1,4 @@
+import {medievalActorFrame} from './medievalActorClothes.ts';
 import type {Sprite} from './pixelAssets';
 import {loadImageAsset,logicalImageAsset} from './imageAssets.ts';
 import {planePoint} from './pixelProjection.ts';
@@ -9,7 +10,7 @@ export type ActorDirection=typeof ACTOR_DIRECTIONS[number];
 export type ActorPoint={x:number;y:number};
 export type ActorFrame=Sprite&{action:string;direction:ActorDirection;phase:number;cargoIncluded:boolean;grip:ActorPoint;seat:ActorPoint;feetGround:ActorPoint;flip:boolean;sourceVersion:2|3};
 export type MetadataFrame={index:number;action:string;direction:ActorDirection;frame:number;duration:number;rect:{x:number;y:number;width:number;height:number};anchor:ActorPoint;feetGround?:ActorPoint;grip:ActorPoint;seat:ActorPoint;cargoIncluded:boolean};
-export type ActorMetadata={version:2|3;width:number;height:number;cellWidth:number;cellHeight:number;archetype:number;frames:MetadataFrame[];actions:MotionSpec[];actionMap?:Record<string,string>};
+export type ActorMetadata={version:2|3;style?:'illustrated';width:number;height:number;cellWidth:number;cellHeight:number;archetype:number;frames:MetadataFrame[];actions:MotionSpec[];actionMap?:Record<string,string>};
 export const V3_SOURCE_DIRECTIONS=['E','SE','S','NE','N'] as const;
 const V3_MIRROR_DIRECTIONS:Partial<Record<ActorDirection,ActorDirection>>={E:'W',SE:'SW',NE:'NW'};
 export const V3_REQUIRED_ACTIONS={idle:1,walk:4,carry:4,hold:1,work:2,bend:2,rest:1,sit:1,paddle:2} as const;
@@ -17,7 +18,7 @@ export type ActorLoadOptions={version?:'v3';manifestUrl?:string;allowIncomplete?
 type ActorManifest={version:3;complete:boolean;atlases:{archetype:number;image:string;metadata:string}[]};
 export type ActorAtlas={image:CanvasImageSource;metadata:ActorMetadata;frames:Map<string,ActorFrame>};
 export type PixelActors=ActorAtlas[];
-export type ActorRequest={archetypeId:number;variant:number;facing:number;time:number;speed:number;mode:string;activity:string;cargo?:Cargo;seated?:boolean;paddling?:boolean;reducedMotion?:boolean;paused?:boolean;motionKey?:string};
+export type ActorRequest={era?:'ancient'|'medieval';archetypeId:number;variant:number;facing:number;time:number;speed:number;mode:string;activity:string;cargo?:Cargo;seated?:boolean;paddling?:boolean;reducedMotion?:boolean;paused?:boolean;motionKey?:string};
 const pending=new Map<string,Promise<PixelActors>>();
 type Playback={clock:ActorMotionState;lastFrame?:ActorFrame};
 const playbacks=new WeakMap<PixelActors,Map<string,Playback>>();
@@ -59,7 +60,7 @@ export function getActorFrame(actors:PixelActors,request:ActorRequest):ActorFram
   if(request.time<(playback.clock.lastTime??request.time)-1e-6)playback.lastFrame=undefined;
   const moving=name==='walk'||name==='carry'||name.startsWith('carry-'),quiet=moving||['idle','rest','sit','paddle','hold'].includes(name)||name.startsWith('hold-'),p=planePoint(Math.sin(request.facing),0,Math.cos(request.facing)),angle=Number.isFinite(p.x+p.y)?Math.atan2(-p.y,p.x):Math.PI/2;
   const sampled=sampleActorMotion(playback.clock,{time:request.time,angle,speed:Math.max(.95,Math.min(1.15,request.speed)),duration:Math.max(.05,action.duration),pause:quiet?0:.45+request.variant%8*.09,group:moving?'locomotion':name+':'+logical,locomotion:moving,seedOffset:request.variant%997/71,frozen:!!(request.reducedMotion||request.paused)});
-  if(sampled.frozen&&playback.lastFrame)return playback.lastFrame;
+  if(sampled.frozen&&playback.lastFrame)return request.era==='medieval'&&atlas.metadata.style!=='illustrated'?medievalActorFrame(playback.lastFrame,request.archetypeId):playback.lastFrame;
   const stationaryCarry=(name==='carry'||name.startsWith('carry-'))&&!['travel','board','land'].includes(request.mode);
   phase=stationaryCarry?0:actorPhaseAtCycle(sampled.cycle,action);direction=ACTOR_DIRECTIONS[sampled.direction];
  }
@@ -68,7 +69,7 @@ export function getActorFrame(actors:PixelActors,request:ActorRequest):ActorFram
  let cache=outputFrames.get(atlas);if(!cache){cache=new Map();outputFrames.set(atlas,cache);}
  let resolved=cache.get(cacheKey);
  if(!resolved){resolved=shown===frame.action&&!request.seated?frame:{...frame,action:shown,...(request.seated?{ax:frame.seat.x,ay:frame.seat.y}:{})};cache.set(cacheKey,resolved);}
- if(playback)playback.lastFrame=resolved;return resolved;
+ if(playback)playback.lastFrame=resolved;return request.era==='medieval'&&atlas.metadata.style!=='illustrated'?medievalActorFrame(resolved,request.archetypeId):resolved;
 }
 /** All anchors use global source-atlas coordinates, including mirrored frames. */
 export function actorAnchorOffset(frame:ActorFrame,anchor:ActorPoint,width:number){const ratio=width/frame.baseW;return{x:(anchor.x-frame.ax)*ratio*(frame.flip?-1:1)||0,y:(anchor.y-frame.ay)*ratio||0};}
@@ -84,7 +85,8 @@ export function resolveV3Action(metadata:ActorMetadata,logical:string){
 }
 
 export function validateV3ActorMetadata(metadata:ActorMetadata,complete=true){
- if(metadata.version!==3||metadata.cellWidth!==48||metadata.cellHeight!==64||!Number.isInteger(metadata.archetype)||metadata.archetype<0||metadata.archetype>9)throw Error('Invalid v3 actor identity or cell scale');
+ const illustrated=metadata.style==='illustrated';
+ if(metadata.version!==3||(illustrated?(metadata.cellWidth!==128||metadata.cellHeight!==192):(metadata.cellWidth!==48||metadata.cellHeight!==64))||!Number.isInteger(metadata.archetype)||metadata.archetype<0||metadata.archetype>9)throw Error('Invalid v3 actor identity or cell scale');
  if(!(metadata.width>0&&metadata.height>0))throw Error('Invalid v3 atlas dimensions');
  const actions=new Map(metadata.actions.map(a=>[a.name,a])),keys=new Set<string>();
  if(actions.size!==metadata.actions.length)throw Error('Duplicate v3 action');
@@ -105,17 +107,23 @@ export function validateV3ActorMetadata(metadata:ActorMetadata,complete=true){
 export function createActorAtlas(image:CanvasImageSource,metadata:ActorMetadata,allowIncomplete=false):ActorAtlas{
  if(metadata.version===3)validateV3ActorMetadata(metadata,!allowIncomplete);
  const frames=new Map<string,ActorFrame>();
- for(const f of metadata.frames){const r=f.rect,base={image,x:r.x,y:r.y,w:r.width,h:r.height,baseW:metadata.cellWidth,baseH:metadata.cellHeight,ax:f.anchor.x,ay:f.anchor.y,action:f.action,direction:f.direction,phase:f.frame,cargoIncluded:f.cargoIncluded,grip:f.grip,seat:f.seat,feetGround:f.feetGround??f.anchor,flip:false,sourceVersion:metadata.version} satisfies ActorFrame;
+ for(const f of metadata.frames){const r=f.rect,base={image,...(metadata.style==='illustrated'?{smooth:true}:{}),x:r.x,y:r.y,w:r.width,h:r.height,baseW:metadata.cellWidth,baseH:metadata.cellHeight,ax:f.anchor.x,ay:f.anchor.y,action:f.action,direction:f.direction,phase:f.frame,cargoIncluded:f.cargoIncluded,grip:f.grip,seat:f.seat,feetGround:f.feetGround??f.anchor,flip:false,sourceVersion:metadata.version} satisfies ActorFrame;
   frames.set(`${f.action}/${f.direction}/${f.frame}`,base);
   const mirrored=metadata.version===3?V3_MIRROR_DIRECTIONS[f.direction]:undefined;if(mirrored)frames.set(`${f.action}/${mirrored}/${f.frame}`,{...base,direction:mirrored,flip:true});
  }
  return{image,metadata,frames};
 }
 
-async function loadAtlas(imageUrl:string,metadataUrl:string,archetype:number,version:2|3,allowIncomplete=false){
- const[asset,response]=await Promise.all([loadImageAsset(imageUrl),fetch(metadataUrl)]);if(!response.ok)throw Error('Actor metadata '+archetype);const metadata=await response.json() as ActorMetadata;
+type ActorImage=Awaited<ReturnType<typeof loadImageAsset>>&{logical:CanvasImageSource};
+async function loadAtlas(imageUrl:string,metadataUrl:string,archetype:number,version:2|3,images:Map<string,Promise<ActorImage>>,allowIncomplete=false){
+ // A manifest may share artwork between identities. Decode and normalize once,
+ // but retain each identity's own metadata and frame map. Scope to this load so
+ // a failed manifest retry cannot retain rejected image promises.
+ let image=images.get(imageUrl);
+ if(!image){image=loadImageAsset(imageUrl).then(asset=>({...asset,logical:logicalImageAsset(asset)}));images.set(imageUrl,image);}
+ const[asset,response]=await Promise.all([image,fetch(metadataUrl)]);if(!response.ok)throw Error('Actor metadata '+archetype);const metadata=await response.json() as ActorMetadata;
  if(metadata.version!==version||metadata.archetype!==archetype||metadata.width!==asset.width||metadata.height!==asset.height)throw Error('Actor atlas dimensions '+archetype);
- return createActorAtlas(logicalImageAsset(asset),metadata,allowIncomplete);
+ return createActorAtlas(asset.logical,metadata,allowIncomplete);
 }
 
 /** Load the current complete actor set; older formats remain fixture-only. */
@@ -125,7 +133,7 @@ export function loadPixelActors(options:ActorLoadOptions={}):Promise<PixelActors
  const task=(async()=>{
   const response=await fetch(manifestUrl);if(!response.ok)throw Error('V3 actor manifest unavailable');const manifest=await response.json() as ActorManifest;
   if(manifest.version!==3||(!manifest.complete&&!options.allowIncomplete)||manifest.atlases.length!==10||new Set(manifest.atlases.map(a=>a.archetype)).size!==10)throw Error('V3 actor set is not complete');
-  const base=new URL(manifestUrl,location.href),atlases=await Promise.all(manifest.atlases.map(a=>loadAtlas(new URL(a.image,base).href,new URL(a.metadata,base).href,a.archetype,3,options.allowIncomplete)));
+  const images=new Map<string,Promise<ActorImage>>(),base=new URL(manifestUrl,location.href),atlases=await Promise.all(manifest.atlases.map(a=>loadAtlas(new URL(a.image,base).href,new URL(a.metadata,base).href,a.archetype,3,images,options.allowIncomplete)));
   return atlases.sort((a,b)=>a.metadata.archetype-b.metadata.archetype);
  })().catch(e=>{pending.delete(key);throw e;});pending.set(key,task);return task;
 }

@@ -1,0 +1,118 @@
+{
+  "version": 2,
+  "smooth": true,
+  "cols": 2,
+  "rows": 2,
+  "cellSize": 768,
+  "alphaCutoff": 0,
+  "frames": [
+    {
+      "index": 0,
+      "styleId": "town-hall-clocktower",
+      "bounds": [
+        126,
+        80,
+        642,
+        740
+      ],
+      "anchor": [
+        384,
+        736
+      ],
+      "entranceAnchor": {
+        "x": 384,
+        "y": 730
+      },
+      "interaction": {
+        "contact": {
+          "x": 0,
+          "y": -0.025
+        },
+        "handHeight": 0,
+        "standX": 0
+      },
+      "rgbaSha256": "06e50c5554ec7853e007c89db427aa813431e61084ada40811f67a97d25c73b3"
+    },
+    {
+      "index": 1,
+      "styleId": "gothic-church",
+      "bounds": [
+        90,
+        81,
+        677,
+        740
+      ],
+      "anchor": [
+        384,
+        736
+      ],
+      "entranceAnchor": {
+        "x": 1152,
+        "y": 730
+      },
+      "interaction": {
+        "contact": {
+          "x": 0,
+          "y": -0.025
+        },
+        "handHeight": 0,
+        "standX": 0
+      },
+      "rgbaSha256": "5065701b4c44be3bdfea75eb8462f9353c302804b1a1eb64e73f1bd9658f5534"
+    },
+    {
+      "index": 2,
+      "styleId": "twin-tower-city-gate",
+      "bounds": [
+        106,
+        308,
+        662,
+        740
+      ],
+      "anchor": [
+        384,
+        736
+      ],
+      "entranceAnchor": {
+        "x": 384,
+        "y": 1498
+      },
+      "interaction": {
+        "contact": {
+          "x": 0,
+          "y": -0.025
+        },
+        "handHeight": 0,
+        "standX": 0
+      },
+      "rgbaSha256": "cc1ddb88f43626be03b779abe6e3fbcd08ffb9d59aa6de72c45c8bb81240920b"
+    },
+    {
+      "index": 3,
+      "styleId": "pier-sailboat",
+      "bounds": [
+        101,
+        364,
+        666,
+        740
+      ],
+      "anchor": [
+        384,
+        736
+      ],
+      "entranceAnchor": {
+        "x": 1152,
+        "y": 1498
+      },
+      "interaction": {
+        "contact": {
+          "x": 0,
+          "y": -0.025
+        },
+        "handHeight": 0,
+        "standX": 0
+      },
+      "rgbaSha256": "6d5f1b2e129c444086e6b93f743656f43269f276e859979635f8911d0761deec"
+    }
+  ]
+}

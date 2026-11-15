@@ -1,4 +1,22 @@
+# 最新视觉纠正（2026-11-12）
+用户明确否定当前中世纪实际成果：不能保留远古时代的设计理念。当前“远古布局+新素材”的实现未通过视觉验收，已冻结，禁止将继续微调该布局当作重做。下一版需独立中世纪场景：以已认可示意图的中央市政广场、临街街区、左前城墙城门、前景石桥和右下河港组织空间；只复用非视觉任务/存档机制，不复用远古地块、地形或导航反推道路。先用同机位真实引擎画面对照验收，不以单元测试通过替代美术验收。
+
 # Prototype Instructions
+
+## Approved spacious illustrated medieval era (2026-11-12, latest)
+
+- The user rejected the dense/pixel medieval implementation, approved the spacious 2.5D concept, and requested implementation without pixel texture. The medieval era uses smooth flat illustrated sprites, calm ground, a generous market square and readable varied buildings with purposeful horse-cart traffic. This supersedes pixel-only appearance for medieval, not ancient.
+- Independent era maps, archived ancient saves, verified task growth, npm distribution and per-map capacity remain. Preserve the previous uncommitted experiments and user data; do not reset or replace real saves.
+- Match the actual selected reference rather than just desaturating or smoothing old pixel art. Functional tests are not aesthetic approval. Do not commit or push without a separate request.
+
+
+## Independent medieval era (2026-11-12)
+
+- The user approved independent maps per era: preserve the complete ancient settlement and its task provenance as an archive, then start a separately growing medieval town. Do not overwrite or rearrange the ancient map. Only the active era receives construction; historical viewing is read-only.
+- Integrate the detailed medieval plan before implementation. Make the new era visibly urban, with genuinely diverse architecture, streets, market/workshop districts and purposeful horse-cart traffic. Palette swaps and renamed identical structures do not count as diversity.
+- Retain verified real-task-only rewards, per-map capacity and npm-only Pixel distribution. Avoid loading two active simulations. Test archive/reload/transition interruptions, transport routes, asset-cache budgets and full-town interaction performance.
+- Technical and visual QA are not user aesthetic acceptance. No commit or push was requested for this implementation.
+
 
 ## Confirmed pixel product and npm-only distribution (2026-11-11)
 

@@ -16,7 +16,7 @@
     "test:assets": "node --experimental-strip-types --test src/imageAssets.test.ts tests/image-server.test.mjs",
     "build:release": "node scripts/build-release.mjs",
     "check:plugin": "node scripts/verify-town-plugin.mjs",
-    "test:town": "node --test src/townCore.test.ts src/townTaskList.test.ts src/townRoute.test.ts tests/town-service.test.mjs tests/town-cli.test.mjs tests/town-codex.test.mjs tests/task-usage.test.mjs tests/task-title.test.mjs tests/release-security.test.mjs tests/desktop-install.test.mjs tests/era-limit-service.test.mjs tests/image-server.test.mjs",
+    "test:town": "node --test src/townCore.test.ts src/townTaskList.test.ts src/townRoute.test.ts tests/town-service.test.mjs tests/town-cli.test.mjs tests/town-codex.test.mjs tests/task-usage.test.mjs tests/task-title.test.mjs tests/release-security.test.mjs tests/desktop-install.test.mjs tests/era-limit-service.test.mjs tests/era-transition-service.test.mjs tests/image-server.test.mjs",
     "test:install": "node --test tests/town-npm.test.mjs tests/release-package.test.mjs"
   },
   "dependencies": {

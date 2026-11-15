@@ -1,0 +1,47 @@
+[
+  {
+    "source": "/illustrated/medieval/structures.webp",
+    "image": "/illustrated/medieval/structures.webp",
+    "width": 2304,
+    "height": 3072,
+    "encodedWidth": 2304,
+    "encodedHeight": 3072,
+    "sha256": "f87063b26fb76ea8d91b719b67185b772cf684cb3b74ef19f6c53e8af2939dd8",
+    "beforeBytes": 17133840,
+    "afterBytes": 2611480,
+    "quality": 94,
+    "lossless": false,
+    "alphaLosslessAfterResize": true,
+    "sourcePacking": "smooth-whole-generated-cutouts"
+  },
+  {
+    "source": "/illustrated/medieval/workshops.webp",
+    "image": "/illustrated/medieval/workshops.webp",
+    "width": 2304,
+    "height": 768,
+    "encodedWidth": 2304,
+    "encodedHeight": 768,
+    "sha256": "245d145208316a8103586ae62fec044550822f10c4967c7ee39913202e088945",
+    "beforeBytes": 2376322,
+    "afterBytes": 657340,
+    "quality": 94,
+    "lossless": false,
+    "alphaLosslessAfterResize": true,
+    "sourcePacking": "smooth-whole-generated-cutouts"
+  },
+  {
+    "source": "/illustrated/medieval/nature.webp",
+    "image": "/illustrated/medieval/nature.webp",
+    "width": 2304,
+    "height": 384,
+    "encodedWidth": 2304,
+    "encodedHeight": 384,
+    "sha256": "72bb7af0beee2d9e3acfb7b2e0f0e667a8395f90e396d23ad3af67b5a25be121",
+    "beforeBytes": 1998960,
+    "afterBytes": 307796,
+    "quality": 94,
+    "lossless": false,
+    "alphaLosslessAfterResize": true,
+    "sourcePacking": "smooth-whole-generated-cutouts"
+  }
+]

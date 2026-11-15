@@ -15,6 +15,7 @@ export async function rewardSprite(e:WorldElement,assets:PixelAssets):Promise<Sp
  const woodland=woodlandSpriteIndex(e.kind,e.variant);if(woodland!==undefined)return assets.livingWoodland.frames[woodland];
  if(e.kind==='orchard'||e.kind==='willow')return assets.natureVariants.frames[e.model*10+(e.kind==='willow'?5:e.variant%3===1?9:8)];
  if(isField(e.kind))return e.kind==='herbs'?assets.floweringHerbs.frames[hash(e.id)%6]:assets.livingCrops.frames[LIVING_CROPS[e.kind as keyof typeof LIVING_CROPS]??0];
+ const medieval=e.medievalStyle?structureArt(e):undefined;if(medieval)return assets[medieval.atlas].frames[medieval.index];
  const stall=stallKindForElement(e.kind);if(stall)return assets.expansionStalls.frames[STALL_KINDS.indexOf(stall)];
  const art=structureArt(e);if(art)return assets[art.atlas].frames[art.index];
  if(e.kind==='canoeLanding')return assets.facilities.frames[29];

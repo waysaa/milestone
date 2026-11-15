@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "cols": 4,
+  "rows": 3,
+  "alphaCutoff": 128,
+  "frames": [
+    {
+      "index": 0,
+      "rgbaSha256": "9809dc1888ed6260404c182e02a22cf5ad5e41116e1efacd8dfb6dbcb788c71c",
+      "bounds": [
+        13,
+        21,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 96.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 1,
+      "rgbaSha256": "4a1f621d959cb27526a64a33da2f33c201c498928f6fefeb58e216965dc119f1",
+      "bounds": [
+        13,
+        52,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 288.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 2,
+      "rgbaSha256": "e416c908ef7fa2063fc8b902069dfd5c51dc1966767dc3f1db38f015fef83d53",
+      "bounds": [
+        13,
+        21,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 480.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 3,
+      "rgbaSha256": "da7ac1dbe759f5f3aa5c9e0e563fb1e55dfcea4ec5eba5b240ae81c9cc658491",
+      "bounds": [
+        13,
+        23,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 672.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 4,
+      "rgbaSha256": "de24121bb12b76d482c87376c93eb0b250fcb3420cdd4c036c96f7fdc1a11610",
+      "bounds": [
+        13,
+        20,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 96.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 5,
+      "rgbaSha256": "d43045d3c46c14331c6e87863bb75eea12756625e0727fcee1ee121a2231f437",
+      "bounds": [
+        13,
+        21,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 288.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 6,
+      "rgbaSha256": "b8209607e3883b889671b36b2d897c824c74ac0f963710eba5aaac84289881f8",
+      "bounds": [
+        13,
+        20,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 480.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 7,
+      "rgbaSha256": "bb9410b72817884faa52913c4ebc8deaa72110fa3c2c08c281a02049d08e5ebf",
+      "bounds": [
+        13,
+        19,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 672.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 8,
+      "rgbaSha256": "3caaa36c1cff915a0fdbf812f1fa00ed477eafa078fb97a972c7768714c5f0c9",
+      "bounds": [
+        13,
+        24,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 96.0,
+        "y": 559
+      }
+    },
+    {
+      "index": 9,
+      "rgbaSha256": "5bc25be4a3b771496e6eda3a2de9c6e44d2a6276132e4b021943e1cfe10fcb9f",
+      "bounds": [
+        13,
+        23,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 288.0,
+        "y": 559
+      }
+    },
+    {
+      "index": 10,
+      "rgbaSha256": "577e561ec6060388830d1cfaf8ea03ea54e6092fc385a6db22d42340eff67331",
+      "bounds": [
+        15,
+        14,
+        177,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 480.0,
+        "y": 559
+      }
+    },
+    {
+      "index": 11,
+      "rgbaSha256": "9e722df86c62ba9b758c982879f4f8ffd0d96af1f507a4393574ef404d58b8ab",
+      "bounds": [
+        13,
+        15,
+        179,
+        180
+      ],
+      "anchor": [
+        96.0,
+        177
+      ],
+      "entranceAnchor": {
+        "x": 672.0,
+        "y": 559
+      }
+    }
+  ]
+}

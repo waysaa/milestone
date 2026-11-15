@@ -1,3 +1,4 @@
+import {medievalStructure} from './medievalArt.ts';
 import {landmarkFor} from './landmarks.ts';
 import {communalStyle} from './homeAppearance.ts';
 import {EXPANSION_ART_KINDS} from './expansionArt.ts';
@@ -6,7 +7,7 @@ import type {WorldElement} from './world.ts';
 import {STRUCTURE_FRAMES,LIVING_FACILITIES,LIVING_OBJECTS,shelterSpriteIndex} from './pixelStructures.ts';
 import {INTERACTION_ART} from './interactionArt.ts';
 export const LIFE_PROP_FRAMES:Partial<Record<ElementKind,number>>={trough:0,feeder:1,waterSteps:2,earthOven:3,irrigation:4,flume:5,fishingNet:6,boatRepair:7,mortar:8,toolRack:9,scrapingBeam:10,groundLoom:11,fishWeir:12,bedding:13,hollowStump:14,birdNest:15,rockShelter:16,stones:17};
-export function structureArt(e:WorldElement){const art=authoredStructure(e);return art?{...art,width:art.width*buildingScale(e)}:undefined;}
+export function structureArt(e:WorldElement){const medieval=medievalStructure(e);if(medieval)return medieval;const art=authoredStructure(e);return art?{...art,width:art.width*buildingScale(e)}:undefined;}
 /** Display and contact registration must always use the same physical scale. */
 export function buildingScale(e:WorldElement){return !e.landmark&&['home','building'].includes(definition(e.kind).group)?.84:1;}
 function authoredStructure(e:WorldElement):{atlas:keyof typeof INTERACTION_ART;index:number;width:number;flip?:boolean}|undefined{

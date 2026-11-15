@@ -12,6 +12,7 @@ export type ConstructionRecord={
 export function tasksForGrant(snapshot:TownSnapshot,grant:RewardGrant):TownTask[]{
  // Completed records are appended when credited, then frozen. A delayed terminal
  // verification can carry an older timestamp, so preserve credit order here.
+ if(grant.taskKeys){const tasks=new Map(snapshot.tasks.map(t=>[t.key,t]));return grant.taskKeys.flatMap(key=>{const task=tasks.get(key);return task?[task]:[];});}
  const credits=snapshot.tasks.filter(t=>t.credited&&t.epoch===snapshot.epoch&&sessionKey(t)===grant.sessionId);
  const end=credits.findIndex(t=>t.key===grant.taskKey);
  return end<0?[]:credits.slice(Math.max(0,end-grant.goal.cost+1),end+1);

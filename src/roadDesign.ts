@@ -1,6 +1,8 @@
 import {definition,isAnimal,isCrossing,isField} from './catalog.ts';
 import {activeLinks,activeSettlements} from './settlement.ts';
-import {distanceToSegment} from './navigation.ts';
+import {distanceToSegment,onBridge,samplePolyline} from './navigation.ts';
+import {polygonDistance,transformPolygon} from './footprints.ts';
+import {waterDistance} from './terrain.ts';
 import {surfaceForSegment,type PathSurface} from './pathSurface.ts';
 import {fieldLayout} from './fieldWork.ts';
 import type {Point} from './terrain.ts';
@@ -11,6 +13,22 @@ type Edge={a:number;b:number;length:number;path:VillagePath;demand:number};
 const cache=new WeakMap<World,RoadPiece[]>();
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
 function projection(p:Point,a:Point,b:Point){const dx=b.x-a.x,dz=b.z-a.z,u=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));return{u,point:{x:a.x+dx*u,z:a.z+dz*u}};}
+
+/** Medieval streets may broaden only inside their already clear corridor.
+ * Planned parcels are included so later growth cannot inherit a paved overlap. */
+function medievalWidth(world:World,a:Point,b:Point,demand:number,base:number,parcels:{polygon:Point[];minX:number;maxX:number;minZ:number;maxZ:number}[]){
+ const wanted=Math.min(.84,.38+Math.log2(1+demand)*.09);if(wanted<=base)return base;
+ const half=wanted/2,near=parcels.filter(p=>p.minX<=Math.max(a.x,b.x)+half+.3&&p.maxX>=Math.min(a.x,b.x)-half-.3&&p.minZ<=Math.max(a.z,b.z)+half+.3&&p.maxZ>=Math.min(a.z,b.z)-half-.3);
+ let clearance=Infinity;
+ // The sample spacing allowance is conservative between sample locations.
+ for(const p of samplePolyline([a,b],.3)){
+  for(const q of near)clearance=Math.min(clearance,polygonDistance(p,q.polygon)-.15);
+  const bridge=world.bridges.find(v=>onBridge(p,v));
+  clearance=Math.min(clearance,bridge?(bridge.width??.92)/2-.08:waterDistance(p.x,p.z,world.seed)-.25);
+  if(clearance<=base/2+.1)return base;
+ }
+ return Math.max(base,Math.min(wanted,2*(clearance-.1)));
+}
 
 /** Navigation retains every saved approach. Visible roads serve places, not every object.
  * Trace occupied destinations back through the actual network, retaining shared parts
@@ -48,7 +66,9 @@ export function designedRoads(world:World):RoadPiece[]{
  }
  // Settlement links need a readable through route even if their remote end has no
  // local destinations yet. Bridges remain navigation edges, never ground ribbons.
- const result=edges.filter(e=>e.demand>0).map(e=>({a:nodes[e.a],b:nodes[e.b],demand:e.demand,width:Math.min(.52,.16+Math.log2(1+e.demand)*.068),surface:surfaceForSegment(world,e.path,nodes[e.a],nodes[e.b]),pathId:e.path.id}));
+ const parcels=world.era==='medieval'?[...new Map([...(world.plan?.lots.map(l=>l.element)??[]),...world.elements].filter(e=>e.kind!=='person'&&!isAnimal(e.kind)&&!isCrossing(e.kind)&&e.boundary?.length>=3&&Number.isFinite(e.x)&&Number.isFinite(e.z)).map(e=>[e.id,e])).values()].map(e=>{const polygon=transformPolygon(e.boundary,e,e.rotation);return{polygon,minX:Math.min(...polygon.map(p=>p.x)),maxX:Math.max(...polygon.map(p=>p.x)),minZ:Math.min(...polygon.map(p=>p.z)),maxZ:Math.max(...polygon.map(p=>p.z))};}):[];
+ if(world.era==='medieval')for(const tree of world.scenery??[]){if(tree.botany)continue;const radius=.22,polygon=Array.from({length:8},(_,i)=>({x:tree.x+Math.cos(i*Math.PI/4)*radius,z:tree.z+Math.sin(i*Math.PI/4)*radius}));parcels.push({polygon,minX:tree.x-radius,maxX:tree.x+radius,minZ:tree.z-radius,maxZ:tree.z+radius});}
+ const result=edges.filter(e=>e.demand>0).map(e=>{const base=Math.min(.52,.16+Math.log2(1+e.demand)*.068),a=nodes[e.a],b=nodes[e.b];return{a,b,demand:e.demand,width:world.era==='medieval'?medievalWidth(world,a,b,e.demand,base,parcels):base,surface:surfaceForSegment(world,e.path,a,b),pathId:e.path.id};});
  // A reservation's saved gate can lie outside the smaller cultivated patch.
  // Continue with a narrow walked entry to the first real furrow, not a road stub.
  for(const e of world.elements.filter(e=>isField(e.kind))){const first=fieldLayout(e).sites[0];if(first&&distance(first,e.access)>.18)result.push({a:e.access,b:first,demand:.25,width:.17,surface:'earth',pathId:'field-entry-'+e.id});}

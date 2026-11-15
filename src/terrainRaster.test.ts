@@ -12,7 +12,7 @@ test('background masks sample the same projected dry ground and water in all lan
  }
 });
 
-test('uncached visits coalesce worker views, preserve priming and report a failed worker without synchronous sampling',async()=>{
+test('uncached visits coalesce worker views, preserve priming and recover a failed worker without synchronous sampling',async()=>{
  const original=globalThis.Worker;let message:any,instance:any;
  class FakeWorker{onmessage:any;onerror:any;constructor(){instance=this;}postMessage(value:any){message=value;}terminate(){}}
  globalThis.Worker=FakeWorker as unknown as typeof Worker;
@@ -20,7 +20,7 @@ test('uncached visits coalesce worker views, preserve priming and report a faile
   const first=message.key,stale={...camera,x:200},latest={...camera,x:300};groundRaster(1200008016,'living',stale);groundRaster(1200008016,'living',latest);assert.equal(message.key,first,'only one view is in flight');
   instance.onmessage({data:{key:first,raster:sampleGround(1200008016,'living',smaller)}});assert.equal(message.camera.x,latest.x,'obsolete camera work is dropped');
   const ready=primeGround(1200008016,'living',{...camera,x:500});instance.onmessage({data:{key:message.key,raster:full}});assert.equal(message.prime,true,'camera coalescing keeps explicit priming');instance.onmessage({data:{key:message.key,raster:full}});await ready;
-  const failed=assert.rejects(primeGround(1200008016,'living',{...camera,x:800}),/Terrain worker unavailable/);instance.onerror();await failed;assert.deepEqual(groundRaster(1200008016,'living',camera),full,'completed terrain survives worker failure');
+  const recovered=primeGround(1200008016,'living',{...camera,x:800});instance.onerror();await recovered;assert.deepEqual(groundRaster(1200008016,'living',camera),full,'completed terrain survives worker failure');
  }finally{globalThis.Worker=original;}
 });
 

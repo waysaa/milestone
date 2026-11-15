@@ -218,3 +218,51 @@
 @keyframes town-task-arrive{from{background:#bdce96}to{background:transparent}}
 @media(prefers-reduced-motion:reduce){.town-shell *,.town-shell *::before{animation:none!important;transition:none!important}.town-task-card.is-completing::before{transform:scaleX(1)}}
 @media(max-width:1350px){.town-world-info{left:16px;top:16px;gap:10px}.town-tasks{right:16px;top:16px}.town-debug{left:16px;bottom:16px}.town-view-tools,.town-shell .town-immersion-exit{right:16px;bottom:16px}.town-inspector.is-locating{left:16px}}
+/* Era journey: compact, persistent navigation; archives are explicitly read-only. */
+.town-shell.medieval-era{--hud-ink:#35424a;--hud-muted:#768082;--hud-line:#b6b7a8;--hud-paper:#eee6d1;--hud-well:#dfd8c4;--hud-green:#4e6c80;--hud-danger:#965f4e;--hud-frame:url('/ui/medieval/panel-frame.svg')}
+.medieval-era .town-task-section-heading{background:#d5ddda;border-left-color:#58798a}
+.medieval-era .town-completed>.town-task-section-heading{background:#e0dbc9;border-left-color:#b5a06d}
+.medieval-era .town-prosperity i{background:#688b9e}
+.medieval-era .town-prosperity [role=progressbar]{background:#d3d9d4;border-color:#9baaa9}
+.medieval-era .town-progress>span.is-done{border-color:#547485;background:#8ba4af;box-shadow:inset 0 1px #b1c1c6}
+.medieval-era .town-stepper select{border-color:#435e70}
+.town-era-tag small{font:inherit;color:var(--hud-muted);padding-left:5px;border-left:1px solid var(--hud-line)}
+.town-era-journey{position:absolute;left:20px;top:76px;z-index:12;max-width:calc(100% - 440px);padding:4px 6px;pointer-events:auto}
+.town-era-journey-tabs{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.town-shell .town-era-journey-tabs button{display:flex;align-items:center;gap:6px;padding:6px 8px;min-height:32px;color:var(--hud-muted);border-bottom:2px solid transparent}
+.town-shell .town-era-journey-tabs button[aria-pressed=true]{color:var(--hud-green);background:var(--hud-well);border-bottom-color:var(--hud-green)}
+.town-era-journey-tabs small{font:inherit;font-size:10px;opacity:.8}
+.town-era-journey-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 0;padding:6px 8px;border-top:1px solid var(--hud-line);color:var(--hud-muted);font-size:11px}
+.town-era-journey-note button{display:flex;align-items:center;color:var(--hud-green)}
+.town-shell .town-era-advance{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 8px;width:100%;color:var(--hud-green);border-top:1px solid var(--hud-line)}
+.town-era-advance>span{flex:1;display:grid;gap:4px}
+.town-era-advance small{font:inherit;color:var(--hud-muted);font-size:11px}
+.town-archive-help{line-height:20px;color:var(--hud-muted)}
+.town-era-dialog{position:relative;width:440px;max-width:100%;max-height:calc(100dvh - 48px);overflow:auto;padding:24px}
+.town-era-dialog>.town-close{position:absolute;right:4px;top:4px}
+.town-era-dialog-kicker{color:var(--hud-green);font-size:11px;letter-spacing:1px}
+.town-era-dialog h2{font:inherit;font-size:16px;line-height:24px;margin:12px 0}
+.town-era-dialog p,.town-era-dialog li{line-height:22px;color:var(--hud-muted)}
+.town-era-dialog ul{padding:12px 12px 12px 28px;background:var(--hud-well)}
+.town-era-dialog .town-era-error{color:var(--hud-danger);padding:8px;border:1px solid var(--hud-danger)}
+@media(max-width:1350px){.town-era-journey{left:16px;top:72px}}
+@media(max-width:900px){.town-world-info{left:8px;top:8px;max-width:calc(100% - 16px);height:auto;min-height:40px;gap:8px;flex-wrap:wrap;padding:4px 6px}.town-tasks{right:8px;top:114px;width:300px;max-height:35dvh}.town-era-journey{left:8px;top:58px;max-width:calc(100% - 16px)}.town-era-journey-note{font-size:10px}.town-world-info .town-hud-item{display:none}.town-notice{max-width:calc(100% - 160px)}.town-inspector.has-records{grid-template-columns:1fr;max-height:50dvh;overflow:auto}.town-inspector-records{border-left:0;border-top:1px solid var(--hud-line);padding:8px 0}.town-debug-panel{width:min(348px,calc(100vw - 32px))}}
+.village-loading .town-loading-retry{font:inherit;color:#465f6d;background:#eee6d1;border:1px solid #86979d;padding:8px 16px;cursor:pointer}
+/* Approved spacious, illustrated medieval era. Ancient pixel UI remains intact. */
+.town-shell.medieval-era{--hud-ink:#423d30;--hud-muted:#827866;--hud-line:#c7b99b;--hud-paper:#f4edde;--hud-well:#e8dfca;--hud-green:#62765b;--hud-danger:#a45f48;--hud-frame:none;font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.town-shell.medieval-era :is(.town-paper,.town-hud-surface,.reset-dialog,.spawn-tag,.settlement-labels button,.scene-error){border:1px solid #b9a27b;border-image:none;border-radius:10px;background:#f5efdfed;box-shadow:0 3px 14px #3b352322;image-rendering:auto}
+.medieval-era .town-hud-surface{padding:12px 14px}
+.medieval-era button,.medieval-era select{border-radius:6px}
+.medieval-era :is(.town-pixel-mark,.town-reward-art canvas,.illustrated-village canvas){image-rendering:auto}
+.medieval-era .town-task-section-heading{background:#e8e5d6;border-left-color:#718468}
+.medieval-era .town-completed>.town-task-section-heading{background:#eae2cd;border-left-color:#b5a06d}
+.medieval-era .town-prosperity i{background:#7d9364}
+.medieval-era .town-prosperity [role=progressbar]{border-radius:5px;background:#dfdfcf;border-color:#b5b69f;overflow:hidden}
+.medieval-era .town-progress>span.is-done{border-color:#768c63;background:#c5d1b5;box-shadow:none}
+.medieval-era .town-stepper select{border-color:#aaa58d}
+/* The independent city is composed as one legible scene, not behind a permanent task sheet. */
+.city-rebuild-era .city-records-toggle{position:absolute;right:22px;top:22px;z-index:15;border:1px solid #a99770;background:#f5efdfed;color:#514734;padding:10px 16px;font:inherit;font-size:13px;border-radius:8px;box-shadow:0 2px 10px #403c2520;cursor:pointer}
+.city-rebuild-era .town-tasks{top:66px}
+.city-rebuild-era .town-world-info{max-width:min(580px,calc(100vw - 170px))}
+.city-rebuild-era .town-overlays>div[hidden]{display:none}
+.city-record-symbol{background:#ece2c9;border:1px solid #c6b695;border-radius:12px;color:#8e7048}.city-record-symbol svg{width:38px;height:38px}

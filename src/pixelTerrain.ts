@@ -1,4 +1,5 @@
 import {groundLOD} from './terrainTiles';
+import {medievalUrbanGround} from './medievalGround';
 import {seamlessSurfaceTile} from './surfacePattern';
 import {paddedGroundCamera} from './terrainRaster';
 import {groundRaster,fullGroundReady} from './terrainRasterCache';
@@ -32,16 +33,16 @@ export function paintSprite(ctx:CanvasRenderingContext2D,s:Sprite,p:{x:number;y:
  // frame. A few reusable resolution levels bound both memory and zoom churn;
  // the final destination and anchor still use the exact requested scale.
  const rasterScale=Math.min(1,2**(Math.ceil(Math.log2(Math.max(r,1/64))*2)/2));
- const w=Math.max(1,Math.round(s.w*r)),h=Math.max(1,Math.round(s.h*r)),key=[identity(s.image),s.x,s.y,s.w,s.h,filter,rasterScale].join(':');let plate=spritePlates.get(key);if(plate){spritePlates.delete(key);spritePlates.set(key,plate);}
- if(!plate&&s.w*rasterScale*s.h*rasterScale<1_000_000){plate=canvas();plate.width=Math.max(1,Math.ceil(s.w*rasterScale));plate.height=Math.max(1,Math.ceil(s.h*rasterScale));const c=plate.getContext('2d',{willReadFrequently:true})!;c.imageSmoothingEnabled=false;c.filter=filter;c.drawImage(s.image,s.x,s.y,s.w,s.h,0,0,plate.width,plate.height);spritePlates.set(key,plate);spritePlateBytes+=plate.width*plate.height*4;while(spritePlates.size>2048||spritePlateBytes>32*1024*1024){const oldest=spritePlates.keys().next().value!,image=spritePlates.get(oldest)!;spritePlateBytes-=image.width*image.height*4;spritePlates.delete(oldest);image.width=image.height=0;}}
- ctx.save();ctx.translate(Math.round(p.x),Math.round(p.y));if(flip)ctx.scale(-1,1);if(plate){ctx.filter='none';ctx.drawImage(plate,Math.round(-ax),Math.round(-ay),w,h);}else{ctx.filter=filter;ctx.drawImage(s.image,s.x,s.y,s.w,s.h,Math.round(-ax),Math.round(-ay),w,h);}ctx.restore();
+ const w=Math.max(1,Math.round(s.w*r)),h=Math.max(1,Math.round(s.h*r)),key=[identity(s.image),s.x,s.y,s.w,s.h,filter,rasterScale,!!s.smooth].join(':');let plate=spritePlates.get(key);if(plate){spritePlates.delete(key);spritePlates.set(key,plate);}
+ if(!plate&&s.w*rasterScale*s.h*rasterScale<1_000_000){plate=canvas();plate.width=Math.max(1,Math.ceil(s.w*rasterScale));plate.height=Math.max(1,Math.ceil(s.h*rasterScale));const c=plate.getContext('2d',{willReadFrequently:true})!;c.imageSmoothingEnabled=!!s.smooth;c.imageSmoothingQuality='high';c.filter=filter;c.drawImage(s.image,s.x,s.y,s.w,s.h,0,0,plate.width,plate.height);spritePlates.set(key,plate);spritePlateBytes+=plate.width*plate.height*4;while(spritePlates.size>2048||spritePlateBytes>32*1024*1024){const oldest=spritePlates.keys().next().value!,image=spritePlates.get(oldest)!;spritePlateBytes-=image.width*image.height*4;spritePlates.delete(oldest);image.width=image.height=0;}}
+ ctx.save();ctx.imageSmoothingEnabled=!!s.smooth;ctx.imageSmoothingQuality='low';ctx.translate(s.smooth?p.x:Math.round(p.x),s.smooth?p.y:Math.round(p.y));if(flip)ctx.scale(-1,1);if(plate){ctx.filter='none';ctx.drawImage(plate,s.smooth?-ax:Math.round(-ax),s.smooth?-ay:Math.round(-ay),w,h);}else{ctx.filter=filter;ctx.drawImage(s.image,s.x,s.y,s.w,s.h,s.smooth?-ax:Math.round(-ax),s.smooth?-ay:Math.round(-ay),w,h);}ctx.restore();
  return spriteBounds(s,p,width,flip);
 }
 
 
 /** Cache only static ground. Environment lighting and living motion remain separate. */
 export class PixelTerrain{
- private image=canvas();private key='';private cachedCamera:PixelCamera|null=null;private padding=320;private origin={x:0,y:0};private patterns=new Map<string,CanvasPattern>();private frames:Raster[]=[];private grounds:Raster[]=[];waterPoints:Point[]=[];
+ private illustrated=false;private image=canvas();private key='';private cachedCamera:PixelCamera|null=null;private padding=320;private origin={x:0,y:0};private patterns=new Map<string,CanvasPattern>();private frames:Raster[]=[];private grounds:Raster[]=[];waterPoints:Point[]=[];
  private waitingRaster:PixelCamera|null=null;
  private overview:Raster|null=null;
  private pending:{builder:PixelTerrain;iterator:Generator<void>;camera:PixelCamera;key:string;fallback:Raster;cpuMs:number;started:number;job?:Promise<void>;ready?:boolean}|null=null;
@@ -49,11 +50,38 @@ export class PixelTerrain{
  constructor(private assets:PixelAssets,private sampler?:(camera:PixelCamera)=>GroundRaster){}
  /** Worker-only static composition. The living scene never enters this worker. */
  compose(world:World,camera:PixelCamera,season:number){this.stats.groundRedraws=0;for(const _ of this.redraw(world,camera,season)){}return this.image;}
- pattern(ctx:CanvasRenderingContext2D,index:number,size=128){const key=index+':'+size;if(!this.patterns.has(key)){const s=this.assets.surfaces.frames[index],tile=canvas();tile.width=tile.height=size;const t=tile.getContext('2d',{willReadFrequently:true})!;t.imageSmoothingEnabled=false;const inset=6;t.drawImage(s.image,s.x+inset,s.y+inset,s.w-inset*2,s.h-inset*2,0,0,size,size);if(index<3||index===4){t.fillStyle=index===4?'#687b45':index===0?'#8e8464':'#a39a78';t.globalAlpha=index===4?.28:index===0?.57:.3;t.fillRect(0,0,size,size);}this.patterns.set(key,ctx.createPattern(seamlessSurfaceTile(tile),'repeat')!);}const pattern=this.patterns.get(key)!;pattern.setTransform(new DOMMatrix().translate(this.origin.x%(size*2),this.origin.y%(size*2)));return pattern;}
+ pattern(ctx:CanvasRenderingContext2D,index:number,size=128){
+  if(this.illustrated)return this.illustratedPattern(ctx,index,size);
+  const key=index+':'+size;if(!this.patterns.has(key)){const s=this.assets.surfaces.frames[index],tile=canvas();tile.width=tile.height=size;const t=tile.getContext('2d',{willReadFrequently:true})!;t.imageSmoothingEnabled=false;const inset=6;t.drawImage(s.image,s.x+inset,s.y+inset,s.w-inset*2,s.h-inset*2,0,0,size,size);if(index<3||index===4){t.fillStyle=index===4?'#687b45':index===0?'#8e8464':'#a39a78';t.globalAlpha=index===4?.28:index===0?.57:.3;t.fillRect(0,0,size,size);}this.patterns.set(key,ctx.createPattern(seamlessSurfaceTile(tile),'repeat')!);}const pattern=this.patterns.get(key)!;pattern.setTransform(new DOMMatrix().translate(this.origin.x%(size*2),this.origin.y%(size*2)));return pattern;}
+
+ /** Smooth, low-contrast surfaces for the illustrated era. Texture frequency is
+  * intentionally much lower than ancient pixel tiles; no simulated grain. */
+ private illustratedPattern(ctx:CanvasRenderingContext2D,index:number,size:number){
+  const key='illustrated:'+index+':'+size;
+  if(!this.patterns.has(key)){
+   const tile=canvas();tile.width=tile.height=size;const t=tile.getContext('2d',{willReadFrequently:true})!;
+   const colors=['#c9bc9c','#d6c8ad','#c8bca2','#a58e68','#a4b56d','#a99b72','#7c9b7b','#5e999a'];
+   t.fillStyle=colors[index]??colors[0];t.fillRect(0,0,size,size);
+   if(index===1||index===2){
+    // Quiet offset stone courses: soft seams, no noisy per-stone chips.
+    const h=size/8,w=size/4;t.lineWidth=Math.max(.5,size/160);t.strokeStyle='#9f967a';t.globalAlpha=.35;
+    for(let row=0;row<8;row++)for(let col=-1;col<5;col++){
+     const x=col*w+(row%2)*w/2,y=row*h;t.strokeRect(x,y,w,h);
+    }
+   }else if(index===3){
+    t.strokeStyle='#796b50';t.globalAlpha=.22;t.lineWidth=1;for(let y=0;y<size;y+=size/8){t.beginPath();t.moveTo(0,y);t.lineTo(size,y);t.stroke();}
+   }else if(index===7){
+    t.strokeStyle='#c1d4c5';t.globalAlpha=.16;t.lineWidth=Math.max(.6,size/110);for(let i=0;i<5;i++){const y=(i+.5)*size/5,x=(i*31)%size;t.beginPath();t.moveTo(x,y);t.lineTo(Math.min(size,x+size*.12),y);t.stroke();}
+   }
+   this.patterns.set(key,ctx.createPattern(tile,'repeat')!);
+  }
+  const pattern=this.patterns.get(key)!;pattern.setTransform(new DOMMatrix().translate(this.origin.x%(size*2),this.origin.y%(size*2)));return pattern;
+ }
  draw(ctx:CanvasRenderingContext2D,world:World,viewCamera:PixelCamera,prepare=false){
+  this.illustrated=world.era==='medieval';ctx.imageSmoothingEnabled=this.illustrated;ctx.imageSmoothingQuality='high';
   const camera={...viewCamera,scale:groundLOD(viewCamera.scale)};
   if(this.waitingRaster&&fullGroundReady(world.seed,world.profile,this.waitingRaster)){const waiting=this.waitingRaster;this.frames=this.frames.filter(f=>f.image!==this.image);this.grounds=this.grounds.filter(f=>f.camera.x!==waiting.x||f.camera.y!==waiting.y||f.camera.scale!==waiting.scale);this.waitingRaster=null;this.key='';}
-  const season=environmentAt(world.environment,world.seed).visualSeason,key=[world.id,world.seed,season,identity(world.elements),identity(world.paths),identity(world.markets??world.settlements),camera.scale.toFixed(1),camera.width,camera.height].join(':');
+  const season=environmentAt(world.environment,world.seed).visualSeason,key=[world.id,world.seed,season,world.era??'ancient',identity(world.elements),identity(world.paths),identity(world.markets??world.settlements),camera.scale.toFixed(1),camera.width,camera.height].join(':');
   const cached=this.cachedCamera,dx=cached?(cached.x-camera.x)*camera.scale:Infinity,dy=cached?(cached.y-camera.y)*camera.scale:Infinity;
   if(this.pending||this.key!==key||Math.abs(dx)>this.padding-50||Math.abs(dy)>this.padding-50){
    this.key=key;this.padding=Math.min(400,Math.max(240,Math.round(camera.width*.22)));
@@ -71,15 +99,15 @@ export class PixelTerrain{
  }
 
  private *redraw(world:World,camera:PixelCamera,season:number):Generator<void>{
-  this.image.width=camera.width;this.image.height=camera.height;const detail=this.image.getContext('2d',{willReadFrequently:true})!;detail.imageSmoothingEnabled=false;let ctx=detail;
+  this.illustrated=world.era==='medieval';this.image.width=camera.width;this.image.height=camera.height;const detail=this.image.getContext('2d',{willReadFrequently:true})!;detail.imageSmoothingEnabled=this.illustrated;detail.imageSmoothingQuality='high';let ctx=detail;
   this.origin={x:camera.width/2-camera.x*camera.scale,y:camera.height/2+camera.y*camera.scale};
   const grass=this.pattern(ctx,4,Math.max(24,Math.round(camera.scale*2.4))),water=this.pattern(ctx,7,Math.max(32,Math.round(camera.scale*3.2))),soil=this.pattern(ctx,5,Math.max(20,Math.round(camera.scale*1.5)));
   const corners=[[-100,-100],[camera.width+100,-100],[-100,camera.height+100],[camera.width+100,camera.height+100]].map(([x,y])=>fromPlane(camera.x+(x-camera.width/2)/camera.scale,camera.y-(y-camera.height/2)/camera.scale));
   const minX=Math.floor(Math.min(...corners.map(p=>p.x)))-8,maxX=Math.ceil(Math.max(...corners.map(p=>p.x)))+8,minZ=Math.floor(Math.min(...corners.map(p=>p.z)))-8,maxZ=Math.ceil(Math.max(...corners.map(p=>p.z)))+8;
-  const groundStart=performance.now(),groundKey=[world.seed,world.profile,season,camera.scale.toFixed(1),camera.width,camera.height].join(':'),ground=this.grounds.find(f=>f.key===groundKey&&f.camera.x===camera.x&&f.camera.y===camera.y);
+  const groundStart=performance.now(),groundKey=[world.seed,world.profile,world.era??'ancient',season,camera.scale.toFixed(1),camera.width,camera.height].join(':'),ground=this.grounds.find(f=>f.key===groundKey&&f.camera.x===camera.x&&f.camera.y===camera.y);
   if(ground){ctx.drawImage(ground.image,0,0);this.waterPoints=ground.water;this.waitingRaster=ground.provisional?ground.camera:null;}
   else{
-  const image=canvas();image.width=camera.width;image.height=camera.height;ctx=image.getContext('2d',{willReadFrequently:true})!;ctx.imageSmoothingEnabled=false;ctx.fillStyle='#27777d';ctx.fillRect(0,0,camera.width,camera.height);ctx.globalAlpha=.13;ctx.fillStyle=water;ctx.fillRect(0,0,camera.width,camera.height);ctx.globalAlpha=1;this.waterPoints=[];
+  const image=canvas();image.width=camera.width;image.height=camera.height;ctx=image.getContext('2d',{willReadFrequently:true})!;ctx.imageSmoothingEnabled=this.illustrated;ctx.fillStyle=this.illustrated?'#609b9b':'#27777d';ctx.fillRect(0,0,camera.width,camera.height);ctx.globalAlpha=this.illustrated?1:.13;ctx.fillStyle=water;ctx.fillRect(0,0,camera.width,camera.height);ctx.globalAlpha=1;this.waterPoints=[];
   // Resolve the height field into two small masks. Compositing the original
   // textures once avoids thousands of textured triangle fills and internal seams.
   const sampleStart=performance.now();let raster=this.sampler?.(camera)??groundRaster(world.seed,world.profile,camera);while(!raster){yield;raster=groundRaster(world.seed,world.profile,camera);}const mw=raster.width,mh=raster.height,mask=canvas(),tint=canvas();this.stats.sampleMs=performance.now()-sampleStart;this.stats.rasterStride=camera.width/mw;const maskStart=performance.now();mask.width=tint.width=mw;mask.height=tint.height=mh;this.waitingRaster=raster.provisional?camera:null;
@@ -87,8 +115,8 @@ export class PixelTerrain{
   alpha.data.set(raster.alpha);color.data.set(raster.color);
   mc.putImageData(alpha,0,0);tc.putImageData(color,0,0);
   yield;
-  const land=canvas();land.width=camera.width;land.height=camera.height;const lc=land.getContext('2d',{willReadFrequently:true})!;lc.imageSmoothingEnabled=false;lc.fillStyle=grass;lc.fillRect(0,0,camera.width,camera.height);lc.globalCompositeOperation='destination-in';lc.imageSmoothingEnabled=true;lc.drawImage(mask,0,0,mw,mh,0,0,camera.width,camera.height);lc.globalCompositeOperation='source-atop';
-  if(season>=2){lc.fillStyle='#baa368';lc.globalAlpha=.25;lc.fillRect(0,0,camera.width,camera.height);}ctx.drawImage(land,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(tint,0,0,mw,mh,0,0,camera.width,camera.height);ctx.imageSmoothingEnabled=false;
+  const land=canvas();land.width=camera.width;land.height=camera.height;const lc=land.getContext('2d',{willReadFrequently:true})!;lc.imageSmoothingEnabled=this.illustrated;lc.fillStyle=grass;lc.fillRect(0,0,camera.width,camera.height);lc.globalCompositeOperation='destination-in';lc.imageSmoothingEnabled=true;lc.drawImage(mask,0,0,mw,mh,0,0,camera.width,camera.height);lc.globalCompositeOperation='source-atop';
+  if(season>=2){lc.fillStyle='#baa368';lc.globalAlpha=.25;lc.fillRect(0,0,camera.width,camera.height);}ctx.drawImage(land,0,0);ctx.imageSmoothingEnabled=true;ctx.globalAlpha=this.illustrated?.35:1;ctx.drawImage(tint,0,0,mw,mh,0,0,camera.width,camera.height);ctx.globalAlpha=1;ctx.imageSmoothingEnabled=this.illustrated;
   yield;
   this.stats.maskMs=performance.now()-maskStart;const waterStart=performance.now();
   // Water animation sampling is independent of landscape triangulation / zoom.
@@ -106,11 +134,28 @@ export class PixelTerrain{
   // planted fields need a complete cultivated soil footprint.
   for(const e of world.elements){if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}if(!isField(e.kind))continue;const poly=elementBoundary(e).map(p=>screenPoint(p,camera,world.seed));tracePolygon(ctx,poly);ctx.fillStyle=['rice','lotus','taro'].includes(e.kind)?this.pattern(ctx,6,85):soil;ctx.globalAlpha=.85;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='#788e4e55';ctx.lineWidth=camera.scale*.065;ctx.lineJoin='round';ctx.stroke();}
   for(const market of marketsFor(world)){if(market.version===2)continue;const poly=marketCourt(market).map(p=>screenPoint(p,camera,world.seed));tracePolygon(ctx,poly);ctx.fillStyle=soil;ctx.globalAlpha=.12;ctx.fill();ctx.globalAlpha=1;}
+  const urbanGround=medievalUrbanGround(world),urbanCells=new Map<string,typeof urbanGround.cells>();
+  for(const cell of urbanGround.cells){
+   if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}
+   const half=cell.size/2,poly=[{x:cell.x-half,z:cell.z-half},{x:cell.x+half,z:cell.z-half},{x:cell.x+half,z:cell.z+half},{x:cell.x-half,z:cell.z+half}].map(p=>screenPoint(p,camera,world.seed));
+   if(poly.every(p=>p.x<0||p.x>camera.width||p.y<0||p.y>camera.height))continue;
+   tracePolygon(ctx,poly);ctx.fillStyle=this.pattern(ctx,PATH_SURFACES.indexOf('stone'),64);ctx.globalAlpha=cell.tone==='civic'?.92:cell.tone==='market'?.86:.72;ctx.fill();
+   ctx.fillStyle=this.illustrated?(cell.tone==='civic'?'#e6d7bc':cell.tone==='market'?'#d7c6a8':'#d1c19f'):(cell.tone==='civic'?'#b0aba1':cell.tone==='market'?'#b7a88c':'#a29986');ctx.globalAlpha=.08;ctx.fill();ctx.globalAlpha=1;
+  }
+  for(const cell of urbanGround.cells){const key=Math.floor(cell.x/4)+':'+Math.floor(cell.z/4);const list=urbanCells.get(key)??[];list.push(cell);urbanCells.set(key,list);}
   const roads=designedRoads(world),groups=new Map<string,{surface:PathSurface;width:number;path:Path2D}>();
   // Project the footprint of each path in the ground plane. A screen-space
   // stroke made uphill lanes as broad as highways and acute intersections huge.
   for(const road of roads){
    if(performance.now()-chunkStart>4){yield;chunkStart=performance.now();}
+   if(this.illustrated){
+    // A single stroked centreline avoids a giant self-overlapping union of
+    // thousands of circles, which stalls software Canvas path tessellation.
+    const points=roundedRoadPoints(road,roads).map(p=>screenPoint(p,camera,world.seed));
+    if(points.length<2)continue;ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.lineCap=ctx.lineJoin='round';
+    ctx.strokeStyle='#b3a589';ctx.globalAlpha=.25;ctx.lineWidth=Math.max(.8,camera.scale*(road.width*.75+.08));ctx.stroke();
+    ctx.strokeStyle=road.surface==='boardwalk'?'#b29b73':road.surface==='stone'?'#d6c8ad':'#c9bc9c';ctx.globalAlpha=.94;ctx.lineWidth=Math.max(.65,camera.scale*road.width*.75);ctx.stroke();ctx.globalAlpha=1;continue;
+   }
    const points=samplePolyline(roundedRoadPoints(road,roads),.22),width=Math.round(road.width/.035)*.035,key=road.surface+':'+width;let group=groups.get(key);if(!group){group={surface:road.surface,width,path:new Path2D()};groups.set(key,group);}
    for(let i=1;i<points.length;i++){
     if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}
@@ -123,7 +168,7 @@ export class PixelTerrain{
   }
   ctx.lineJoin=ctx.lineCap='round';
   // Every shoulder goes down before any interior so junctions stay connected.
-  for(const g of groups.values()){if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}ctx.strokeStyle='#91906a';ctx.globalAlpha=.2;ctx.lineWidth=camera.scale*.12;ctx.stroke(g.path);}ctx.globalAlpha=1;
+  for(const g of groups.values()){if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}ctx.strokeStyle=this.illustrated?'#b3a589':'#91906a';ctx.globalAlpha=this.illustrated?.14:.2;ctx.lineWidth=camera.scale*.12;ctx.stroke(g.path);}ctx.globalAlpha=1;
   for(const surface of PATH_SURFACES)for(const g of groups.values())if(g.surface===surface){if(performance.now()-chunkStart>3){yield;chunkStart=performance.now();}ctx.fillStyle=this.pattern(ctx,PATH_SURFACES.indexOf(surface),surface==='boardwalk'?84:64);ctx.globalAlpha=g.width<.245?.64:.94;ctx.fill(g.path);ctx.globalAlpha=1;}
   this.stats.roadsMs=performance.now()-roadStart;yield;const vegetationStart=performance.now();chunkStart=performance.now();
   // Index local blockers once, rather than testing every plant candidate against
@@ -133,10 +178,10 @@ export class PixelTerrain{
   for(const e of world.elements){const radius=elementRadius(e);index(blockers,{x:e.x,z:e.z,radius},e.x-radius-.5,e.x+radius+.5,e.z-radius-.5,e.z+radius+.5);}
   for(const m of world.markets??[])for(const s of m.stalls)index(blockers,{...s,radius:.6},s.x-1.1,s.x+1.1,s.z-1.1,s.z+1.1);
   for(const road of roads){const r=road.width/2+.2;index(roadBins,road,Math.min(road.a.x,road.b.x)-r,Math.max(road.a.x,road.b.x)+r,Math.min(road.a.z,road.b.z)-r,Math.max(road.a.z,road.b.z)+r);}
-  const free=(p:Point,margin:number)=>{const k=Math.floor(p.x/4)+':'+Math.floor(p.z/4);return roadClearance(p,roadBins.get(k)??[])&&(blockers.get(k)??[]).every(e=>Math.hypot(p.x-e.x,p.z-e.z)>e.radius+margin);};
-  const detailStep=1,startX=Math.floor(minX/detailStep)*detailStep,startZ=Math.floor(minZ/detailStep)*detailStep;
-  for(let gx=startX;gx<maxX;gx+=detailStep)for(let gz=startZ;gz<maxZ;gz+=detailStep){if(performance.now()-chunkStart>4){yield;chunkStart=performance.now();}const r=random(world.seed+hash('bank:'+gx+':'+gz)),p={x:gx+r()*.7,z:gz+r()*.7},d=waterDistance(p.x,p.z,world.seed);if(d<.05||d>.65||!free(p,.35))continue;const at=screenPoint(p,camera,world.seed);paintSprite(ctx,this.assets.fences.frames[12+hash(gx+':'+gz)%4],at,camera.scale*(.62+r()*.3));}
-  for(let gx=startX;gx<maxX;gx+=detailStep)for(let gz=startZ;gz<maxZ;gz+=detailStep){if(performance.now()-chunkStart>4){yield;chunkStart=performance.now();}const i=hash(gx+':'+gz);const r=random(world.seed+i);if(r()<.84)continue;const p={x:gx+r(),z:gz+r()},at=screenPoint(p,camera,world.seed);if(at.x< -30||at.y< -30||at.x>camera.width+30||at.y>camera.height+30||waterDistance(p.x,p.z,world.seed)<.55||!free(p,.45))continue;const flowers=i%7===0,index=flowers?13:i%9===0?15:14;paintSprite(ctx,this.assets.nature.frames[index],at,camera.scale*(flowers?.48:.29));}
+  const free=(p:Point,margin:number)=>{const bx=Math.floor(p.x/4),bz=Math.floor(p.z/4),k=bx+':'+bz;for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const c of urbanCells.get((bx+dx)+':'+(bz+dz))??[])if(Math.abs(p.x-c.x)<=c.size/2+margin&&Math.abs(p.z-c.z)<=c.size/2+margin)return false;return roadClearance(p,roadBins.get(k)??[])&&(blockers.get(k)??[]).every(e=>Math.hypot(p.x-e.x,p.z-e.z)>e.radius+margin);};
+  const detailStep=this.illustrated?2:1,startX=Math.floor(minX/detailStep)*detailStep,startZ=Math.floor(minZ/detailStep)*detailStep;
+  for(let gx=startX;gx<maxX;gx+=detailStep)for(let gz=startZ;gz<maxZ;gz+=detailStep){if(performance.now()-chunkStart>4){yield;chunkStart=performance.now();}const r=random(world.seed+hash('bank:'+gx+':'+gz)),p={x:gx+r()*.7,z:gz+r()*.7},d=waterDistance(p.x,p.z,world.seed);if(d<.05||d>.65||!free(p,.35)||this.illustrated)continue;const at=screenPoint(p,camera,world.seed);paintSprite(ctx,this.assets.fences.frames[12+hash(gx+':'+gz)%4],at,camera.scale*(.62+r()*.3));}
+  for(let gx=startX;gx<maxX;gx+=detailStep)for(let gz=startZ;gz<maxZ;gz+=detailStep){if(performance.now()-chunkStart>4){yield;chunkStart=performance.now();}const i=hash(gx+':'+gz);const r=random(world.seed+i);if(this.illustrated||r()<.84)continue;const p={x:gx+r(),z:gz+r()},at=screenPoint(p,camera,world.seed);if(at.x< -30||at.y< -30||at.x>camera.width+30||at.y>camera.height+30||waterDistance(p.x,p.z,world.seed)<.55||!free(p,.45))continue;const flowers=i%7===0,index=flowers?13:i%9===0?15:14;paintSprite(ctx,this.assets.nature.frames[index],at,camera.scale*(flowers?.48:.29));}
   this.stats.vegetationMs=performance.now()-vegetationStart;
  }
 }

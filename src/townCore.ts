@@ -1,4 +1,7 @@
 import {definition,type ElementKind} from './catalog.ts';
+import {createMedievalWorld} from './medievalWorld.ts';
+export {createMedievalWorld} from './medievalWorld.ts';
+export {ERA_ELEMENT_LIMIT} from './eraProgress.ts';
 import {ERA_ELEMENT_LIMIT,eraComplete,eraElementCount,eraProsperity} from './eraProgress.ts';
 import {LANDMARKS,MAX_LANDMARKS} from './landmarks.ts';
 import {stallCanGrow,ensureMarkets} from './markets.ts';
@@ -15,13 +18,15 @@ import {appendElement,elementName,foodCapacity,summaries,POPULATION_LIMITS,type 
 export type TaskStatus='started'|'waiting'|'completed'|'interrupted'|'failed'|'unknown';
 export type TaskUsage={totalTokens:number;inputTokens:number;outputTokens:number;cachedInputTokens?:number;reasoningOutputTokens?:number};
 export type TaskEvent={version:1;source:string;sessionId:string;taskId:string;status:TaskStatus;at:number;title?:string;requestText?:string;epoch?:string;debug?:boolean;usage?:TaskUsage};
-export type TownTask=TaskEvent&{key:string;epoch:string;credited:boolean;startedAt:number;observedStart?:boolean};
+export type TownTask=TaskEvent&{key:string;epoch:string;credited:boolean;startedAt:number;observedStart?:boolean;originEpoch?:string};
 export type RewardGoal={id:string;action:'add'|'expand'|'improve'|'found';element:WorldElement;label:string;cost:1|2|3;settlementId:string};
-export type TownSession={id:string;source:string;sessionId:string;title:string;updatedAt:number;completed:number;balance:number;status:TaskStatus;goal?:RewardGoal;debug?:boolean};
-export type RewardGrant={id:string;sessionId:string;taskKey:string;goal:RewardGoal;at:number;eventId:string;elementIds:string[];debug?:boolean};
+export type TownSession={id:string;source:string;sessionId:string;title:string;updatedAt:number;completed:number;balance:number;status:TaskStatus;goal?:RewardGoal;debug?:boolean;creditTaskKeys?:string[]};
+export type RewardGrant={id:string;sessionId:string;taskKey:string;goal:RewardGoal;at:number;eventId:string;elementIds:string[];debug?:boolean;taskKeys?:string[]};
 export type WorldPatch={elements:WorldElement[];paths:World['paths'];bridges:World['bridges'];settlements:World['settlements'];scenery:World['scenery'];removedScenery:string[];events:World['events']};
 export type TownChange={id:string;at:number;patch:WorldPatch};
-export type TownSnapshot={version:1;revision:number;epoch:string;enabledAt:number;world:World;originWorld:World;history:TownChange[];sessions:TownSession[];tasks:TownTask[];grants:RewardGrant[]};
+export type TownEra='ancient'|'medieval';
+export type TownEraArchive=Omit<TownSnapshot,'archives'>&{era:TownEra;archivedAt:number};
+export type TownSnapshot={era?:TownEra;archives?:TownEraArchive[];version:1;revision:number;epoch:string;enabledAt:number;world:World;originWorld:World;history:TownChange[];sessions:TownSession[];tasks:TownTask[];grants:RewardGrant[]};
 /** Restore a backdrop erased by the old opening, including replay's origin.
  * Retain the saved construction plan, tasks, credits and construction history. */
 export function restoreTownLandscape(snapshot:TownSnapshot):TownSnapshot{
@@ -81,7 +86,7 @@ export function validTaskEvent(value:unknown):value is TaskEvent{
 export function constructionValue(e:WorldElement):1|2|3{return e.landmark?3:['home','building'].includes(definition(e.kind).group)||definition(e.kind).covered?2:1;}
 export const prosperity=eraProsperity;
 const withNames=(world:World):World=>({...world,elements:world.elements.map(e=>e.kind==='person'&&!e.displayName?{...e,displayName:residentName(e)}:e)});
-export function newTownSnapshot(world:World,at=Date.now()):TownSnapshot{world=withNames(world);return{version:1,revision:0,epoch:worldEpoch(world),enabledAt:at,world,originWorld:structuredClone(world),history:[],sessions:[],tasks:[],grants:[]};}
+export function newTownSnapshot(world:World,at=Date.now()):TownSnapshot{world=withNames(world);return{era:world.era??'ancient',version:1,revision:0,epoch:worldEpoch(world),enabledAt:at,world,originWorld:structuredClone(world),history:[],sessions:[],tasks:[],grants:[]};}
 const FOUNDING_KINDS:ElementKind[]=['shelter','fire','vegetables','millet','waterSteps'];
 type GoalConstruction=Pick<RewardGoal,'action'|'element'|'settlementId'>;
 function goalElementIds(world:World,goal:GoalConstruction):string[]{
@@ -115,7 +120,8 @@ function chooseGoal(state:TownSnapshot,session:TownSession):RewardGoal|undefined
  const lots=(w.plan?.lots??[]).filter(l=>!present.has(l.element.id)&&eligible(l.element)&&(l.structures??[]).every(id=>w.bridges.some(b=>b.id===id)));
  const score=(e:WorldElement)=>{
   const st=summaries(w,e.settlementId),s=w.settlements.find(s=>s.id===e.settlementId)!;
-  return (session.completed===0&&constructionValue(e)===1?1000:0)+(e.landmark?1800:0)+(e.kind==='shelter'&&st.beds-st.people<3&&st.people<POPULATION_LIMITS[s.role]?800:0)+((definition(e.kind).food??0)>0&&foodCapacity(w,e.settlementId)<st.people+3?600:0)+(!w.elements.some(v=>v.kind===e.kind)?200:0)+hash(session.id+':'+session.completed+':'+e.id)%71;
+  const urban=w.era==='medieval'?(e.medievalStyle?180+(w.elements.some(v=>v.medievalStyle===e.medievalStyle)?0:260):['plant','natural'].includes(definition(e.kind).group)?-140:0):0;
+  return urban+(w.era!=='medieval'&&session.completed===0&&constructionValue(e)===1?1000:0)+(e.landmark?1800:0)+(e.kind==='shelter'&&st.beds-st.people<3&&st.people<POPULATION_LIMITS[s.role]?800:0)+((definition(e.kind).food??0)>0&&foodCapacity(w,e.settlementId)<st.people+3?600:0)+(!w.elements.some(v=>v.kind===e.kind)?200:0)+hash(session.id+':'+session.completed+':'+e.id)%71;
  };
  lots.sort((a,b)=>score(b.element)-score(a.element));
  let action:RewardGoal['action']='add',element=lots[0]?.element;
@@ -126,7 +132,7 @@ function chooseGoal(state:TownSnapshot,session:TownSession):RewardGoal|undefined
   candidates.sort((a,b)=>score(b)-score(a));element=candidates[0];if(!element)return;
   action=element.cultivation&&element.cultivation.level<element.cultivation.maximum?'expand':'improve';
  }
- const label=action==='found'?`${w.settlements.find(s=>s.id===element.settlementId)!.name} · 新营地`:elementName(element)+(action==='expand'?' · 补种':action==='improve'?' · 改善':'');
+ const label=action==='found'?`${w.settlements.find(s=>s.id===element.settlementId)!.name} · ${w.era==='medieval'?'新街区':'新营地'}`:elementName(element)+(action==='expand'?' · 补种':action==='improve'?' · 改善':'');
  return{id:`goal-${hash(state.epoch+session.id+session.completed+element.id+action)}`,action,element:structuredClone(element),label,cost:action==='found'?2:constructionValue(element),settlementId:element.settlementId};
 }
 function installGoal(world:World,goal:RewardGoal,at:number,eventId:string):World{
@@ -151,7 +157,7 @@ function installGoal(world:World,goal:RewardGoal,at:number,eventId:string):World
   if(s){const id=`resident-${eventId}`;w=appendElement(w,s,'person',id,at);ids.push(id);}
  }
  const primary=w.elements.find(v=>v.id===e.id)??w.elements.find(v=>v.id===ids[0])!;
- return withNames(ensureMarkets({...w,events:[...w.events,{id:eventId,at,elementId:primary.id,elementIds:ids,kind:goal.action==='found'?'founding':goal.action==='expand'?'expansion':goal.action==='improve'?'renewal':'element',settlementId:goal.settlementId,focus:{x:primary.x,z:primary.z},message:goal.label+(goal.action==='add'?'在部落里建成了':'完成了'),number:w.events.length+1}]}));
+ return withNames(ensureMarkets({...w,events:[...w.events,{id:eventId,at,elementId:primary.id,elementIds:ids,kind:goal.action==='found'?'founding':goal.action==='expand'?'expansion':goal.action==='improve'?'renewal':'element',settlementId:goal.settlementId,focus:{x:primary.x,z:primary.z},message:goal.label+(goal.action==='add'?(w.era==='medieval'?'在城镇里建成了':'在部落里建成了'):'完成了'),number:w.events.length+1}]}));
 }
 /** Text and usage corrections never change status, credits, grants or the world. */
 export function updateTaskMetadata(snapshot:TownSnapshot,key:string,metadata:Pick<TaskEvent,'title'|'requestText'|'usage'>):TownSnapshot{
@@ -164,30 +170,51 @@ export function applyTaskEvent(snapshot:TownSnapshot,event:TaskEvent):TownSnapsh
  if(!validTaskEvent(event))throw Error('无效任务事件');
  snapshot=reconcileEraGoals(snapshot);
  const key=taskKey(event),old=snapshot.tasks.find(t=>t.key===key);
- if(event.at<snapshot.enabledAt||event.epoch&&event.epoch!==snapshot.epoch||old&&(old.epoch!==snapshot.epoch||event.at<old.at))return snapshot;
+ if(event.at<snapshot.enabledAt||event.epoch&&event.epoch!==snapshot.epoch&&!(old?.originEpoch===event.epoch&&old.epoch===snapshot.epoch&&!old.credited)||old&&(old.epoch!==snapshot.epoch||event.at<old.at))return snapshot;
  // Late metadata must never spend credits or replay construction.
  if(old?.credited){
   return updateTaskMetadata(snapshot,key,{usage:event.usage,title:event.title,requestText:event.requestText});
  }
  if(!listedTaskStatus(event.status))return removeTaskRecords(snapshot,new Set([key]));
- const state=structuredClone(snapshot),id=sessionKey(event);let session=state.sessions.find(s=>s.id===id);
+ const state={...structuredClone({...snapshot,archives:undefined}),...(snapshot.archives?{archives:snapshot.archives}:{})},id=sessionKey(event);let session=state.sessions.find(s=>s.id===id);
  if(!session){session={id,source:event.source,sessionId:event.sessionId,title:event.title??'新的工作',updatedAt:event.at,completed:0,balance:0,status:event.status,debug:event.debug};state.sessions.push(session);}
  const task:TownTask={...old,...event,key,epoch:old?.epoch??state.epoch,credited:false,startedAt:old?.startedAt??event.at,observedStart:old?.observedStart||event.status==='started'};
  state.tasks=state.tasks.filter(t=>t.key!==key).concat(task);session.title=event.title??session.title;session.updatedAt=Math.max(session.updatedAt,event.at);session.status=event.status;
  if(!session.goal)session.goal=chooseGoal(state,session);
  if(event.status==='completed'){
-  task.credited=true;session.completed++;session.balance++;
+  const credits=session.creditTaskKeys??(session.balance?snapshot.tasks.filter(t=>t.credited&&t.epoch===snapshot.epoch&&sessionKey(t)===id).slice(-session.balance).map(t=>t.key):[]);
+  session.creditTaskKeys=[...credits,key];task.credited=true;session.completed++;session.balance++;
   while(session.goal&&session.balance>=session.goal.cost){
    const goal=session.goal,eventId=`reward-${hash(key+goal.id)}`;
-   const previous=state.world,built=installGoal(state.world,goal,event.at,eventId);if(eraElementCount(built)>ERA_ELEMENT_LIMIT){session.goal=undefined;break;}state.world=built;session.balance-=goal.cost;
+   const previous=state.world,built=installGoal(state.world,goal,event.at,eventId);if(eraElementCount(built)>ERA_ELEMENT_LIMIT){session.goal=undefined;break;}state.world=built;session.balance-=goal.cost;const taskKeys=session.creditTaskKeys.splice(0,goal.cost);
    (state.history??=[]).push({id:eventId,at:event.at,patch:worldPatch(previous,state.world)});
-   state.grants.push({id:eventId,sessionId:id,taskKey:key,goal,at:event.at,eventId,elementIds:state.world.events.at(-1)!.elementIds,debug:event.debug});
+   state.grants.push({id:eventId,sessionId:id,taskKey:key,goal,at:event.at,eventId,elementIds:state.world.events.at(-1)!.elementIds,debug:event.debug,taskKeys});
    session.goal=undefined;session.goal=chooseGoal(state,session);
   }
  }
  state.revision++;return reconcileEraGoals(state);
 }
-export function resetTown(snapshot:TownSnapshot,world:World,at=Date.now()):TownSnapshot{return{...newTownSnapshot(world,at),revision:snapshot.revision+1,tasks:snapshot.tasks};}
+/** Enter a new era without destroying the completed town or spending any credit.
+ * The source epoch makes retries safe and rejects a second transition from a stale view.
+ * Running requests move with the active town; their original epoch remains traceable. */
+export function advanceTownEra(snapshot:TownSnapshot,sourceEpoch:string,at=Date.now(),preparedWorld?:World):TownSnapshot{
+ if(sourceEpoch!==snapshot.epoch){
+  if(snapshot.archives?.some(a=>a.epoch===sourceEpoch)&&snapshot.era==='medieval')return snapshot;
+  throw Error('时代已经更新，请重新查看小镇');
+ }
+ if((snapshot.era??snapshot.world.era??'ancient')!=='ancient')throw Error('后续时代尚未开放');
+ if(!eraComplete(snapshot.world))throw Error('远古时代建设完成后才能建立中世纪新城');
+ if(!Number.isFinite(at)||at<snapshot.world.createdAt)throw Error('时代时间无效');
+ const {archives:previousArchives,...current}=snapshot;
+ const archive:TownEraArchive={...structuredClone(current),era:'ancient',archivedAt:at};
+ const world=withNames(preparedWorld??createMedievalWorld(snapshot.world,at));
+ if(world.era!=='medieval'||worldEpoch(world)===snapshot.epoch||eraComplete(world))throw Error('中世纪新城尚未准备好');
+ const epoch=worldEpoch(world);
+ const sessions=snapshot.sessions.map(session=>({...session,goal:undefined,creditTaskKeys:session.creditTaskKeys??(session.balance?snapshot.tasks.filter(t=>t.credited&&t.epoch===snapshot.epoch&&sessionKey(t)===session.id).slice(-session.balance).map(t=>t.key):[])}));
+ const tasks=snapshot.tasks.map(task=>task.epoch===snapshot.epoch&&!task.credited&&task.status==='started'?{...task,epoch,originEpoch:task.originEpoch??task.epoch}:task);
+ return {...snapshot,era:'medieval',world,originWorld:structuredClone(world),epoch,revision:snapshot.revision+1,history:[],grants:[],sessions,tasks,archives:[...(previousArchives??[]),archive]};
+}
+export function resetTown(snapshot:TownSnapshot,world:World,at=Date.now()):TownSnapshot{return{...newTownSnapshot(world,at),revision:snapshot.revision+1,tasks:snapshot.tasks,...(snapshot.archives?{archives:snapshot.archives}:{})};}
 export function debugGrowTown(snapshot:TownSnapshot,id:string):World{
  if(eraComplete(snapshot.world))return snapshot.world;
  const reserved=reservedIds(snapshot),before=new Map(snapshot.world.elements.map(e=>[e.id,JSON.stringify(e)]));

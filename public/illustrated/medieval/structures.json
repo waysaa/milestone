@@ -1,0 +1,1305 @@
+{
+  "version": 2,
+  "smooth": true,
+  "cols": 6,
+  "rows": 8,
+  "alphaCutoff": 0,
+  "frames": [
+    {
+      "index": 0,
+      "styleId": "stone-cottage",
+      "bounds": [
+        20,
+        20,
+        363,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 208.65,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.04336,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "8e957d41ba731756f8da0496e23fc0dab9724abed778c8cca891d4a4ce14f120"
+    },
+    {
+      "index": 1,
+      "styleId": "narrow-townhouse",
+      "bounds": [
+        61,
+        20,
+        323,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 594.3399999999999,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.04776,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "d521b3eb0031e71329ab15c4fd5e1f45535e07085e79d9d861886423ff9f6d21"
+    },
+    {
+      "index": 2,
+      "styleId": "courtyard-house",
+      "bounds": [
+        17,
+        75,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 907.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.13672,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "e3da917ee99a21ccd6395a7b82dec3ad20d464e19d3b6c3c325d71910d027892"
+    },
+    {
+      "index": 3,
+      "styleId": "corner-shop",
+      "bounds": [
+        38,
+        20,
+        345,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1404.9,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.15859,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "1f1df48befbf138968078bf18bc91a403a02243bd80e59472366d737a59b45dd"
+    },
+    {
+      "index": 4,
+      "styleId": "double-gable-house",
+      "bounds": [
+        17,
+        58,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1721.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.01823,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "7c8fcff21fbeeb290e00473f2c7e2d58aaefece0ec14f28c24361a23dac2bbfd"
+    },
+    {
+      "index": 5,
+      "styleId": "riverside-house",
+      "bounds": [
+        37,
+        20,
+        347,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2077.9,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0888,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "5bbf389e430eb02869be7e3eb8c415a46ae0e6dbec96ead893b5b807cea1f5af"
+    },
+    {
+      "index": 6,
+      "styleId": "smithy",
+      "bounds": [
+        17,
+        30,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 216.49999999999997,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0638,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "c4bbdfd862f2cc107f495ec11fb0e46e6f2d3bfcd23c726c7942c817648ecb4d"
+    },
+    {
+      "index": 7,
+      "styleId": "bakery",
+      "bounds": [
+        19,
+        20,
+        364,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 685.9,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.2862,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "b1ae109d4375c330ae99bf02133b1bdb1fd904dbc1cfc46697adfdb9b9845104"
+    },
+    {
+      "index": 8,
+      "styleId": "granary",
+      "bounds": [
+        17,
+        41,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 988.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.07292,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "d131f0641ce16eb1789524afa404292f6e7799a24d727e8d3b098fac399d52c8"
+    },
+    {
+      "index": 9,
+      "styleId": "weaver",
+      "bounds": [
+        17,
+        52,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1291.5,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.13672,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "f8fff112c571eee07adec7300d9fddc20e4793e8d520cd1c30e2705928abb5ed"
+    },
+    {
+      "index": 10,
+      "styleId": "pottery",
+      "bounds": [
+        17,
+        64,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1665.0,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.16406,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "7a9daa46809dedf86f41057f77e6adc3abb7d99aaab45d5bd1b68bb8aabc6807"
+    },
+    {
+      "index": 11,
+      "styleId": "carpenter",
+      "bounds": [
+        17,
+        69,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2122.5,
+        "y": 748
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.02734,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "051c33d95dc7e91323e800c135dbbde8580410776232cbf55e1a1714fc777139"
+    },
+    {
+      "index": 12,
+      "styleId": "guildhall",
+      "bounds": [
+        46,
+        20,
+        338,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 206.60000000000002,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.03802,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "ba0bee4be975ef5fab05de66ab486611e009e3a6c0ad80349f7817f251a85388"
+    },
+    {
+      "index": 13,
+      "styleId": "clocktower",
+      "bounds": [
+        142,
+        20,
+        242,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 576.0,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "5ffb83a6d68d5e20629c4a89edce85e0b9e912391f9dde92b4f890a311742cfc"
+    },
+    {
+      "index": 14,
+      "styleId": "keep",
+      "bounds": [
+        30,
+        20,
+        354,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 976.2,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.04219,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "bb7538e5d3be0d213c361267ce9cadea2ac5812bf421bddd44aa07d9302aacac"
+    },
+    {
+      "index": 15,
+      "styleId": "gatehouse",
+      "bounds": [
+        39,
+        20,
+        345,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "82fabbeb0a86c071108c6e119e4ccd1c4ea25c53ace2d636b6c0c7792eb925fe"
+    },
+    {
+      "index": 16,
+      "styleId": "market-hall",
+      "bounds": [
+        17,
+        53,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "388c5df2f7f0e304b6c49510455fdedaaacd642002e1816f1c7539a9bcc13114"
+    },
+    {
+      "index": 17,
+      "styleId": "inn",
+      "bounds": [
+        17,
+        26,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2164.5,
+        "y": 1132
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.13672,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "3b766fcdb0a3455b743110ea93bc31fa4fa4060c9cc95dc9262c3b81dffd3c69"
+    },
+    {
+      "index": 18,
+      "styleId": "apothecary",
+      "bounds": [
+        29,
+        20,
+        355,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 126.8,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.16979,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "04ffc240ee5b2578a99622665e9d6f0cdda1956b47c354473ac181474ddd58b0"
+    },
+    {
+      "index": 19,
+      "styleId": "warehouse",
+      "bounds": [
+        17,
+        89,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 611.0,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.09115,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "d20edf83c4a00cca9be3c642e7f0157546e133eec00bac3416a8ca594c015905"
+    },
+    {
+      "index": 20,
+      "styleId": "windmill",
+      "bounds": [
+        50,
+        20,
+        334,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 960.0,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "fd93f610e0d54db9048e199d982e806725554addd704af9e574364f642e50136"
+    },
+    {
+      "index": 21,
+      "styleId": "watermill",
+      "bounds": [
+        20,
+        20,
+        363,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1295.48,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.12635,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "b10ae7b3db758e296942cf3c8bbd77a0b1af56f479da449893f2608e4b7a7821"
+    },
+    {
+      "index": 22,
+      "styleId": "stable",
+      "bounds": [
+        17,
+        107,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "3d433c3a39e285416529c32e28f2f4b6a991beb5edcf4e27ad8bfd8efe18e9b0"
+    },
+    {
+      "index": 23,
+      "styleId": "fountain",
+      "bounds": [
+        17,
+        96,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 1516
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "482e16b83db77289fdc8db3bb9f074c37ce756e703e9caa81125368192c18ec4"
+    },
+    {
+      "index": 24,
+      "styleId": "ochre-porch-house",
+      "bounds": [
+        17,
+        67,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 192.0,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "b1908f8eeda979629a031b5bcd3354ae75a6a33c404169b6ea2a9f404a1d9965"
+    },
+    {
+      "index": 25,
+      "styleId": "staircase-house",
+      "bounds": [
+        68,
+        20,
+        315,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 575.5,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "7784ddaca4d6d138df2c338e3667a4a8c7036a27bcc628071d46db93b1a14e3f"
+    },
+    {
+      "index": 26,
+      "styleId": "steep-gable-house",
+      "bounds": [
+        70,
+        20,
+        314,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 960.0,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "2d20eaa8b1ffcb768d70fcc0ea3b614ac27ee63f0648038841918cd2db27437c"
+    },
+    {
+      "index": 27,
+      "styleId": "merchant-courtyard",
+      "bounds": [
+        17,
+        54,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "40ca5f77a8064f9da166ba97cdf80170376bc7276facb4270623525d98d6baf3"
+    },
+    {
+      "index": 28,
+      "styleId": "turret-townhouse",
+      "bounds": [
+        35,
+        20,
+        349,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "e77c57df323aea2e536d10bae59e1645ba3160685327968cab5e8f6c68a3bea7"
+    },
+    {
+      "index": 29,
+      "styleId": "gambrel-house",
+      "bounds": [
+        17,
+        72,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 1900
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "5352d5096537bf25e1c4de436dd2f0de730d1f0df61fa7586bd46ff9a72c4b06"
+    },
+    {
+      "index": 30,
+      "styleId": "paired-townhouses",
+      "bounds": [
+        32,
+        20,
+        352,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 192.0,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "a929d341add8680e46873fc8848752bcecd36a2349d19fe5247579d8287db5db"
+    },
+    {
+      "index": 31,
+      "styleId": "battlement-cottage",
+      "bounds": [
+        17,
+        78,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 576.0,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "e66a47668c2de9d6224401c9e0213f771822bc6dd1d2b2c67cb10c1f715eab98"
+    },
+    {
+      "index": 32,
+      "styleId": "stair-tower-house",
+      "bounds": [
+        19,
+        20,
+        364,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 959.5,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "58a3d17d5faa8e1fe3ce5289af8003b033e53074bcb7f5e8da1e322815c6d90e"
+    },
+    {
+      "index": 33,
+      "styleId": "catslide-cottage",
+      "bounds": [
+        17,
+        58,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "6a8d118ea35ce0f521c604e98651e3ac69c2963d2e22f8381c8d6f7a52004055"
+    },
+    {
+      "index": 34,
+      "styleId": "brick-gable-house",
+      "bounds": [
+        17,
+        39,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "fd5cc6d12c2bb039f611c01eae17dd3c830c5c8105ed88ca78ab842c2e1e0b46"
+    },
+    {
+      "index": 35,
+      "styleId": "stone-manor",
+      "bounds": [
+        17,
+        59,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 2284
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "959e3499b8b37b17c68d845239c26c32947936deffb9600f14517a340cc440de"
+    },
+    {
+      "index": 36,
+      "styleId": "potter-bench",
+      "bounds": [
+        47,
+        78,
+        337,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 192.0,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "d14b68e530f7a9967199ba4903a5d89ff60228d70a9a473e80c2f33c398edf9e"
+    },
+    {
+      "index": 37,
+      "styleId": "basket-bench",
+      "bounds": [
+        59,
+        73,
+        324,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 575.5,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "67440e3ad08156c08ec65bf5847a0828dc718c2db4e478e9d64852b7fcdd0715"
+    },
+    {
+      "index": 38,
+      "styleId": "street-loom",
+      "bounds": [
+        63,
+        59,
+        321,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 960.0,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "e12a2a53aa4c4c03781a062500221e734b83f2a52cb43ef4e5aafab50a636910"
+    },
+    {
+      "index": 39,
+      "styleId": "brick-oven",
+      "bounds": [
+        46,
+        70,
+        338,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1344.0,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "758119ae3c916b744c0a4f4bf897e291fce24ac7ebea979a740dd5d7498ca319"
+    },
+    {
+      "index": 40,
+      "styleId": "smoking-counter",
+      "bounds": [
+        36,
+        60,
+        348,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "6cd62b29ce70fc7dacd233dde0e421b27aa4fc5b293a6cf97989836eb37b088b"
+    },
+    {
+      "index": 41,
+      "styleId": "town-well",
+      "bounds": [
+        68,
+        61,
+        316,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 2668
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "3e81be2eb694652942e085fa33efc99665e5904e312bf3643fad551d01512264"
+    },
+    {
+      "index": 42,
+      "styleId": "stall-bread",
+      "bounds": [
+        30,
+        68,
+        354,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 192.0,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "4f4e55e4da9486d3c2ed659b7a04ff55953b09fd27623aa82e923949b3625d23"
+    },
+    {
+      "index": 43,
+      "styleId": "stall-produce",
+      "bounds": [
+        31,
+        67,
+        352,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 575.5,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "c1fe762c8422f822a8adb4d8b145eddf325852547e5681a009393d0bb00e731a"
+    },
+    {
+      "index": 44,
+      "styleId": "stall-fish",
+      "bounds": [
+        41,
+        63,
+        342,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 959.5,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "ee54354a7beb8eef793d6c4629175cdf0308e19ed6fa3dd7380ff51e5373616b"
+    },
+    {
+      "index": 45,
+      "styleId": "stall-cloth",
+      "bounds": [
+        44,
+        64,
+        339,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1343.5,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "1ab118302b89dc6f01113ce49e517b0f893977ccd1ab4f95c63cef311c98ea6b"
+    },
+    {
+      "index": 46,
+      "styleId": "stall-ceramics",
+      "bounds": [
+        42,
+        61,
+        341,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1727.5,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "e022a6ecc3b5c66a88a8e400a78543ae520c13fe060bcae15c9886aafdc163ba"
+    },
+    {
+      "index": 47,
+      "styleId": "stall-tools",
+      "bounds": [
+        37,
+        60,
+        346,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2111.5,
+        "y": 3052
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "37898a7e495986c0a64ff6c98d75283cf5dbe3b92a1b39ca914f6b13404f0d6b"
+    }
+  ]
+}

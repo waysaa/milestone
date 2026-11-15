@@ -10,23 +10,40 @@ import type {TownConnection} from './townClient';
 import {townTaskEntries,completedTaskGroups,completedTaskPage,constructionProgress,newlyCompletedTasks,type TaskListEntry,type CompletedTaskGroup} from './townTaskList';
 import {elementName,type World,type WorldElement} from './world';
 import {taskTitle,type ConstructionRecord} from './townHistory';
+import {townEraName} from './townEraView';
 
 export const obtainedTime=(at:number)=>new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(at);
-export function TownInfo({saved,world,focusId}:{saved:boolean;world:World;focusId:string}){
+export function TownInfo({saved,world,focusId,era,archived=false}:{saved:boolean;world:World;focusId:string;era?:string;archived?:boolean}){
  const env=environmentAt(world.environment,world.seed),settlement=world.settlements.find(s=>s.id===focusId)??world.settlements[0],value=prosperity(world),progress=value/ERA_ELEMENT_LIMIT;
  const minutes=Math.floor(env.hour*60),time=`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
- const weatherIcon:TownIconKind=env.weather;
+ const weatherIcon:TownIconKind=env.weather,city=(era??world.era)==='medieval';
  return <><aside className="town-world-info town-hud-surface" aria-label="聚落信息">
-  <span className="town-era-tag" aria-label="当前时代"><PixelMark kind="era"/>远古时代</span>
+  <span className="town-era-tag" aria-label="当前时代"><PixelMark kind="era"/>{townEraName(era??world.era)}{archived&&<small>纪念</small>}</span>
   <h1><PixelMark kind="home"/>{settlement.name}</h1>
-  <span className="town-hud-item"><PixelMark kind={(['spring','summer','autumn','winter'] as const)[env.season]}/>{SEASONS[env.season]}季</span>
+  {!city&&<><span className="town-hud-item"><PixelMark kind={(['spring','summer','autumn','winter'] as const)[env.season]}/>{SEASONS[env.season]}季</span>
   <span className="town-hud-item" aria-label={'当前天气：'+WEATHER_NAMES[env.weather]}><PixelMark kind={weatherIcon}/>{WEATHER_NAMES[env.weather]}</span>
-  <time className="town-hud-item"><PixelMark kind="clock"/>{time}</time>
+  <time className="town-hud-item"><PixelMark kind="clock"/>{time}</time></>}{city&&<span className="town-hud-item">白昼画卷</span>}
   <div className="town-prosperity"><PixelMark kind="sparkle"/><span>繁荣</span><div role="progressbar" aria-label="繁荣度" aria-valuemin={0} aria-valuemax={ERA_ELEMENT_LIMIT} aria-valuenow={value} aria-valuetext={`${value} / ${ERA_ELEMENT_LIMIT}`}><i style={{width:`${progress*100}%`}}/></div></div>
  </aside>{!saved&&<p className="town-save-warning" role="status">进度尚未保存</p>}</>;
 
 }
+/** View selection is local only; the active server era keeps collecting real work. */
+export function TownEraJourney({snapshot,archiveEpoch,connected,temporary,onSelect,onAdvance}:{snapshot?:TownSnapshot;archiveEpoch?:string;connected:boolean;temporary:boolean;onSelect:(epoch?:string)=>void;onAdvance:()=>void}){
+ const archives=snapshot?.archives??[],activeEra=snapshot?.era??snapshot?.world.era??'ancient',ready=!!snapshot&&activeEra==='ancient'&&prosperity(snapshot.world)>=ERA_ELEMENT_LIMIT;
+ if(!archives.length&&!ready)return null;
+ return <nav className="town-era-journey town-hud-surface" aria-label="时代历程">
+  <div className="town-era-journey-tabs" role="group" aria-label="查看时代">
+   {archives.map(archive=><button key={archive.epoch} aria-pressed={archiveEpoch===archive.epoch} onClick={()=>onSelect(archive.epoch)}><PixelMark kind="clock"/>{townEraName(archive.era)}<small>纪念</small></button>)}
+   <button aria-pressed={!archiveEpoch} onClick={()=>onSelect()}><PixelMark kind="era"/>{townEraName(activeEra)}<small>建设中</small></button>
+  </div>
+  {archiveEpoch?<p className="town-era-journey-note">旧城只读 · 新任务仍记录在当前时代<button onClick={()=>onSelect()}>返回建设<PixelMark kind="chevron"/></button></p>:ready&&!temporary?<button className="town-era-advance" disabled={!connected} onClick={onAdvance}><PixelMark kind="sparkle"/><span>中世纪已解锁<small>{connected?'建立新城，保留远古部落':'连接本机后即可建立新城'}</small></span><PixelMark kind="chevron"/></button>:null}
+ </nav>;
+}
 function ElementThumb({element}:{element:WorldElement}){
+ if(element.era==='medieval')return <span className="town-reward-art city-record-symbol" aria-hidden="true"><PixelMark kind={element.kind==='person'?'home':'build'}/></span>;
+ return <AncientElementThumb element={element}/>;
+}
+function AncientElementThumb({element}:{element:WorldElement}){
  const ref=useRef<HTMLCanvasElement>(null),[ready,setReady]=useState(false);
  useEffect(()=>{let cancelled=false;setReady(false);void loadPixelAssets().then(assets=>rewardSprite(element,assets)).then(frame=>{
   if(cancelled||!ref.current||!frame)return;
@@ -84,9 +101,9 @@ function RecordProvenance({record,expandUsage=false}:{record:ConstructionRecord;
  if(!tasks.length)return <p className="town-history-source">{record.origin==='initial'?'初始村落 · 未关联任务':record.origin==='legacy'?'接入前生成 · 未记录任务':record.origin==='debug'?'调试生长 · 未关联真实任务':'任务标题未记录'}</p>;
  return <ol className="town-origin-tasks">{tasks.map(task=><li key={task.key}><details className="town-origin-task" open={expandUsage||undefined}><summary><PixelMark kind="check"/><span>{taskTitle(task.requestText??task.title)}</span><PixelMark kind="chevron"/></summary><div><p>{taskTitle(task.requestText??task.title)}</p><span>{task.debug?'调试任务':'Codex'} · <time dateTime={new Date(task.at).toISOString()}>{obtainedTime(task.at)}</time></span><TaskUsage task={task}/></div></details></li>)}</ol>;
 }
-export function TownTasks({snapshot,records,connected,connection,complete=false,onConnect,onInspectTask,onInspectElement}:{snapshot?:TownSnapshot;records:ConstructionRecord[];connected:boolean;connection?:TownConnection;complete?:boolean;onConnect:()=>void;onInspectTask:InspectTask;onInspectElement:(record:ConstructionRecord)=>void}){
+export function TownTasks({snapshot,records,connected,connection,complete=false,onConnect,onInspectTask,onInspectElement,archive=false}:{archive?:boolean;snapshot?:TownSnapshot;records:ConstructionRecord[];connected:boolean;connection?:TownConnection;complete?:boolean;onConnect:()=>void;onInspectTask:InspectTask;onInspectElement:(record:ConstructionRecord)=>void}){
  const[limit,setLimit]=useState(24),[transitions,setTransitions]=useState<Map<string,{entry:TaskListEntry;phase:'completing'|'arrived'}>>(()=>new Map()),[announcement,setAnnouncement]=useState('');
- const previous=useRef(snapshot),previousEntries=useRef<TaskListEntry[]>([]),timers=useRef(new Set<ReturnType<typeof setTimeout>>()),entries=useMemo(()=>townTaskEntries(snapshot,records),[snapshot,records]);
+ const previous=useRef(snapshot),previousEntries=useRef<TaskListEntry[]>([]),timers=useRef(new Set<ReturnType<typeof setTimeout>>()),entries=useMemo(()=>townTaskEntries(snapshot,records).filter(entry=>entry.task.epoch===snapshot?.epoch),[snapshot,records]);
  useEffect(()=>{
   if(!snapshot)return;
   if(previous.current?.epoch!==snapshot.epoch){for(const timer of timers.current)clearTimeout(timer);timers.current.clear();setTransitions(new Map());}
@@ -105,9 +122,9 @@ export function TownTasks({snapshot,records,connected,connection,complete=false,
  const page=completedTaskPage(completedTaskGroups(done),limit);
  const card=(entry:TaskListEntry)=><TaskCard key={entry.task.key} complete={complete} entry={transitions.get(entry.task.key)?.entry??entry} phase={transitions.get(entry.task.key)?.phase} onInspectTask={onInspectTask}/>;
  return <aside className="town-tasks town-hud-surface" aria-label="任务与建设">
-  <header className="town-tasks-heading"><h2><PixelMark kind="build"/>任务</h2><button className="town-connection" onClick={onConnect} aria-label={connectionLabel} title={connectionLabel}><i className={linked?'is-connected':''}/>{connected?(linked?'已连接':'待开始'):'连接 Codex'}</button></header>
-  {complete&&<div className="town-experience-complete" role="status" aria-label={ERA_COMPLETE_TITLE}><PixelMark kind="check"/><div><strong>{ERA_COMPLETE_TITLE}</strong><p>{ERA_COMPLETE_MESSAGE}</p></div></div>}
-  <div className="town-task-scroll"><details className="town-task-section" aria-label="进行中" open><summary className="town-task-section-heading"><h3>进行中</h3><span className="town-task-count">{active.length}</span><PixelMark kind="chevron"/></summary>{active.some(e=>e.goal)&&<p className="town-progress-legend"><PixelMark kind="build"/>建设积累：每段代表完成 1 项任务</p>}<div className="town-task-list">{active.map(card)}</div>{!active.length&&<div className="town-empty"><p>{connected?'等候下一份工作':'完成工作，添一处新风景。'}</p></div>}</details>
+  <header className="town-tasks-heading"><h2><PixelMark kind="build"/>{archive?'时代建设记录':'任务'}</h2><button className="town-connection" onClick={onConnect} aria-label={connectionLabel} title={connectionLabel}><i className={linked?'is-connected':''}/>{connected?(linked?'已连接':'待开始'):'连接 Codex'}</button></header>
+  {complete&&!archive&&<div className="town-experience-complete" role="status" aria-label={ERA_COMPLETE_TITLE}><PixelMark kind="check"/><div><strong>{(snapshot?.era??snapshot?.world.era??'ancient')==='ancient'?'远古篇章完成':ERA_COMPLETE_TITLE}</strong><p>{(snapshot?.era??snapshot?.world.era??'ancient')==='ancient'?'可以建立中世纪城镇，旧城会完整保留。':ERA_COMPLETE_MESSAGE}</p></div></div>}
+  <div className="town-task-scroll">{!archive&&<details className="town-task-section" aria-label="进行中" open><summary className="town-task-section-heading"><h3>进行中</h3><span className="town-task-count">{active.length}</span><PixelMark kind="chevron"/></summary>{active.some(e=>e.goal)&&<p className="town-progress-legend"><PixelMark kind="build"/>建设积累：每段代表完成 1 项任务</p>}<div className="town-task-list">{active.map(card)}</div>{!active.length&&<div className="town-empty"><p>{connected?'等候下一份工作':'完成工作，添一处新风景。'}</p></div>}</details>}
    <details className="town-task-section town-completed" aria-label="已完成" open><summary className="town-task-section-heading"><h3>已完成</h3><span className="town-task-count">{done.length}</span><PixelMark kind="chevron"/></summary><div className="town-task-list">{page.groups.map(group=><CompletedGroup complete={complete} key={group.id} group={group} transitions={transitions} onInspectTask={onInspectTask} onInspectElement={onInspectElement}/>)}</div>{!done.length&&<div className="town-empty"><p>完成的任务会留在这里</p></div>}{page.remaining>0&&<button className="town-history-more" onClick={()=>setLimit(n=>n+24)}>继续查看 · 还有 {page.remaining} 项</button>}</details>
   </div><span className="town-task-announcement" role="status" aria-live="polite">{announcement}</span>
  </aside>;

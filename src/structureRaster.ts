@@ -4,6 +4,7 @@ const cache=new WeakMap<Sprite,Map<number,Sprite>>();
 /** Buildings use one world pixel density at every zoom, like the authored
  * people. Keep the complete silhouette and the exact original foot anchor. */
 export function structureRaster(source:Sprite,worldWidth:number):Sprite{
+ if(source.smooth)return source;
  const base=Math.max(24,Math.round(worldWidth*32));let sizes=cache.get(source);if(!sizes){sizes=new Map();cache.set(source,sizes);}const old=sizes.get(base);if(old)return old;
  const ratio=base/source.baseW,image=document.createElement('canvas');image.width=Math.max(1,Math.ceil(source.w*ratio));image.height=Math.max(1,Math.ceil(source.h*ratio));
  const c=image.getContext('2d',{willReadFrequently:true})!;c.imageSmoothingEnabled=false;c.drawImage(source.image,source.x,source.y,source.w,source.h,0,0,source.w*ratio,source.h*ratio);

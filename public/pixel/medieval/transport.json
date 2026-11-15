@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "cols": 4,
+  "rows": 4,
+  "alphaCutoff": 128,
+  "frames": [
+    {
+      "index": 0,
+      "rgbaSha256": "a2f52323913ce9de5b2d77058dfef7baf86e1b36f017971730523b634dc85e59",
+      "bounds": [
+        8,
+        9,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 48.0,
+        "y": 79
+      }
+    },
+    {
+      "index": 1,
+      "rgbaSha256": "bb4fe5a7dd9a9a27b4e3a41aa33d0321a8ee7ba135da2c9e59e8c8d678b33df3",
+      "bounds": [
+        9,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 143.5,
+        "y": 79
+      }
+    },
+    {
+      "index": 2,
+      "rgbaSha256": "f12d50060b71e6a83a46f58699ae774a57747b68445f9fb476ef96e4cbc27286",
+      "bounds": [
+        10,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 240.0,
+        "y": 79
+      }
+    },
+    {
+      "index": 3,
+      "rgbaSha256": "6e4f140563e29a2ef27d1be63d2fe8f21aadef4a68b4476ecc18229b5879f1e0",
+      "bounds": [
+        8,
+        8,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 336.0,
+        "y": 79
+      }
+    },
+    {
+      "index": 4,
+      "rgbaSha256": "9567620befb6daa171bc146d21385254f6578ba4c3d0be277a3778d7ea5c745d",
+      "bounds": [
+        8,
+        11,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 48.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 5,
+      "rgbaSha256": "65fdaa0e99630a8ca7f3088d6448b27217f922b168eb2f530b6a203e0800ff4d",
+      "bounds": [
+        9,
+        4,
+        87,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 144.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 6,
+      "rgbaSha256": "fb34354892c5b10e2380f0b1e3aad53ce5881df631e46f8c48e6b1728e0488a8",
+      "bounds": [
+        9,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 239.5,
+        "y": 175
+      }
+    },
+    {
+      "index": 7,
+      "rgbaSha256": "2c4d9cbcf331d62af1dc4afcb5b3962a8c2826de002589a91edb213adac67cdb",
+      "bounds": [
+        8,
+        11,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 336.0,
+        "y": 175
+      }
+    },
+    {
+      "index": 8,
+      "rgbaSha256": "081fce36f84018243ea14f59312221dc01874220f56b7d72ce5447ded397d64b",
+      "bounds": [
+        8,
+        13,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 48.0,
+        "y": 271
+      }
+    },
+    {
+      "index": 9,
+      "rgbaSha256": "75c210f693b5240a04546308318e3de9fcb42c752017cda6ceb443e999845f0b",
+      "bounds": [
+        9,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 143.5,
+        "y": 271
+      }
+    },
+    {
+      "index": 10,
+      "rgbaSha256": "affde73917835c62ef8c63a91b1a7865dc2bbeed95a4fd0ace09bc2bd4ca8400",
+      "bounds": [
+        10,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 240.0,
+        "y": 271
+      }
+    },
+    {
+      "index": 11,
+      "rgbaSha256": "cb46ad423c172bdbdfb417b44eb8aba6c5ce3e1b57ade066a5145176c53c076e",
+      "bounds": [
+        8,
+        12,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 336.0,
+        "y": 271
+      }
+    },
+    {
+      "index": 12,
+      "rgbaSha256": "302e41c65067900dd8705367e98eec770f86d361df7dd0dd556f3797d03380e1",
+      "bounds": [
+        8,
+        15,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 48.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 13,
+      "rgbaSha256": "dfadd903514ef93a77a055acb5c6ca042371af2c3604961e15f6b829f1cf1cfe",
+      "bounds": [
+        9,
+        4,
+        87,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 144.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 14,
+      "rgbaSha256": "09d939da5c8c2c9d41ad6fc666cec4062f3f02937b178fff8c1c53e02f4ae713",
+      "bounds": [
+        10,
+        4,
+        86,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 240.0,
+        "y": 367
+      }
+    },
+    {
+      "index": 15,
+      "rgbaSha256": "74e391768d0ba3a6a232df8b2635edcf880da5dd9557b780654b6657e0cffcca",
+      "bounds": [
+        8,
+        15,
+        88,
+        84
+      ],
+      "anchor": [
+        48.0,
+        81
+      ],
+      "entranceAnchor": {
+        "x": 336.0,
+        "y": 367
+      }
+    }
+  ]
+}

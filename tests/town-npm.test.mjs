@@ -8,7 +8,11 @@ import net from 'node:net';
 import {createCompanionWorld} from '../src/livingWorld.ts';
 
 const npmCLI=process.env.TOWN_NPM_CLI||(process.env.npm_execpath?.endsWith('npm-cli.js')?process.env.npm_execpath:undefined);
-test('npm installation keeps a single durable pixel town and preserves progress across reinstall', {skip:!npmCLI||process.platform!=='darwin',timeout:120000},async()=>{
+test('npm installation keeps a single durable pixel town and preserves progress across reinstall', {skip:!npmCLI||process.platform!=='darwin',timeout:120000},async t=>{
+ // Default installation tests must not register real user login services.
+ // The real launchd check is an explicit, interactive-desktop integration opt-in.
+ const testAutostart=process.env.TOWN_TEST_REAL_LOGIN==='1';
+ t.diagnostic(testAutostart?'Testing real user-level launchd integration (explicit opt-in).':'Login startup is mocked in desktop-install tests; this npm test uses --no-autostart.');
  const directory=mkdtempSync(join(tmpdir(),'little-town-npm-install-')),data=join(directory,'data'),prefix=join(directory,'prefix');
  const version=JSON.parse(readFileSync('dist/town-npm/package/package.json','utf8')).version;
  const probe=net.createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
@@ -25,7 +29,8 @@ test('npm installation keeps a single durable pixel town and preserves progress 
   const imported=await fetch(base+'/api/import',{method:'POST',headers:{Connection:'close',Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({world})});assert.equal(imported.status,200);
   const before=(await imported.json()).snapshot,connection=JSON.parse(readFileSync(join(data,'connection.json'),'utf8'));
   result=run(cli,['open','--no-open']);assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(readFileSync(join(data,'connection.json'),'utf8')).pid,connection.pid,'opening a bookmark/CLI reuses the active runtime');
-  result=run(cli,['setup','--no-open']);assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout.trim()).autostart,true,'the actual user-level launchd service starts successfully');
+  result=run(cli,['setup','--no-open',...(testAutostart?[]:['--no-autostart'])]);assert.equal(result.status,0,result.stderr);assert.equal(JSON.parse(result.stdout.trim()).autostart,testAutostart,testAutostart?'the opt-in user-level launchd service starts successfully':'reinstall stays isolated from user login services');
+  if(!testAutostart)assert.equal(existsSync(env.TOWN_LAUNCH_AGENTS_DIR),false,'manual setup creates no launch-agent files');
   result=run(cli,['stop']);assert.equal(result.status,0,result.stderr);assert.ok(existsSync(join(data,'town.sqlite')));
   result=npm(['uninstall','--global','--prefix',prefix,'little-town-local']);assert.equal(result.status,0,result.stderr);assert.ok(!existsSync(cli));
   result=run(join(installed,'runtime/node'),[join(installed,'runtime/cli.mjs'),'open','--no-open']);assert.equal(result.status,0,result.stderr);

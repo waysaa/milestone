@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {stepCityClock} from './medievalCityClock.ts';
+test('independent city honors separate saved environment and life speeds',()=>{const env={elapsed:10,running:true,weatherOverride:null,speed:5,lifeSpeed:2};assert.equal(stepCityClock(env,7,.5,{paused:false,visible:true,compare:false}),8);assert.equal(env.elapsed,12.5);env.running=false;assert.equal(stepCityClock(env,8,.5,{paused:false,visible:true,compare:false}),9);assert.equal(env.elapsed,12.5);});
+test('pause, hidden products and comparison captures advance neither clock',()=>{for(const state of[{paused:true,visible:true,compare:false},{paused:false,visible:false,compare:false},{paused:false,visible:true,compare:true}]){const env={elapsed:10,running:true,weatherOverride:null,speed:5,lifeSpeed:2};assert.equal(stepCityClock(env,7,1,state),7);assert.equal(env.elapsed,10);}});

@@ -5,12 +5,13 @@ import {useEffect,useState} from 'react';
 import {CloudSun,Pause,Play,SunHorizon} from '@phosphor-icons/react';
 import {advanceEnvironment,environmentAt,environmentSpeed,lifeSpeed,separateTimeSpeeds,TIME_SPEEDS,setHour,setSeason,normalizeWeather,SEASONS,WEATHER,WEATHER_NAMES,type EnvironmentState,type Weather} from './environment';
 
-export function EnvironmentPanel({state,seed,onSave,clock='panel',variant='default'}:{variant?:'default'|'town';state:EnvironmentState;seed:number;onSave:()=>void;clock?:'panel'|'runtime'}){
+export function EnvironmentPanel({state,seed,onSave,clock='panel',variant='default'}:{variant?:'default'|'town'|'city';state:EnvironmentState;seed:number;onSave:()=>void;clock?:'panel'|'runtime'}){
  const productActive=useProductActive();
  const[open,setOpen]=useState(false),[,refresh]=useState(0),snapshot=environmentAt(state,seed);
  useEffect(()=>{let previous=performance.now(),lastSave=previous;const timer=setInterval(()=>{const now=performance.now();if(clock==='panel')advanceEnvironment(state,(now-previous)/1000,productActive&&!document.hidden);previous=now;if(productActive&&!document.hidden)refresh(n=>n+1);if(now-lastSave>30000){onSave();lastSave=now;}},500);
  const visibility=()=>{previous=performance.now();onSave();};document.addEventListener('visibilitychange',visibility);addEventListener('pagehide',visibility);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',visibility);removeEventListener('pagehide',visibility);onSave();};},[state,seed,onSave,clock,productActive]);
  const change=(fn:()=>void)=>{fn();refresh(n=>n+1);onSave();},hour=Math.floor(snapshot.hour),minutes=Math.floor((snapshot.hour-hour)*60/10)*10;
+ if(variant==='city'){return <div className="town-environment"><TownSpeedControl label="行人与马车" title="控制城市道路上的交通动画" ariaLabel="城市生活速度" value={lifeSpeed(state)} onChange={value=>change(()=>{separateTimeSpeeds(state);state.lifeSpeed=value;})}/><p className="town-archive-help">新版城市暂用固定白昼画面；天气与季节效果尚未接入。原有时光记录保留。</p></div>;}
  if(variant==='town'){
   return <div className="town-environment">
    <TownSpeedControl label="人物与动物" title="同时控制火焰、烟雾、水流和风动等场景动画" ariaLabel="人物与动物流逝速度" value={lifeSpeed(state)} onChange={value=>change(()=>{separateTimeSpeeds(state);state.lifeSpeed=value;})}/>

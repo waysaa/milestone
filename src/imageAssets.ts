@@ -19,7 +19,7 @@ export async function loadImageAsset(source:string):Promise<LoadedImageAsset>{
  const url=new URL(source,location.href),records=await imageAssets(),record=url.origin===location.origin?records.get(url.pathname):undefined;
  const encoded=record?new URL(record.image,url):url;
  if(record){encoded.search=url.search;encoded.searchParams.set('asset',record.sha256.slice(0,12));}
- const image=new Image();image.src=encoded.href;await image.decode();
+ const image=new Image();image.src=encoded.href;await image.decode().catch(error=>{throw Error('图片无法解码：'+encoded.pathname,{cause:error});});
  if(record&&(image.naturalWidth!==record.encodedWidth||image.naturalHeight!==record.encodedHeight))throw Error('压缩图片尺寸不正确：'+record.image);
  return{image,width:record?.width??image.naturalWidth,height:record?.height??image.naturalHeight};
 }

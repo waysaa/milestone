@@ -1,0 +1,171 @@
+{
+  "version": 2,
+  "smooth": true,
+  "cols": 6,
+  "rows": 1,
+  "alphaCutoff": 0,
+  "frames": [
+    {
+      "index": 0,
+      "styleId": "oak",
+      "bounds": [
+        17,
+        35,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 192.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "3297339fb1db0ddc5192fcf31210dfe7e7334398772f6a53d78218b8c96137a1"
+    },
+    {
+      "index": 1,
+      "styleId": "lime",
+      "bounds": [
+        77,
+        20,
+        306,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 575.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "45a663b90df5489adab221af79e9a97db5be48d3e9609ad4eb793f57a509493b"
+    },
+    {
+      "index": 2,
+      "styleId": "orchard",
+      "bounds": [
+        17,
+        53,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 960.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "55d92c3de5c800b9b0c18319500c0d0d0603ac8d49a1f9e6157de7262ac710f4"
+    },
+    {
+      "index": 3,
+      "styleId": "cypress",
+      "bounds": [
+        140,
+        20,
+        243,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1343.5,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": -0.0013,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "51b0ebda6d23008424af575ebcb0718ef5aa83628c7dae46e93b18ba2d3ef2bc"
+    },
+    {
+      "index": 4,
+      "styleId": "garden-shrub",
+      "bounds": [
+        17,
+        103,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 1728.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "23694e91a7007e6f79e1cbd46b15d165770e335c1dd1f6c037b2c5c3f0d1af86"
+    },
+    {
+      "index": 5,
+      "styleId": "willow",
+      "bounds": [
+        17,
+        26,
+        367,
+        370
+      ],
+      "anchor": [
+        192.0,
+        366
+      ],
+      "entranceAnchor": {
+        "x": 2112.0,
+        "y": 364
+      },
+      "interaction": {
+        "contact": {
+          "x": 0.0,
+          "y": -0.05
+        },
+        "handHeight": 0.18,
+        "standX": 0
+      },
+      "rgbaSha256": "988d0836331750e87f3a06d6fabb10861d13318ea7f5fbb8a579eeb068836106"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import {validateV3ActorMetadata} from './pixelActors.ts';
 const root=new URL('../public/',import.meta.url);
 const manifest=JSON.parse(readFileSync(new URL('image-assets.json',root),'utf8'));
 
-test('every shipped raster uses a verified compression record and the complete set reaches the approved byte budget',()=>{
+test('every shipped raster uses a verified compression record and the legacy set preserves its approved budget while smooth assets have an explicit size budget',()=>{
  const paths=readdirSync(root,{recursive:true}).filter(path=>/\.(png|webp|jpe?g)$/i.test(String(path))).map(String).sort();
  assert.deepEqual(paths,manifest.images.map((r:any)=>r.image.slice(1)).sort(),'no duplicate originals or omitted runtime images');
  assert.ok(manifest.images.length>=70);
@@ -18,7 +18,10 @@ test('every shipped raster uses a verified compression record and the complete s
   assert.equal(record.alphaLosslessAfterResize,true);before+=record.beforeBytes;after+=record.afterBytes;
  }
  assert.equal(before,manifest.bytesBefore);assert.equal(after,manifest.bytesAfter);
- assert.ok(after<=before*.1,'the complete runtime image payload shrinks by at least 90%');
+ const legacy=manifest.images.filter((r:any)=>!r.image.startsWith('/illustrated/'));
+ assert.ok(legacy.reduce((n:number,r:any)=>n+r.afterBytes,0)<=legacy.reduce((n:number,r:any)=>n+r.beforeBytes,0)*.1,'existing pixel payload retains its approved 90% reduction');
+ const illustrated=manifest.images.filter((r:any)=>r.image.startsWith('/illustrated/'));
+ assert.ok(illustrated.reduce((n:number,r:any)=>n+r.afterBytes,0)<6*1024*1024,'new smooth illustrated payload stays under 6 MiB without pixel downsampling');
 });
 
 test('all ten native people retain their full authored resolution, cell size, complete poses and contact anchors',()=>{

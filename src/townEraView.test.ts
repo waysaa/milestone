@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {eraViewSnapshot,archiveWorldForView,townEraName} from './townEraView.ts';
+import type {TownSnapshot,TownTask} from './townCore.ts';
+import type {World} from './world.ts';
+const task=(key:string,epoch:string,status:TownTask['status']):TownTask=>({key,epoch,status,version:1,source:'codex',sessionId:key,taskId:key,at:1,startedAt:1,credited:status==='completed'});
+const world=(era:'ancient'|'medieval')=>({era,id:era,environment:{elapsed:12},elements:[]} as unknown as World);
+const archive={version:1 as const,revision:5,epoch:'old',enabledAt:0,era:'ancient' as const,archivedAt:100,world:world('ancient'),originWorld:world('ancient'),history:[],grants:[],sessions:[],tasks:[task('oldDone','old','completed'),task('pending','old','started')]};
+const snapshot={...archive,era:'medieval' as const,epoch:'new',world:world('medieval'),tasks:[task('oldDone','old','completed'),task('newWork','new','started')],archives:[archive]} as TownSnapshot;
+test('active view preserves full canonical task provenance',()=>{assert.equal(eraViewSnapshot(snapshot),snapshot);assert.equal(eraViewSnapshot(snapshot)?.tasks.length,2);});
+test('archive uses its own world and completed records without mutating canonical state',()=>{const before=JSON.stringify(snapshot),view=eraViewSnapshot(snapshot,'old')!;assert.equal(view.world,archive.world);assert.equal(view.epoch,'old');assert.deepEqual(view.tasks.map(t=>t.key),['oldDone']);assert.deepEqual(view.sessions,[]);assert.equal(JSON.stringify(snapshot),before);});
+test('archive rendering receives a deep isolated copy',()=>{const view=archiveWorldForView(snapshot,'old')!;assert.notEqual(view,archive.world);view.environment.elapsed=99;assert.equal(archive.world.environment.elapsed,12);});
+test('unknown archive cannot redirect active work or substitute another world',()=>{assert.equal(eraViewSnapshot(snapshot,'missing'),snapshot);assert.equal(archiveWorldForView(snapshot,'missing'),undefined);assert.equal(eraViewSnapshot(undefined),undefined);});
+test('legacy worlds keep ancient label and medieval is explicit',()=>{assert.equal(townEraName(),'远古时代');assert.equal(townEraName('medieval'),'中世纪时代');});

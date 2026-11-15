@@ -6,6 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {homedir} from 'node:os';
 import {randomBytes,createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
+import {Worker} from 'node:worker_threads';
 import {createInterface} from 'node:readline';
 import {readTaskUsage,readTaskRequest} from './task-usage.mjs';
 import {taskRequest} from './task-title.mjs';
@@ -13,7 +14,7 @@ import {taskRequest} from './task-title.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 let release={version:'0.1.0',releaseId:'development'};try{release=JSON.parse(readFileSync(join(here,'release.json'),'utf8'));}catch{}
 const core=await import(existsSync(join(here,'core.mjs'))?'./core.mjs':pathToFileURL(resolve(here,'../src/townCore.ts')).href);
-const {newTownSnapshot,applyTaskEvent,pruneTownTasks,discardUnavailableTask,taskKey,restoreTownLandscape,reconcileEraGoals,updateTaskMetadata,validTaskEvent,resetTown,validateTownWorld,validEnvironment,normalizeEnvironment}=core;
+const {newTownSnapshot,applyTaskEvent,pruneTownTasks,discardUnavailableTask,taskKey,restoreTownLandscape,reconcileEraGoals,updateTaskMetadata,validTaskEvent,resetTown,advanceTownEra,ERA_ELEMENT_LIMIT,validateTownWorld,validEnvironment,normalizeEnvironment}=core;
 export const defaultDataDir=()=>process.env.TOWN_DATA_DIR||join(homedir(),'Library','Application Support','Little Town');
 // Hooks supply lifecycle hints, never completion authority. Recheck even old
 // queued `completed` events through Codex before allowing them into the core.
@@ -78,13 +79,28 @@ export function createTownService({dataDir=defaultDataDir(),webRoot=resolve(here
  if(!get('token'))put('token',randomBytes(32).toString('hex'));if(!get('enabledAt')){let activation={enabledAt:Date.now()};try{activation=JSON.parse(readFileSync(join(dataDir,'activation.json'),'utf8'));}catch{}put('enabledAt',activation.enabledAt);put('clearedAt',activation.clearedAt??0);}
  const token=get('token'),reader=new CodexReader(codexBin),usageRetryAt=new Map(),missingReads=new Map();let state=get('snapshot'),lastIssue='',timer,checking;
  const save=next=>{put('snapshot',next);state=next;};
- const transaction=fn=>{db.exec('BEGIN IMMEDIATE');try{const value=fn();db.exec('COMMIT');return value;}catch(e){db.exec('ROLLBACK');throw e;}};
+ const transaction=fn=>{const previous=state;db.exec('BEGIN IMMEDIATE');try{const value=fn();db.exec('COMMIT');return value;}catch(e){state=previous;db.exec('ROLLBACK');throw e;}};
  if(state){
   let restored=reconcileEraGoals(restoreTownLandscape(state));
   for(const task of restored.tasks.filter(t=>(t.debug||t.source==='debug')&&!t.credited))restored=discardUnavailableTask(restored,task.key);
   if(restored.sessions.some(s=>(s.debug||s.source==='debug')&&s.goal))restored={...restored,revision:restored.revision+1,sessions:restored.sessions.map(s=>s.debug||s.source==='debug'?{...s,goal:undefined}:s)};
   if(restored!==state)transaction(()=>save(restored));
  }
+ // Planning a new map is CPU-heavy. Keep verification and reads responsive;
+ // only commit the completed map together with the latest live credit ledger.
+ const eraPreparations=new Map();let closing=false;
+ const prepareEra=epoch=>{
+  if(eraPreparations.has(epoch))return eraPreparations.get(epoch).promise;
+  const at=Date.now(),worker=new Worker(new URL('./era-worker.mjs',import.meta.url),{workerData:{world:state.world,at},execArgv:[]});
+  let timer,settled=false;
+  const promise=new Promise((resolve,reject)=>{
+   const finish=(error,world)=>{if(settled)return;settled=true;clearTimeout(timer);void worker.terminate();error?reject(error):resolve({world,at});};
+   worker.once('message',result=>result.error?finish(Error(result.error)):finish(undefined,result.world));
+   worker.once('error',error=>finish(error));worker.once('exit',code=>{if(!settled)finish(Error(closing?'小镇服务已停止':`新城准备中断 (${code})`));});
+   timer=setTimeout(()=>finish(Error('新城准备超时，原有城镇仍已保留，请重试')),60000);
+  }).finally(()=>eraPreparations.delete(epoch));
+  eraPreparations.set(epoch,{promise,worker});return promise;
+ };
  const apply=event=>{if(!state)return;const next=applyTaskEvent(state,event);if(next!==state)save(next);};
  const settleWatches=event=>db.prepare("UPDATE inbox_events SET settled=1 WHERE json_extract(payload,'$.kind')='stop' AND json_extract(payload,'$.event.source')=? AND json_extract(payload,'$.event.sessionId')=? AND json_extract(payload,'$.event.taskId')=?").run(event.source,event.sessionId,event.taskId);
  const nativeStart=event=>{
@@ -206,7 +222,7 @@ export function createTownService({dataDir=defaultDataDir(),webRoot=resolve(here
      json(res,200,{snapshot:state&&String(state.revision)!==url.searchParams.get('since')?state:undefined,revision:state?.revision??-1,needsImport:!state,clearedAt:get('clearedAt')??0,connection:{codex:state?.tasks.some(t=>t.source==='codex')??false,pending:Number(db.prepare('SELECT count(*) AS n FROM inbox_events WHERE settled=0').get().n),issue:lastIssue}});return;
     }
     if(req.method==='POST'){
-     if(!['/api/import','/api/checkpoint','/api/reset'].includes(url.pathname)){json(res,404,{error:'没有这个操作'});return;}
+     if(!['/api/import','/api/checkpoint','/api/reset','/api/era/advance'].includes(url.pathname)){json(res,404,{error:'没有这个操作'});return;}
      const input=await body(req);
      if(url.pathname==='/api/import'){
       if(state){json(res,409,{error:'已有村落，当前进度已保留',snapshot:state});return;}
@@ -214,12 +230,20 @@ export function createTownService({dataDir=defaultDataDir(),webRoot=resolve(here
       transaction(()=>save(newTownSnapshot(world,get('enabledAt'))));await drain();json(res,200,{snapshot:state});return;
      }
      if(!state){json(res,409,{error:'请先打开小镇，连接原有村落'});return;}
+     if(url.pathname==='/api/era/advance'){
+      if(typeof input.epoch!=='string'||Object.keys(input).some(key=>key!=='epoch'))throw Error('时代升级仅接受当前村落标识');
+      if(input.epoch!==state.epoch){const next=advanceTownEra(state,input.epoch);json(res,200,{snapshot:next});return;}
+      if((state.era??state.world.era??'ancient')!=='ancient'||state.world.elements.filter(e=>e.kind!=='person').length<ERA_ELEMENT_LIMIT)throw Error('远古时代建设完成后才能建立中世纪新城');
+      const prepared=await prepareEra(input.epoch);if(closing)throw Error('小镇服务已停止');
+      transaction(()=>{const next=advanceTownEra(state,input.epoch,prepared.at,prepared.world);if(next!==state)save(next);});json(res,200,{snapshot:state});return;
+     }
      if(url.pathname==='/api/checkpoint'){
       if(input.epoch!==state.epoch){json(res,409,{error:'村落已经更新',snapshot:state});return;}
       if(!validEnvironment(input.environment))throw Error('时钟状态无效');transaction(()=>save({...state,world:{...state.world,environment:normalizeEnvironment(input.environment)}}));json(res,200,{ok:true});return;
      }
      if(url.pathname==='/api/reset'){
       if(input.epoch!==state.epoch)throw Error('村落已经更新');const world=validateTownWorld(JSON.stringify({version:6,world:input.world}));if(!world)throw Error('新的村落校验未通过');
+      if((world.era??'ancient')!==(state.era??state.world.era??'ancient'))throw Error('重新开始不能改变时代或覆盖历史城镇');
       if(!world.startingCamp||world.elements.length!==2||world.elements.filter(e=>e.kind==='person').length!==1||world.elements.filter(e=>e.kind==='dog').length!==1||world.events.length||world.paths.length||world.bridges.length)throw Error('重新开始必须从一位居民和一只狗的营地开始');
       transaction(()=>save(resetTown(state,world)));json(res,200,{snapshot:state});return;
      }
@@ -248,7 +272,7 @@ export function createTownService({dataDir=defaultDataDir(),webRoot=resolve(here
   const alias=migrationServer=http.createServer(server.listeners('request')[0]);
   await new Promise(resolve=>{alias.once('error',()=>{if(migrationServer===alias)migrationServer=undefined;resolve();});alias.listen(migrationPort,'127.0.0.1',resolve);});
  };
- return {server,receive,drain,get snapshot(){return state;},get token(){return token;},get migrationAddress(){return migrationServer?.address();},async start(){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});await ensureMigration();writeFileSync(join(dataDir,'connection.json'),JSON.stringify({url:`http://127.0.0.1:${server.address().port}`,pid:process.pid,version:release.version,releaseId:release.releaseId}),{mode:0o600});timer=setInterval(()=>{void ensureMigration();void drain();},1500);timer.unref();void drain();return server.address();},async close(){clearInterval(timer);reader.close();if(migrationServer?.listening)await new Promise(resolve=>migrationServer.close(resolve));await new Promise(resolve=>server.close(resolve));db.close();}};
+ return {server,receive,drain,get snapshot(){return state;},get token(){return token;},get migrationAddress(){return migrationServer?.address();},async start(){await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});await ensureMigration();writeFileSync(join(dataDir,'connection.json'),JSON.stringify({url:`http://127.0.0.1:${server.address().port}`,pid:process.pid,version:release.version,releaseId:release.releaseId}),{mode:0o600});timer=setInterval(()=>{void ensureMigration();void drain();},1500);timer.unref();void drain();return server.address();},async close(){closing=true;clearInterval(timer);for(const {worker}of eraPreparations.values())void worker.terminate();reader.close();if(migrationServer?.listening)await new Promise(resolve=>migrationServer.close(resolve));await new Promise(resolve=>server.close(resolve));db.close();}};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const service=createTownService({port:Number(process.env.TOWN_PORT)||41831,migrationPort:!process.env.TOWN_PORT||process.env.TOWN_PORT==='41831'?5173:undefined,webRoot:process.env.TOWN_WEB_ROOT||resolve(here,'../web')});await service.start();

@@ -1,0 +1,9 @@
+__pycache__/
+renders/
+references/
+*.blend1
+/source/review.bundle.js
+/source/scene-data.js
+/hamlet.glb
+/溪湾村.blend
+/models/*.blend

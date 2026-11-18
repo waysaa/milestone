@@ -7,7 +7,13 @@ import {atmosphere,seasons,weathers} from './atmosphere.js';
 
 const $=id=>document.getElementById(id), catalog=window.hamletCatalog;
 const views={
-  village:{name:'全村',target:[-.28,.80,-.15],dir:[-7.5,20.5,25],span:42,ratio:2400/1648},
+  village:{name:'全村',target:[-.28,.80,-.15],dir:[-7.5,20.5,25],span:91,ratio:2600/1700},
+  'old-village':{name:'溪湾村心',target:[-.28,.80,-.15],dir:[-7.5,20.5,25],span:42,ratio:1500/960},
+  market:{name:'南岸市集',target:[0,.72,15.85],dir:[-2.1,9.6,12],span:29.5,ratio:1500/960},
+  council:{name:'北坡议事区',target:[-1.27,.70,-18.3],dir:[-3.4,10.3,12],span:28,ratio:1500/960},
+  craft:{name:'东部工坊',target:[24.87,.65,-6.31],dir:[1.3,10.2,13],span:20,ratio:1500/960},
+  pasture:{name:'牧场',target:[-24.35,.52,13.18],dir:[-4.8,8.7,12],span:15,ratio:1500/960},
+  woods:{name:'山麓林地',target:[25.97,.58,-17.44],dir:[-5.,9.,11],span:18,ratio:1500/960},
   fishery:{name:'西岸渔场',target:[-12.95,.72,-.16],dir:[-4.2,8.6,13],span:12.5,ratio:1500/960},
   'dye-yard':{name:'东岸染织院',target:[12.30,.82,-3.68],dir:[3.4,9.1,14],span:12.8,ratio:1500/960},
   terraces:{name:'南岸田垄',target:[3.92,.40,7.20],dir:[-4.3,10.9,14],span:19.4,ratio:1500/960},
@@ -17,7 +23,7 @@ const views={
   'kiln-yard':{name:'泥窑院',target:[5.9,1.02,-2.8],dir:[4.1,5.9,12],span:10.6,ratio:1500/960}
 };
 let tab='village', current='village', id=catalog[0].id, orbit=true, session, loadPromise, token=0, animation=0, focusPoint=false;
-const storageKey='milestone.ancientHamlet.fifty.v1';
+const storageKey='milestone.ancientHamlet.complete.v1';
 const settings={season:'auto',weather:'auto',speed:'2',climateSpeed:'5',paused:matchMedia('(prefers-reduced-motion: reduce)').matches};
 let lifeTime=0,envTime=0,lastFrame=null,dirty=true,inView=true;
 try{
@@ -36,6 +42,7 @@ function applyWorld(dt,instant=false){
   session.life.tick(lifeTime,lifeDelta,session.weather.wet);
   trackActor();
   const info=session.weather.apply(lifeTime,envTime,settings,dt,instant);
+  session.sunDirection.copy(session.sun.position);
   const label=seasons[info.season]+' · '+weathers[info.weather]+' · '+String(Math.floor(info.minute/60)).padStart(2,'0')+'∶'+String(info.minute%60).padStart(2,'0');
   if($('clock').textContent!==label)$('clock').textContent=label;
 }
@@ -99,6 +106,7 @@ function tick(now){
   const elapsed=lastFrame===null?0:Math.min(.12,(now-lastFrame)/1000);
   if(dirty||lastFrame===null||elapsed>=1/32){
     if(playing)applyWorld(elapsed);
+    updateShadowFrame();
     session.renderer.render(session.scene,session.camera);
     lastFrame=now;dirty=false;
   }
@@ -116,10 +124,10 @@ function studio(){
   const ctrl=new OrbitControls(c,r.domElement);ctrl.minZoom=.45;ctrl.maxZoom=9;ctrl.maxPolarAngle=Math.PI*.49;ctrl.enablePan=true;ctrl.addEventListener('change',requestDraw);
   $('stage').appendChild(r.domElement);
   const hemi=new THREE.HemisphereLight(0xfff8ed,0xb7b2a3,1.63);scene.add(hemi);
-  const sun=new THREE.DirectionalLight(0xffedcf,2.19);sun.position.set(-10,20,12);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00035;sun.shadow.normalBias=.017;sun.shadow.camera.far=75;scene.add(sun,sun.target);
+  const sun=new THREE.DirectionalLight(0xffedcf,2.19);sun.position.set(-10,20,12);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00035;sun.shadow.normalBias=.017;sun.shadow.camera.near=-70;sun.shadow.camera.far=140;scene.add(sun,sun.target);
   const sky=new THREE.DirectionalLight(0xdceafe,.53);sky.position.set(6,8,-4);scene.add(sky);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(180,180),new THREE.ShadowMaterial({opacity:.18}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
-  session={renderer:r,scene,camera:c,controls:ctrl,sun,hemi,sky,floor,individual:null,world:null,span:42,ratio:1.46};new ResizeObserver(resize).observe($('stage'));
+  session={sunDirection:new THREE.Vector3(-10,20,12),renderer:r,scene,camera:c,controls:ctrl,sun,hemi,sky,floor,individual:null,world:null,span:42,ratio:1.46};new ResizeObserver(resize).observe($('stage'));
 }
 function resize(){
   if(!orbit||!session)return;
@@ -134,21 +142,34 @@ async function prepare(){
   if(!session)studio();
   if(!loadPromise){
     loadPromise=(async()=>{
-      const chars=atob(window.hamletBinary),bytes=new Uint8Array(chars.length);
-      for(let i=0;i<chars.length;i++)bytes[i]=chars.charCodeAt(i);
+      const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(window.hamletBinary)
+        :Uint8Array.from(atob(window.hamletBinary),c=>c.charCodeAt(0));
       const gltf=await new GLTFLoader().parseAsync(bytes.buffer,'');
       session.world=gltf.scene;session.world.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
       session.scene.add(session.world);session.world.updateMatrixWorld(true);
       let neutral;session.world.traverse(o=>{if(o.isMesh)neutral=o.material;});session.neutral=neutral;
       session.life=populate(session.world);session.weather=atmosphere(session,session.life);
-      session.world.traverse(o=>{if(o.isMesh&&/^(159|102|99|90|89|75|70|65|58|41|34|31|26|7|164|169|8|19|20|143|144|18|35|9|92|95|shelter|granary|pottery)\s/.test(o.userData.name||o.name))blockers.push(o);});
+      const obstructions=new Set(catalog.filter(a=>['居所与聚会','作坊与仓储','公共地标','林木','市集摊位'].includes(a.group)||[7,8,9,15,26,31,34,35,41,58,65,70,75,92,95,99,102].includes(a.id)).map(a=>String(a.id)));
+      session.world.traverse(o=>{
+        if(!o.isMesh||o.isSkinnedMesh)return;
+        const tag=(o.userData.name||o.name).split(/\s|•/)[0];
+        if(obstructions.has(tag)||['shelter','granary','pottery'].includes(tag))blockers.push(o);
+      });
+      window.hamletBinary=null;
       return gltf;
     })().catch(e=>{loadPromise=null;throw e;});
   }
   return loadPromise;
 }
+function updateShadowFrame(){
+  if(!live())return;
+  const s=session,focus=s.controls.target;
+  s.sun.position.copy(s.sunDirection).add(focus);s.sun.target.position.copy(focus);
+  s.sun.target.updateMatrixWorld();
+  shadows(Math.min(50,Math.max(5,s.span*.7/s.camera.zoom)));
+}
 function shadows(limit){
-  const c=session.sun.shadow.camera;Object.assign(c,{left:-limit,right:limit,bottom:-limit,top:limit});c.updateProjectionMatrix();
+  const c=session.sun.shadow.camera;if(c.right===limit)return;Object.assign(c,{left:-limit,right:limit,bottom:-limit,top:limit});c.updateProjectionMatrix();
 }
 async function update3D(){
   const seq=++token;suspend();$('stage').dataset.ready='';if(!orbit)return;
@@ -159,7 +180,7 @@ async function update3D(){
     if(s.individual){s.scene.remove(s.individual);s.individual=null;}
     s.world.visible=tab==='village';s.controls.enableZoom=tab==='asset';lastFrame=null;s.floor.position.y=tab==='village'?-.95:-.003;
     if(tab==='village'){
-      applyWorld(0,true);shadows(24);const view=views[current];
+      applyWorld(0,true);shadows(48);const view=views[current];
       if(focusPoint){
         let match=null;s.world.traverse(o=>{if(!match&&(o.geometry===mesh.geometry||o.userData.sourceGeometry===mesh.geometry))match=o;});
         if(match){
@@ -168,7 +189,7 @@ async function update3D(){
         }else aim(new THREE.Vector3(...view.target),view.dir,view.span,view.ratio);
       }else aim(new THREE.Vector3(...view.target),view.dir,view.span,view.ratio);
     }else{
-      s.weather.studio();shadows(3.6);const obj=new THREE.Mesh(mesh.geometry,s.neutral);s.individual=obj;s.scene.add(obj);obj.castShadow=true;obj.receiveShadow=true;
+      s.sun.target.position.set(0,0,0);s.weather.studio();shadows(3.6);const obj=new THREE.Mesh(mesh.geometry,s.neutral);s.individual=obj;s.scene.add(obj);obj.castShadow=true;obj.receiveShadow=true;
       const b=new THREE.Box3().setFromObject(obj),c=b.getCenter(new THREE.Vector3());s.floor.position.y=b.min.y-.003;
       const size=b.getSize(new THREE.Vector3());aim(c,item.dir,Math.max(size.x,size.z,size.y)*1.39,1);
     }
@@ -180,7 +201,7 @@ async function update3D(){
 }
 function buttons(container,items,action){
   for(const it of items){const b=document.createElement('button');b.dataset.value=it.value;
-    if(it.src){const im=document.createElement('img');im.src=it.src;im.alt='';im.loading='lazy';b.appendChild(im);}
+    if(it.src){const im=document.createElement('img');im.src=it.src;im.alt='';im.loading='lazy';im.width=112;im.height=65;b.appendChild(im);}
     const t=document.createElement('span');t.textContent=it.label;b.appendChild(t);b.onclick=()=>action(it.value);container.appendChild(b);}
 }
 function mark(container,value){for(const b of container.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.value===String(value));}
@@ -191,7 +212,9 @@ function sync(){
   $('name').textContent=v?(focusPoint?'村中位置 · '+item.name:views[current].name):item.name;
   $('hero').src=v?'renders/'+current+'.png':'renders/elements/'+item.code+'.jpg';$('hero').alt=$('name').textContent+'的 Blender 渲染图';
   $('hint').textContent=orbit?(v?'拖动旋转 · 右键拖动平移':'拖动旋转 · 滚轮缩放 · 右键拖动平移'):'';
-  $('ref').src='references/'+item.code+'.webp';$('ref').alt=item.name+'设计稿';$('fullRef').href=item.original; $('native').href='models/'+item.file+'.blend';$('localGlb').href='models/'+item.file+'.glb';
+  $('ref').parentElement.querySelector('h3').hidden=!item.reference;
+  $('ref').hidden=!item.reference;$('fullRef').hidden=!item.original;$('native').hidden=!item.native;
+  if(item.reference)$('ref').src='references/'+item.code+'.webp';$('ref').alt=item.name+'设计稿';$('fullRef').href=item.original; $('native').href='models/'+item.file+'.blend';$('localGlb').href='models/'+item.file+'.glb';
 }
 function refresh(){clearObserver();sync();update3D();}
 function syncControls(){
@@ -219,5 +242,9 @@ buttons($('groups'),['全部',...groups].map(value=>({value,label:value})),value
   for(const button of $('assets').children)button.hidden=value!=='全部'&&catalog.find(a=>a.id===Number(button.dataset.value)).group!==value;
 });
 mark($('groups'),'全部');
-buttons($('assets'),catalog.map(a=>({value:a.id,label:a.name,src:'renders/elements/'+a.code+'.jpg'})),v=>{id=Number(v);focusPoint=false;refresh();});
+buttons($('assets'),catalog.map(a=>({value:a.id,label:a.name,src:'renders/elements/'+a.code+'.jpg'})),v=>{
+  id=Number(v);focusPoint=false;refresh();
+  if($('stage').getBoundingClientRect().bottom<30)$('stage').scrollIntoView({block:'start'});
+});
+$('motionMovie').hidden=!window.hamletMovie;
 syncControls();refresh();

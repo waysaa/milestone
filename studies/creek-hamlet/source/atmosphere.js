@@ -130,8 +130,8 @@ export function atmosphere(session,life){
   }
   world.traverse(o=>{if(!o.isMesh)return;
     const name=o.userData.name||o.name,tag=name.split(/\s|•/)[0];
-    if(['164','169','8','7','70','75'].includes(tag))forKind(o,'tree');else if(tag==='15')forKind(o,'reed');
-    else if(['61','3','4','63','5','65','67'].includes(tag))forKind(o,'crop');else if(tag==='12')forKind(o,'fire');
+    if(((Number(tag)>=164&&Number(tag)<=177)||['8','7','68','69','70','75','81'].includes(tag)))forKind(o,'tree');else if(tag==='15')forKind(o,'reed');
+    else if(['61','3','4','63','5','6','62','64','65','66','67','71'].includes(tag))forKind(o,'crop');else if(tag==='12')forKind(o,'fire');
     else if(name.startsWith('Water'))forKind(o,'water');
     else if(name.includes('bank stones'))forKind(o,'tuft');else if(name.includes('meadow, paths'))forKind(o,'ground');
   });

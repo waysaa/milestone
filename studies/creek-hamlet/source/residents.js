@@ -1,4 +1,7 @@
 import * as T from 'three';
+import {poseWorker,schedule} from './worker-motion.js';
+import {wildlife} from './wildlife.js';
+import marketJobs from './market-jobs.json';
 const {sin,cos,PI,abs}=Math;
 const smooth=(v,a,b)=>T.MathUtils.smoothstep(v,a,b);
 const mix=T.MathUtils.lerp;
@@ -15,10 +18,11 @@ function skeletonFor(type){
   }
   joint('root',0,0,0);
   if(type==='villager'){
-    joint('torso',0,.89,0);joint('head',0,1.28,0,'torso');
+    joint('pelvis',0,.587,0);joint('torso',0,.89,0,'pelvis');joint('head',0,1.28,0,'torso');
     for(const side of [-1,1]){
       joint('arm'+side,side*.158,1.17,0,'torso');joint('elbow'+side,side*.215,.914,0,'arm'+side);
-      joint('leg'+side,side*.093,.587,0);joint('knee'+side,side*.093,.347,0,'leg'+side);
+      joint('wrist'+side,side*.228,.718,.018,'elbow'+side);
+      joint('leg'+side,side*.093,.587,0,'pelvis');joint('knee'+side,side*.093,.347,0,'leg'+side);joint('ankle'+side,side*.093,.100,0,'knee'+side);
     }
   }else{
     const sheep=type==='43',dog=type==='dog',bird=type==='45';
@@ -36,19 +40,24 @@ function skeletonFor(type){
   }
   return {joints,byName};
 }
-function weights(type,x,y,z,r,g,b){
+function weights(type,x,y,z,region){
   const side=x<0?-1:1;
   if(type==='villager'){
-    const cloth=y>=.49 && y<1.29 && (g>r*.65 || (r<.55&&g<.135));
-    const sleeve=cloth&&x<-.157&&y>1.035&&y<1.265;
-    if(cloth&&!sleeve)return ['root','torso',smooth(y,.83,1.04)];
-    if(y>.57 && y<1.268 && (sleeve || abs(x)>.138)){
-      const upper=smooth(y,.84,.97);
-      return ['elbow'+side,'arm'+side,upper];
+    if(region===5)return ['torso','head',1];
+    if(region===1||region===2){
+      const side=region===1?-1:1;
+      if(y<.77)return ['wrist'+side,'elbow'+side,smooth(y,.685,.765)];
+      if(y>1.14)return ['arm'+side,'torso',smooth(y,1.16,1.265)*(1-smooth(abs(x),.14,.20))];
+      return ['elbow'+side,'arm'+side,smooth(y,.84,.98)];
     }
-    if(y<.56){return ['knee'+side,'leg'+side,smooth(y,.29,.39)];}
-    if(y<.89)return ['root','leg'+side,(1-smooth(y,.56,.78))*.45];
-    return ['torso','head',smooth(y,1.25,1.34)];
+    if(region===3||region===4){
+      const side=region===3?-1:1;
+      if(y<.155)return ['ankle'+side,'knee'+side,smooth(y,.08,.155)];
+      if(y>.46)return ['leg'+side,'pelvis',smooth(y,.49,.65)];
+      return ['knee'+side,'leg'+side,smooth(y,.285,.394)];
+    }
+    if(y<.68)return ['pelvis','leg'+side,.16*(1-smooth(y,.52,.68))*smooth(abs(x),.03,.16)];
+    return ['pelvis','torso',smooth(y,.79,.997)];
   }
   if(type==='dog'||type==='43'){
     const dog=type==='dog';
@@ -69,18 +78,56 @@ function bindActor(mesh,type){
   const {joints,byName}=skeletonFor(type);
   let geometry=rigGeometry.get(mesh.geometry);
   if(!geometry){
-    geometry=mesh.geometry.clone();const p=geometry.attributes.position,c=geometry.attributes.color;
+    geometry=mesh.geometry.clone();const p=geometry.attributes.position,region=geometry.getAttribute('_region');
+    if(type==='villager'&&!region)throw Error('Missing authored resident body regions');
     const indices=new Uint16Array(p.count*4),w=new Float32Array(p.count*4);
     for(let i=0;i<p.count;i++){
-      const [a,b,t]=weights(type,p.getX(i),p.getY(i),p.getZ(i),c.getX(i),c.getY(i),c.getZ(i));
+      const [a,b,t]=weights(type,p.getX(i),p.getY(i),p.getZ(i),region?Math.round(region.getX(i)):-1);
       indices[i*4]=byName[a].index;indices[i*4+1]=byName[b].index;w[i*4]=1-t;w[i*4+1]=t;
     }
     geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(w,4));rigGeometry.set(mesh.geometry,geometry);
   }
-  const body=new T.SkinnedMesh(geometry,mesh.material);body.add(joints[0].bone);body.bind(new T.Skeleton(joints.map(j=>j.bone)));body.castShadow=body.receiveShadow=true;body.frustumCulled=false;
+  const body=new T.SkinnedMesh(geometry,mesh.material);body.add(joints[0].bone);body.bind(new T.Skeleton(joints.map(j=>j.bone)));body.castShadow=body.receiveShadow=true;body.geometry.computeBoundingSphere();
+  body.boundingSphere=body.geometry.boundingSphere.clone();body.boundingSphere.radius+=.85;
   const root=new T.Group();root.position.copy(mesh.position);root.quaternion.copy(mesh.quaternion);root.scale.copy(mesh.scale);root.name=mesh.name;root.userData.sourceGeometry=mesh.geometry;
   mesh.parent.add(root);mesh.removeFromParent();root.add(body);
   return {root,body,b:Object.fromEntries(joints.map(j=>[j.bone.name,j.bone])),start:root.position.clone(),yaw:root.rotation.y,type};
+}
+// Use the same rig across the village. Dyed tunics share all geometry except the colour buffer.
+const tunics=new Map();
+const dyes=[[1,1,1],[1.38,.72,.66],[.62,.88,1.64],[.90,.72,1.24],[1.22,1.04,.66]];
+function dress(actor,index){
+  const tone=index%dyes.length;
+  if(!tone)return;
+  const original=actor.body.geometry;
+  if(!tunics.has(tone)){
+    const geometry=new T.BufferGeometry();
+    geometry.setIndex(original.index);
+    for(const [key,attribute] of Object.entries(original.attributes))geometry.setAttribute(key,attribute);
+    const color=original.attributes.color.clone(),region=original.getAttribute('_region'),c=dyes[tone];
+    for(let i=0;i<color.count;i++){
+      const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+      if(region.getX(i)<=2&&g>r*.72&&b<g*.65){
+        color.setXYZ(i,Math.min(1,r*c[0]),Math.min(1,g*c[1]),Math.min(1,b*c[2]));
+      }
+    }
+    geometry.setAttribute('color',color);tunics.set(tone,geometry);
+  }
+  actor.body.geometry=tunics.get(tone);
+}
+function tradeGoods(actor,number){
+  const pottery=[129,130,133,134,135].includes(number);
+  const fiber=[136,137,138,141].includes(number);
+  const fish=[126,127,128].includes(number);
+  const colors={122:0xcdab61,123:0x8e9c57,124:0xc07d56,125:0xa28353,131:0xe1bc72,132:0xcf9c52,140:0x8b8881};
+  const material=new T.MeshStandardMaterial({color:pottery?0xb77651:fiber?0xc8a878:fish?0x869b95:(colors[number]??0xbb9163),flatShading:true});
+  const geo=pottery?new T.LatheGeometry([[.045,0],[.076,.025],[.086,.089],[.055,.132],[.048,.148],[.041,.142],[.047,.112]].map(([x,y])=>new T.Vector2(x,y)),10)
+    :fiber?new T.TorusGeometry(.065,.024,5,10):new T.IcosahedronGeometry(.088,0);
+  const goods=new T.Mesh(geo,material);
+  if(fish)goods.scale.set(1.70,.52,.72);
+  if(number===140||number===131)goods.scale.set(1.12,.63,.84);
+  goods.position.set(.004,-.027,.051);
+  goods.castShadow=true;actor.b.wrist1.add(goods);actor.goods=goods;
 }
 function curve(coords){
   const p=coords.map(([x,z])=>V(x,0,z));return new T.CatmullRomCurve3(p,false,'centripetal');
@@ -102,16 +149,10 @@ const jobs=[
   {task:'stir',finish:'hang',points:[[12.12,-1.08],[12.95,-.88],[13.78,-.85],[14.44,-1.11],[14.75,-1.72],[14.70,-2.25]],face:[[11.94,-1.78],[14.13,-2.40]],wait:6.2,pace:.48,offset:2},
   {task:'weave',points:[[-12.25,-1.09],[-12.46,-1.38],[-12.93,-1.54],[-13.47,-1.58],[-13.72,-1.79]],face:[[-12.03,-.72],[-13.72,-2.78]],wait:5.8,pace:.52,offset:1}
 ];
-function schedule(c,t,speed,rest){
-  const travel=c.getLength()/speed,loop=2*(rest+travel),p=((t%loop)+loop)%loop;
-  if(p<rest)return {u:0,sign:1,walk:0,hold:0};
-  if(p<rest+travel)return {u:(p-rest)/travel,sign:1,walk:Math.min(1,(p-rest)*5,(rest+travel-p)*5),hold:-1};
-  if(p<2*rest+travel)return {u:1,sign:-1,walk:0,hold:1};
-  return {u:1-(p-2*rest-travel)/travel,sign:-1,walk:Math.min(1,(p-2*rest-travel)*5,(loop-p)*5),hold:-1};
-}
 const pos=V(),tan=V();
 function faceDirection(actor,angle,dt){
-  const diff=Math.atan2(sin(angle-actor.yaw),cos(angle-actor.yaw));actor.yaw+=diff*Math.min(1,dt*7);
+  const diff=Math.atan2(sin(angle-actor.yaw),cos(angle-actor.yaw));actor.lookAhead=T.MathUtils.clamp(diff,-.85,.85);
+  actor.yaw+=dt>0?T.MathUtils.clamp(diff*(1-Math.exp(-6.4*dt)),-4.7*dt,4.7*dt):actor.initialized?0:diff;actor.initialized=true;
   actor.root.rotation.y=actor.yaw;
 }
 function follow(actor,t,dt){
@@ -128,10 +169,10 @@ function addBasket(actor){
     const m=new T.Mesh(new T.CylinderGeometry(top,base,height,10),mat);m.position.y=y;basket.add(m);m.castShadow=true;
   }
   const grain=new T.Mesh(new T.SphereGeometry(.142,8,4),new T.MeshStandardMaterial({color:0xe2b75b,flatShading:true}));
-  grain.scale.y=.39;grain.position.y=.101;basket.add(grain);basket.position.set(0,.865,.257);actor.b.torso.add(basket);basket.position.y-=.89;
+  actor.grain=grain;grain.scale.y=.39;grain.position.y=.101;basket.add(grain);basket.position.set(0,.865,.257);actor.b.torso.add(basket);basket.position.y-=.89;
 }
 function handTool(a){
-  const kind=a.job.task;if(kind==='carry')return;
+  const kind=a.job.task;if(kind==='carry'||kind==='trade')return;
   const tool=new T.Group(),wood=new T.MeshStandardMaterial({color:0xa76d39,flatShading:true});
   const cylinder=(radius,length,material)=>new T.Mesh(new T.CylinderGeometry(radius,radius*.88,length,7),material);
   if(kind==='stir'||kind==='harvest'){
@@ -145,32 +186,7 @@ function handTool(a){
     const vessel=new T.Mesh(new T.LatheGeometry([new T.Vector2(.060,0),new T.Vector2(.103,.038),new T.Vector2(.107,.098),new T.Vector2(.077,.143),new T.Vector2(.056,.147),new T.Vector2(.058,.102),new T.Vector2(.049,.054)],10),clay);
     clay.side=T.DoubleSide;vessel.position.y=-.05;tool.add(vessel);
   }
-  a.b.elbow1.add(tool);tool.position.set(.012,-.228,.034);tool.traverse(o=>{if(o.isMesh)o.castShadow=true;});a.tool=tool;
-}
-function poseWorker(a,t,dt){
-  const v=follow(a,t,dt),g=a.b,phase=t*(a.job.pace/.64)*5.55+a.index;
-  const walk=v.walk,still=1-walk,swing=sin(phase)*walk,work=(.5+.5*sin(2.15*t+a.index))*still;
-  const task=a.job.task;
-  if(a.tool)a.tool.visible=task==='clay'||task==='harvest'||(v.hold===0);
-  g.root.position.y=.019*abs(sin(phase))*walk+.006*sin(t*2+a.index);
-  g.torso.rotation.x=.035+.045*walk+(task==='harvest'?.55:task==='clay'?.20:.1)*work;
-  g.torso.rotation.y=.07*swing+(task==='stir'?.14*sin(t*2)*still:0);
-  g.head.rotation.x=-g.torso.rotation.x*.47+.08*work;g.head.rotation.y=sin(t*1.15+a.index)*(.07+.20*still);
-  for(const side of [-1,1]){
-    const leg=g['leg'+side],knee=g['knee'+side],arm=g['arm'+side],elbow=g['elbow'+side];
-    leg.rotation.x=-side*swing*.60;knee.rotation.x=.54*Math.max(0,-side*cos(phase))*walk;
-    const carrying=task==='carry';arm.rotation.x=carrying?-.64:side*swing*.48;arm.rotation.z=side*.052;
-    elbow.rotation.x=carrying?-.82:-.12-.18*Math.max(0,-side*swing);
-    if(carrying){arm.rotation.z=-side*.12;continue;}
-    if(a.job.finish==='hang'&&v.hold===1){
-      arm.rotation.x=-1.85-.19*sin(2.6*t+side*.25);elbow.rotation.x=-.45+.10*sin(2.6*t);
-    }else if(task==='weave'||task==='clay'){
-      arm.rotation.x-=still*(.70+.22*sin(3*t+side*.9));elbow.rotation.x-=still*(.53-.22*sin(3*t+side*.9));
-    }else if(task==='harvest'||side===1){
-      arm.rotation.x-=still*(.40+.47*work);elbow.rotation.x-=still*(.46-.18*work);
-      if(task==='stir')arm.rotation.z+=.20*still*sin(2*t);
-    }
-  }
+  a.b.wrist1.add(tool);tool.position.set(.001,-.032,.016);tool.traverse(o=>{if(o.isMesh)o.castShadow=true;});a.tool=tool;
 }
 function river(x){return 3.41-1.06*sin(.34*x+.2)-.075*x-.36/(1+Math.exp(x+1));}
 function animal(a,t,dt,wet){
@@ -203,11 +219,13 @@ export function populate(world){
   const actors=[],counts={};const original=[];world.traverse(o=>{if(o.isMesh)original.push(o);});
   for(const mesh of original){
     const type=(mesh.userData.name||mesh.name).split(/\s|•/)[0];
-    if(!['villager','dog','43','45','82'].includes(type))continue;
+    if(!['villager','dog','43','45','82'].includes(type)){
+      const animal=wildlife(mesh,type);if(animal)actors.push(animal);continue;
+    }
     const a=bindActor(mesh,type);a.index=counts[type]||0;counts[type]=a.index+1;
     const sx=a.start.x,sz=a.start.z;
     if(type==='villager'){
-      a.job=jobs[a.index];if(a.job.task==='carry')addBasket(a);else handTool(a);
+      a.index=mesh.userData.residentId??a.index;dress(a,a.index);a.job=jobs[a.index]??marketJobs[a.index-jobs.length];if(a.job.task==='carry')addBasket(a);else if(a.job.task==='trade')tradeGoods(a,122+a.index-jobs.length);else handTool(a);
     }else if(type==='dog'){
       a.job={points:[[-2.52,1.19],[-2.04,1.17],[-1.78,.13],[-1.79,-.88],[-1.36,-1.43],[.07,-1.58]],face:[[-2.86,.68],[1.1,-1.7]],pace:.72,wait:2.7,offset:2.8};
     }else if(type==='82')a.lane=sz-river(sx);
@@ -217,5 +235,5 @@ export function populate(world){
     }
     if(a.job)a.path=curve(a.job.points);actors.push(a);
   }
-  return {actors,tick(time,dt,wet=0){for(const a of actors)if(a.type==='villager')poseWorker(a,time,dt);else animal(a,time,dt,wet);}};
+  return {actors,tick(time,dt,wet=0){for(const a of actors)if(a.tick)a.tick(time);else if(a.type==='villager')poseWorker(a,time,follow(a,time,dt),deck);else animal(a,time,dt,wet);}};
 }

@@ -1,0 +1,1418 @@
+[
+  {
+    "number": 1,
+    "kind": "shelter",
+    "name": "原始居所",
+    "category": "homes",
+    "image": "designs/homes/001-shelter.png",
+    "sha256": "ade0e37f773795c96281aa4e025628cbb827858bdbe9e5477ff54235cca75200"
+  },
+  {
+    "number": 2,
+    "kind": "person",
+    "name": "新村民",
+    "category": "residents",
+    "image": "designs/residents/002-person.png",
+    "sha256": "5ca972bbff1d0bbb92687dfc5037b576a720cb3c0c9f18982087fcd7d21b0790"
+  },
+  {
+    "number": 3,
+    "kind": "vegetables",
+    "name": "混种菜园",
+    "category": "landscape",
+    "image": "designs/landscape/003-vegetables.png",
+    "sha256": "4335c1f69df2df64e0d2201d5963b2473fed20d015bbdb687c98596614489ebe"
+  },
+  {
+    "number": 4,
+    "kind": "rice",
+    "name": "溪畔稻田",
+    "category": "landscape",
+    "image": "designs/landscape/004-rice.png",
+    "sha256": "9fce6610e8a7e5e26e6c7c670dc2b9415107c147bb36c981640c7b3d53077792"
+  },
+  {
+    "number": 5,
+    "kind": "flowers",
+    "name": "野花甸",
+    "category": "landscape",
+    "image": "designs/landscape/005-flowers.png",
+    "sha256": "94c3575fa880b1d8c38c998bf49abc9ed24904998dc6b7534dafd80bd883f249"
+  },
+  {
+    "number": 6,
+    "kind": "herbs",
+    "name": "芳香药草",
+    "category": "landscape",
+    "image": "designs/landscape/006-herbs.png",
+    "sha256": "c3de7122cdffa33def848d686df6d68d321f95c5f2f5020a49ba3d658b16e543"
+  },
+  {
+    "number": 7,
+    "kind": "berries",
+    "name": "浆果灌丛",
+    "category": "landscape",
+    "image": "designs/landscape/007-berries.png",
+    "sha256": "b70a679e4747795fb1ca532e828af721a9009f1e5d5ff9165b5d1a1a39882e8c"
+  },
+  {
+    "number": 8,
+    "kind": "orchard",
+    "name": "野生果树",
+    "category": "landscape",
+    "image": "designs/landscape/008-orchard.png",
+    "sha256": "3475b075ef0e2b5eb5816d72b81086a2513160d7335e627234b71ecea173572e"
+  },
+  {
+    "number": 9,
+    "kind": "drying",
+    "name": "谷草晾晒架",
+    "category": "props",
+    "image": "designs/props/009-drying.png",
+    "sha256": "b8cad900d06c4efe16661953aab5ba8f9290b04a3fea67f8e3f98b8d2267360f"
+  },
+  {
+    "number": 10,
+    "kind": "pottery",
+    "name": "河泥制陶处",
+    "category": "props",
+    "image": "designs/props/010-pottery.png",
+    "sha256": "824c7a523ff38a1672b1766984653189eba623908f4a5f20b53fc9fcee2e764f"
+  },
+  {
+    "number": 11,
+    "kind": "baskets",
+    "name": "藤篮编织处",
+    "category": "props",
+    "image": "designs/props/011-baskets.png",
+    "sha256": "219b18e67e01fcbc170fae1de4d41d24e72b65529a595b24bfdd4cf5ff43c42b"
+  },
+  {
+    "number": 12,
+    "kind": "fire",
+    "name": "炊煮篝火",
+    "category": "props",
+    "image": "designs/props/012-fire.png",
+    "sha256": "2e0c82d9efe98ebafcc635c760cd9b8697af99f8318316af8b69e371b845279f"
+  },
+  {
+    "number": 13,
+    "kind": "stones",
+    "name": "刻痕记事石",
+    "category": "props",
+    "image": "designs/props/013-stones.png",
+    "sha256": "d3de16e9b8af291dc8df812f2f10ce62efbdf0f0fc8a2e7bc25f13ea0913068b"
+  },
+  {
+    "number": 14,
+    "kind": "mushrooms",
+    "name": "林下菌菇",
+    "category": "landscape",
+    "image": "designs/landscape/014-mushrooms.png",
+    "sha256": "2ef51ba46d9ed41c7a4385365bb55397502d7313dda18e64ff2c2d5f285429b7"
+  },
+  {
+    "number": 15,
+    "kind": "reeds",
+    "name": "河岸芦苇",
+    "category": "landscape",
+    "image": "designs/landscape/015-reeds.png",
+    "sha256": "8119cdef660537127f2378eb277e1c6332605007f2020e595cce982f9e099bb9"
+  },
+  {
+    "number": 16,
+    "kind": "grainMill",
+    "name": "原始研磨棚",
+    "category": "buildings",
+    "image": "designs/buildings/016-grainMill.png",
+    "sha256": "158ce16e94af8771ba2fbda4cf6be2620ef0a3ed0f52f49376f325cf9e532772"
+  },
+  {
+    "number": 17,
+    "kind": "communalGranary",
+    "name": "公共谷仓",
+    "category": "buildings",
+    "image": "designs/buildings/017-communalGranary.png",
+    "sha256": "125f42f0aa1a9d13743165f80eb8846b225b6387a97b7839e7deb0bd74ba86af"
+  },
+  {
+    "number": 18,
+    "kind": "granary",
+    "name": "架高苇编谷仓",
+    "category": "buildings",
+    "image": "designs/buildings/018-granary.png",
+    "sha256": "e98ecca39fa246881000021d4da4a1aec6cfc82438e6af0663d9e66fa614f83f"
+  },
+  {
+    "number": 19,
+    "kind": "kilnHut",
+    "name": "泥窑棚",
+    "category": "buildings",
+    "image": "designs/buildings/019-kilnHut.png",
+    "sha256": "da31676ddf6e762e80e6633272290fbdf4346d5583470fc1e98520aef8608f60"
+  },
+  {
+    "number": 20,
+    "kind": "loomHut",
+    "name": "立架织布棚",
+    "category": "buildings",
+    "image": "designs/buildings/020-loomHut.png",
+    "sha256": "d37265bd5cb00cafb82650e537cb7c954f8aa7f97deae45f0c0cb2fabcdce61f"
+  },
+  {
+    "number": 21,
+    "kind": "kitchen",
+    "name": "共炊草棚",
+    "category": "buildings",
+    "image": "designs/buildings/021-kitchen.png",
+    "sha256": "cc1f477ec70f7de641d343bad5914a9d273300fc0d44fcfbfe2d0be70fdd7cfe"
+  },
+  {
+    "number": 22,
+    "kind": "meetingHouse",
+    "name": "议事长屋",
+    "category": "buildings",
+    "image": "designs/buildings/022-meetingHouse.png",
+    "sha256": "4013bfd9434d9d29eb34eb47a32ebebbbac33db5a90363812cc052927933b9f4"
+  },
+  {
+    "number": 23,
+    "kind": "toolHut",
+    "name": "石器工棚",
+    "category": "buildings",
+    "image": "designs/buildings/023-toolHut.png",
+    "sha256": "c407795b0a27500352d524e2c5c3279891fb4c2ec1f319e632565c05df105a29"
+  },
+  {
+    "number": 24,
+    "kind": "healingHut",
+    "name": "草药照料棚",
+    "category": "buildings",
+    "image": "designs/buildings/024-healingHut.png",
+    "sha256": "eaebaebb377caabe12d9bc6157ff678d65fffd6fbd08a26fe9f6d8b4ad061bd9"
+  },
+  {
+    "number": 25,
+    "kind": "hideHut",
+    "name": "兽皮处理棚",
+    "category": "buildings",
+    "image": "designs/buildings/025-hideHut.png",
+    "sha256": "1909fb286448c67efe8e49f6ce3f7f73db05f4ac6b0709932f3862b9158fb071"
+  },
+  {
+    "number": 26,
+    "kind": "flume",
+    "name": "架木导水槽",
+    "category": "waterfront",
+    "image": "designs/waterfront/026-flume.png",
+    "sha256": "793be5ec9f65a9aa0b5e00722da3602730b2a6d6e0bf2a18bc7d977125f78d8a"
+  },
+  {
+    "number": 27,
+    "kind": "irrigation",
+    "name": "浅土引水沟",
+    "category": "waterfront",
+    "image": "designs/waterfront/027-irrigation.png",
+    "sha256": "7a64aa4188b626c0bd116d7c1869dca3b1a1194124529c63b5046fb7d20caf44"
+  },
+  {
+    "number": 28,
+    "kind": "waterSteps",
+    "name": "取水石阶",
+    "category": "waterfront",
+    "image": "designs/waterfront/028-waterSteps.png",
+    "sha256": "4f5bc654b906a298bc3d4725c78e55762e7c0a86f4ed597bd9f9cf47b0b555cb"
+  },
+  {
+    "number": 29,
+    "kind": "laundry",
+    "name": "浣洗石台",
+    "category": "waterfront",
+    "image": "designs/waterfront/029-laundry.png",
+    "sha256": "074c5baa6dad7ce3545280bb8c7751cd982d70022ac6b090c27d0b9e1e0ff3cc"
+  },
+  {
+    "number": 30,
+    "kind": "clothesline",
+    "name": "衣物晾绳",
+    "category": "props",
+    "image": "designs/props/030-clothesline.png",
+    "sha256": "a4d489606e47d312b879d70b48602a0502ac5780bde02dc1ded482b9c1a14000"
+  },
+  {
+    "number": 31,
+    "kind": "fishingNet",
+    "name": "渔网晒架",
+    "category": "waterfront",
+    "image": "designs/waterfront/031-fishingNet.png",
+    "sha256": "585e1661c2bcb2f3c48d094f27f63414b16e157ff4b9a61cc4632b6c2be89059"
+  },
+  {
+    "number": 32,
+    "kind": "fishTrap",
+    "name": "鱼篓陷阱",
+    "category": "waterfront",
+    "image": "designs/waterfront/032-fishTrap.png",
+    "sha256": "9f03b8f82d0d37bd550f4bf94358f322be5948c6e37e9feb0b9ec17246a720fd"
+  },
+  {
+    "number": 33,
+    "kind": "fishWeir",
+    "name": "编枝鱼梁",
+    "category": "waterfront",
+    "image": "designs/waterfront/033-fishWeir.png",
+    "sha256": "c2a16cc19afa9df9971acf1a1e040e983b34b3ab2259d158cef13eddde86a099"
+  },
+  {
+    "number": 34,
+    "kind": "boatRepair",
+    "name": "独木舟修理架",
+    "category": "waterfront",
+    "image": "designs/waterfront/034-boatRepair.png",
+    "sha256": "6df2a42e7e61c52835573f785452c96e781e1d9b3b60f46a9e3855c159060218"
+  },
+  {
+    "number": 35,
+    "kind": "gardenFence",
+    "name": "菜园编枝矮篱",
+    "category": "props",
+    "image": "designs/props/035-gardenFence.png",
+    "sha256": "27f7d32b3b71c36ad4d0d7b03216936e7119b57d684443e189984408e37c5851"
+  },
+  {
+    "number": 36,
+    "kind": "corral",
+    "name": "编枝畜栏",
+    "category": "props",
+    "image": "designs/props/036-corral.png",
+    "sha256": "99c775496cd0c5c44e0e57d13fdaaabc881a3c435ae88188fb4b076253e30def"
+  },
+  {
+    "number": 37,
+    "kind": "stoneWall",
+    "name": "松石矮垣",
+    "category": "props",
+    "image": "designs/props/037-stoneWall.png",
+    "sha256": "8685601184f929f0ef47167125b476f2bb70d2bfbf6ac1faf4261b5a0a530f0a"
+  },
+  {
+    "number": 38,
+    "kind": "gate",
+    "name": "枝条栅门",
+    "category": "props",
+    "image": "designs/props/038-gate.png",
+    "sha256": "aa586d346fc5cd3428f65930fe1c45b331120f3950b27fffff8e64e61de946d8"
+  },
+  {
+    "number": 39,
+    "kind": "feeder",
+    "name": "饲草架",
+    "category": "props",
+    "image": "designs/props/039-feeder.png",
+    "sha256": "661e8c09e095fdf7a6bd7f48c3f2ba1ca7a69ac8ec95204ff362ff6904191ff1"
+  },
+  {
+    "number": 40,
+    "kind": "trough",
+    "name": "半木饮水槽",
+    "category": "props",
+    "image": "designs/props/040-trough.png",
+    "sha256": "f4f16dcd21898cdce74ec53d77f070c917ab6d85d24fecdda230c68d7af5acbe"
+  },
+  {
+    "number": 41,
+    "kind": "haystack",
+    "name": "草垛",
+    "category": "props",
+    "image": "designs/props/041-haystack.png",
+    "sha256": "6fcdadf145c12d24861fc3a926989853f07a802410abafb72cef35a822014d07"
+  },
+  {
+    "number": 42,
+    "kind": "bedding",
+    "name": "干草卧窝",
+    "category": "props",
+    "image": "designs/props/042-bedding.png",
+    "sha256": "8237ca727c9fa051346e33d4bb0499dd9d0d9dea6231774811acfb58545b5ef8"
+  },
+  {
+    "number": 43,
+    "kind": "sheep",
+    "name": "绵羊",
+    "category": "animals",
+    "image": "designs/animals/043-sheep.png",
+    "sha256": "387eb600b37a6ed25c4bfa42ad0da4a407164010ca49e92bfa2fce19a4b9657a"
+  },
+  {
+    "number": 44,
+    "kind": "pig",
+    "name": "小猪",
+    "category": "animals",
+    "image": "designs/animals/044-pig.png",
+    "sha256": "699eaa7b67297455256ea504bd7e13c3ed33e9ef3c6d9b92ba25f4a97594a3af"
+  },
+  {
+    "number": 45,
+    "kind": "chicken",
+    "name": "原鸡",
+    "category": "animals",
+    "image": "designs/animals/045-chicken.png",
+    "sha256": "0256c06bd180ba2305c2d4b44334c215b3029f115a08ff6e35d4068f447a415b"
+  },
+  {
+    "number": 46,
+    "kind": "cow",
+    "name": "黄牛",
+    "category": "animals",
+    "image": "designs/animals/046-cow.png",
+    "sha256": "7a839c3f642418a15cdfd421ef1d8ab3139786de07f9ef2a1dab89d28f6b5df2"
+  },
+  {
+    "number": 47,
+    "kind": "horse",
+    "name": "矮马",
+    "category": "animals",
+    "image": "designs/animals/047-horse.png",
+    "sha256": "6424fe552515172f482de13dc3293fa0156235bb2c1f44602058adafa722cacd"
+  },
+  {
+    "number": 48,
+    "kind": "donkey",
+    "name": "灰驴",
+    "category": "animals",
+    "image": "designs/animals/048-donkey.png",
+    "sha256": "96f87f2d901967e658ee904d8e7dc733d972ed4b20149cfd9faa0e3f624807bd"
+  },
+  {
+    "number": 49,
+    "kind": "dog",
+    "name": "村犬",
+    "category": "animals",
+    "image": "designs/animals/049-dog.png",
+    "sha256": "b571893d2012a25b5b80e51f56c467a5d690d4b1d0485e1610ed8829689fdb4f"
+  },
+  {
+    "number": 50,
+    "kind": "deer",
+    "name": "林鹿",
+    "category": "animals",
+    "image": "designs/animals/050-deer.png",
+    "sha256": "2b82317a1ed150b29ef4dc458b2b0f76154e709846f83f1f98cc2bbca3a9c82d"
+  },
+  {
+    "number": 51,
+    "kind": "fox",
+    "name": "赤狐",
+    "category": "animals",
+    "image": "designs/animals/051-fox.png",
+    "sha256": "4c1d51c91aa66e4dc05d7efb6a34cffdabff6f2e59c9f6fd4cda7a84ff19d72e"
+  },
+  {
+    "number": 52,
+    "kind": "wolf",
+    "name": "灰狼",
+    "category": "animals",
+    "image": "designs/animals/052-wolf.png",
+    "sha256": "3ce6e2a6544a884dc8bc254f59b74855ccadff8d5681c2ce7ec66cfa9767f07d"
+  },
+  {
+    "number": 53,
+    "kind": "grindingStone",
+    "name": "研磨石盘",
+    "category": "props",
+    "image": "designs/props/053-grindingStone.png",
+    "sha256": "aba6ade528a395c3695b65e4858da068641fcc1f9ada8bf89a562581d2a7cb2a"
+  },
+  {
+    "number": 54,
+    "kind": "mortar",
+    "name": "木臼杵台",
+    "category": "props",
+    "image": "designs/props/054-mortar.png",
+    "sha256": "59ac00c34656e559332922ddaaf6ac8a8b9955010b5065dd080e433c7356edcb"
+  },
+  {
+    "number": 55,
+    "kind": "earthOven",
+    "name": "土包烤炉",
+    "category": "props",
+    "image": "designs/props/055-earthOven.png",
+    "sha256": "da219527d4392fb6186b4d6393850ed54b93c235d8156b92d4f990e4857f0f39"
+  },
+  {
+    "number": 56,
+    "kind": "smokingRack",
+    "name": "熏鱼架",
+    "category": "props",
+    "image": "designs/props/056-smokingRack.png",
+    "sha256": "cd18023a516ae41a3df70973871d78ad2e90dd0ac2bda81913d426ba9818c3bd"
+  },
+  {
+    "number": 57,
+    "kind": "groundLoom",
+    "name": "腰机织布架",
+    "category": "props",
+    "image": "designs/props/057-groundLoom.png",
+    "sha256": "b0872ed5012ab6d90b8ff04210ac90b9430617a5ba9afdf6e9e132d62b6e3526"
+  },
+  {
+    "number": 58,
+    "kind": "ropeFrame",
+    "name": "搓绳架",
+    "category": "props",
+    "image": "designs/props/058-ropeFrame.png",
+    "sha256": "0f85b7ece7c37de6025c74f6c463715bebffbd8886e06d1969d17338744cc8c4"
+  },
+  {
+    "number": 59,
+    "kind": "toolRack",
+    "name": "石锄工具架",
+    "category": "props",
+    "image": "designs/props/059-toolRack.png",
+    "sha256": "34199f1e39511e9173c69fe3be8fc358a61a77381d5a328f8e63877871b8d916"
+  },
+  {
+    "number": 60,
+    "kind": "scrapingBeam",
+    "name": "刮皮横木",
+    "category": "props",
+    "image": "designs/props/060-scrapingBeam.png",
+    "sha256": "c8035ee1d856ff9e1181d59c6fbf0c13aa16707907d8e170ab40770300287ee0"
+  },
+  {
+    "number": 61,
+    "kind": "millet",
+    "name": "粟田",
+    "category": "landscape",
+    "image": "designs/landscape/061-millet.png",
+    "sha256": "444a9d7de08c78aeefa23f71fea79b0757f6af851bbace92b5e5c251dd0c6ff1"
+  },
+  {
+    "number": 62,
+    "kind": "wheat",
+    "name": "麦田",
+    "category": "landscape",
+    "image": "designs/landscape/062-wheat.png",
+    "sha256": "5d75aee1fd47b4512cc85a48d9c0c6ed9f92df2ac7a2eb24d6fe6c7af11be874"
+  },
+  {
+    "number": 63,
+    "kind": "flax",
+    "name": "亚麻地",
+    "category": "landscape",
+    "image": "designs/landscape/063-flax.png",
+    "sha256": "32ccee8ff8b65dd0919b7886a2ce88ee7d6bd04eb07e89bef75e348f0394c1a4"
+  },
+  {
+    "number": 64,
+    "kind": "hemp",
+    "name": "麻地",
+    "category": "landscape",
+    "image": "designs/landscape/064-hemp.png",
+    "sha256": "fff4bceccea688cdf9287a05a9229b2b869940ab29fad63308d2fff64b9798c3"
+  },
+  {
+    "number": 65,
+    "kind": "gourd",
+    "name": "葫芦藤架",
+    "category": "landscape",
+    "image": "designs/landscape/065-gourd.png",
+    "sha256": "8d213a4fa36020089a6aafc27ac3d2c9a5d5063da05467993894e305de98e8df"
+  },
+  {
+    "number": 66,
+    "kind": "taro",
+    "name": "芋地",
+    "category": "landscape",
+    "image": "designs/landscape/066-taro.png",
+    "sha256": "a4cfbbc6386f5414fa55167398333015854d91b62a449813006a34870edb1677"
+  },
+  {
+    "number": 67,
+    "kind": "lotus",
+    "name": "莲藕塘",
+    "category": "landscape",
+    "image": "designs/landscape/067-lotus.png",
+    "sha256": "63e0daa85a66b9ac0f7d1b0c9c69b14ac3a8c42a2954b317b92535dafbd9d2ea"
+  },
+  {
+    "number": 68,
+    "kind": "hazel",
+    "name": "榛果灌丛",
+    "category": "landscape",
+    "image": "designs/landscape/068-hazel.png",
+    "sha256": "0a75a3edce01d7df7df8137d952e63bb8549c592bcb311f87792180d48590877"
+  },
+  {
+    "number": 69,
+    "kind": "willow",
+    "name": "垂柳",
+    "category": "landscape",
+    "image": "designs/landscape/069-willow.png",
+    "sha256": "c29e1e5b343418f09c88ee53f72dc2e5c0ea2fba9ee3bf92931710ee5fe6ecbe"
+  },
+  {
+    "number": 70,
+    "kind": "bamboo",
+    "name": "竹丛",
+    "category": "landscape",
+    "image": "designs/landscape/070-bamboo.png",
+    "sha256": "645d3ed372155a5df1f13d466be10e20fd304cca3e7d58e039941bda85616b0a"
+  },
+  {
+    "number": 71,
+    "kind": "fern",
+    "name": "蕨丛",
+    "category": "landscape",
+    "image": "designs/landscape/071-fern.png",
+    "sha256": "51c362766ddb3d5c914dcd1e6b697b7a58f036773b433bc4e6345006ecfd1111"
+  },
+  {
+    "number": 72,
+    "kind": "moss",
+    "name": "苔藓地",
+    "category": "landscape",
+    "image": "designs/landscape/072-moss.png",
+    "sha256": "133e7151371feddbd5d5ba2ee71a6b7e83737bb0ce2659df3bf3cde3cf2f53c0"
+  },
+  {
+    "number": 73,
+    "kind": "fallenLog",
+    "name": "倒木",
+    "category": "landscape",
+    "image": "designs/landscape/073-fallenLog.png",
+    "sha256": "bd4a0ada73202ac767f14d8fa86e30cd94e8f901cd573ee196329e1c1360be79"
+  },
+  {
+    "number": 74,
+    "kind": "hollowStump",
+    "name": "空心树桩",
+    "category": "landscape",
+    "image": "designs/landscape/074-hollowStump.png",
+    "sha256": "81ba3ac27e4efa68e020868c936b5926258208fcf49dbc3c6e0c09a0c2ceed33"
+  },
+  {
+    "number": 75,
+    "kind": "birdNest",
+    "name": "灌木鸟巢",
+    "category": "landscape",
+    "image": "designs/landscape/075-birdNest.png",
+    "sha256": "82ea8ee9b58eaa75f43fe7a8827492c71c5c77c5cd1497dba7a2de4a10bfa1ce"
+  },
+  {
+    "number": 76,
+    "kind": "rockShelter",
+    "name": "山麓岩棚",
+    "category": "landscape",
+    "image": "designs/landscape/076-rockShelter.png",
+    "sha256": "927cb287f60c6cac2d0e6928f3764989ae180ac9ae688e395bf6c1cde1b3947f"
+  },
+  {
+    "number": 77,
+    "kind": "storyCircle",
+    "name": "围坐故事场",
+    "category": "community",
+    "image": "designs/community/077-storyCircle.png",
+    "sha256": "ab2629ea4251746b64be95f20252b4ac5405dd488e9741460aeee2df2026ab61"
+  },
+  {
+    "number": 78,
+    "kind": "ritualPole",
+    "name": "刻木祭仪柱",
+    "category": "community",
+    "image": "designs/community/078-ritualPole.png",
+    "sha256": "ef318754ebefa0d2b7025f045ace0f8e165adf14245d493bfe1a256496db0727"
+  },
+  {
+    "number": 79,
+    "kind": "restMat",
+    "name": "树荫歇脚席",
+    "category": "community",
+    "image": "designs/community/079-restMat.png",
+    "sha256": "0683ae7adc45b9d5b8c3c36f4a3fe6d6b83b9a2fc7fe5cb9c50f1d5e443f3abc"
+  },
+  {
+    "number": 80,
+    "kind": "rootCellar",
+    "name": "覆土根茎地窖",
+    "category": "buildings",
+    "image": "designs/buildings/080-rootCellar.png",
+    "sha256": "03bbc18dd0b3c2283c493826093bbe0b4c1ce1ccd1da6a83251bcff8026f9e85"
+  },
+  {
+    "number": 81,
+    "kind": "beeTree",
+    "name": "树洞蜂巢",
+    "category": "landscape",
+    "image": "designs/landscape/081-beeTree.png",
+    "sha256": "53a863a12dcd09a30f6376b99dd4f5591ad1c6f7d06da977f1b82bc45facc282"
+  },
+  {
+    "number": 82,
+    "kind": "duck",
+    "name": "溪鸭",
+    "category": "animals",
+    "image": "designs/animals/082-duck.png",
+    "sha256": "7eb0244a7fcc7b94385baabda18f390c2e9e43046ffd4dec2011a86a3d402d4e"
+  },
+  {
+    "number": 83,
+    "kind": "rabbit",
+    "name": "野兔",
+    "category": "animals",
+    "image": "designs/animals/083-rabbit.png",
+    "sha256": "5c5a5482a4c4b81bdc90bd1540235f6249b28036b44fc2525faa8cf4029bcc0e"
+  },
+  {
+    "number": 84,
+    "kind": "goose",
+    "name": "白鹅",
+    "category": "animals",
+    "image": "designs/animals/084-goose.png",
+    "sha256": "5669087a9db5a305eaa065eb34d97b68afa95b5833204d1235a170af9299a6dc"
+  },
+  {
+    "number": 85,
+    "kind": "crane",
+    "name": "浅滩鹤",
+    "category": "animals",
+    "image": "designs/animals/085-crane.png",
+    "sha256": "8b729160f843077d73802e4835a4b511406cb0b0f7e9038ddcf10166bd10153f"
+  },
+  {
+    "number": 86,
+    "kind": "threshingFloor",
+    "name": "架高晒谷台",
+    "category": "props",
+    "image": "designs/props/086-threshingFloor.png",
+    "sha256": "29955b4b0db73bd60693cfa59a46d8dfd7a3b487d18e066c07fd1363fc16ed73"
+  },
+  {
+    "number": 87,
+    "kind": "smokehouse",
+    "name": "树皮熏制屋",
+    "category": "buildings",
+    "image": "designs/buildings/087-smokehouse.png",
+    "sha256": "18678d124acf697d1fda4a08e1cc41e40568119c8ed4e984e4964e4a74acdd98"
+  },
+  {
+    "number": 88,
+    "kind": "reedWorkshop",
+    "name": "芦苇编席场",
+    "category": "props",
+    "image": "designs/props/088-reedWorkshop.png",
+    "sha256": "f33a5782b5b4102564170b8815c5ab01f3496415fdfb8e23b407e32694b6039b"
+  },
+  {
+    "number": 89,
+    "kind": "dyeWorkshop",
+    "name": "植物染坊",
+    "category": "props",
+    "image": "designs/props/089-dyeWorkshop.png",
+    "sha256": "e2599f068021a26eb3b1d2991fd5e75c450b1917f5c0f5b3dcfed682f9551c56"
+  },
+  {
+    "number": 90,
+    "kind": "fermentingJars",
+    "name": "发酵陶缸场",
+    "category": "props",
+    "image": "designs/props/090-fermentingJars.png",
+    "sha256": "dcd8172daa67802cbcc54f0022a74a8792a4e17fcd784114eb947c03bc23ba0c"
+  },
+  {
+    "number": 91,
+    "kind": "saltHearth",
+    "name": "盐卤煎煮场",
+    "category": "props",
+    "image": "designs/props/091-saltHearth.png",
+    "sha256": "ec022568048dde204f09795a4829cf6cfe76248221a29fe739bfd45d0aa8c4e8"
+  },
+  {
+    "number": 92,
+    "kind": "logBridge",
+    "name": "原木小桥",
+    "category": "waterfront",
+    "image": "designs/waterfront/092-logBridge.png",
+    "sha256": "d1a4ad9be28debf87f144cc26ef83b726b55005f6bf4f12a63c2d37696b49702"
+  },
+  {
+    "number": 93,
+    "kind": "steppingStones",
+    "name": "涉水汀步",
+    "category": "waterfront",
+    "image": "designs/waterfront/093-steppingStones.png",
+    "sha256": "bf6a80ba4e2552ea19c54c6194675bfac2e4c7cdc50f276fa2ec3a6cd20bd0a0"
+  },
+  {
+    "number": 94,
+    "kind": "wetlandWalk",
+    "name": "湿地栈道",
+    "category": "waterfront",
+    "image": "designs/waterfront/094-wetlandWalk.png",
+    "sha256": "308eaed79b2f21dd62549fd2c83bb0502bb721cb658e26cb15847c54c296b0e1"
+  },
+  {
+    "number": 95,
+    "kind": "canoeLanding",
+    "name": "独木舟码头",
+    "category": "waterfront",
+    "image": "designs/waterfront/095-canoeLanding.png",
+    "sha256": "1abe28c93d729c4c0416b25e07f2889d5cf83efcdc369d31de6fbe7fa4915724"
+  },
+  {
+    "number": 96,
+    "kind": "cargoCanoe",
+    "name": "运输独木舟",
+    "category": "waterfront",
+    "image": "designs/waterfront/096-cargoCanoe.png",
+    "sha256": "efbda9cb118c90e7739d7af04df3cac3bf5defaedbedf9ee462b6555431677ab"
+  },
+  {
+    "number": 97,
+    "kind": "clayPit",
+    "name": "陶泥采集坑",
+    "category": "props",
+    "image": "designs/props/097-clayPit.png",
+    "sha256": "a8eebb6dbcc7877732d37dba0b4c2392819e66a211cda8a3522b05f93c47fb30"
+  },
+  {
+    "number": 98,
+    "kind": "stoneQuarry",
+    "name": "石料采集场",
+    "category": "props",
+    "image": "designs/props/098-stoneQuarry.png",
+    "sha256": "e8c43f67e8657462782098099b977fbef365da9f06fbc7b4dae08279b81b0b51"
+  },
+  {
+    "number": 99,
+    "kind": "woodYard",
+    "name": "柴薪采集场",
+    "category": "props",
+    "image": "designs/props/099-woodYard.png",
+    "sha256": "eb1365eac88840aff6551ca7c281d9a05679265f3129d9838748f744b3ebda2b"
+  },
+  {
+    "number": 100,
+    "kind": "charcoalPit",
+    "name": "覆土烧炭坑",
+    "category": "props",
+    "image": "designs/props/100-charcoalPit.png",
+    "sha256": "ef6a1bb97fb1b6fff7555afe03099c6c9f0c6f134f27bbca296d35d5e034640a"
+  },
+  {
+    "number": 101,
+    "kind": "ochreWorkshop",
+    "name": "赭石颜料工坊",
+    "category": "props",
+    "image": "designs/props/101-ochreWorkshop.png",
+    "sha256": "11f060404600d8b12f584c053be4ef5ff23d83c89239fed56adc0f65c0a629fa"
+  },
+  {
+    "number": 102,
+    "kind": "fishingShelter",
+    "name": "岸钓棚",
+    "category": "buildings",
+    "image": "designs/buildings/102-fishingShelter.png",
+    "sha256": "d002a1a0dd034c73199ff5386657ac10bac927b401f9367e979cd41accf4f3d0"
+  },
+  {
+    "number": 103,
+    "kind": "netMakingHut",
+    "name": "制补渔网棚",
+    "category": "buildings",
+    "image": "designs/buildings/103-netMakingHut.png",
+    "sha256": "70d70e35cc197157e3c962f434f1256de7e4ccff00dbccfa2a63d39ef168b8e3"
+  },
+  {
+    "number": 104,
+    "kind": "fishDryingHut",
+    "name": "通风晒鱼棚",
+    "category": "buildings",
+    "image": "designs/buildings/104-fishDryingHut.png",
+    "sha256": "efb5f896e522cef8568a6c5e9b98c155f862ab9961c797dbe7de8b6025378765"
+  },
+  {
+    "number": 105,
+    "kind": "shellfishHut",
+    "name": "贝蚌采洗棚",
+    "category": "buildings",
+    "image": "designs/buildings/105-shellfishHut.png",
+    "sha256": "e252ab1d7c7d13a9a6010c4a80487f23fe84e277e2381cd0bcd302ed416ba377"
+  },
+  {
+    "number": 106,
+    "kind": "nutCrackingHut",
+    "name": "坚果开壳棚",
+    "category": "buildings",
+    "image": "designs/buildings/106-nutCrackingHut.png",
+    "sha256": "81543535d410a2320972a600ed6703e7d39f4d4a0e0095b9fdb5001646be0711"
+  },
+  {
+    "number": 107,
+    "kind": "oilPressHut",
+    "name": "坚果榨油棚",
+    "category": "buildings",
+    "image": "designs/buildings/107-oilPressHut.png",
+    "sha256": "d5772e7aa4bb4f0f6de8fa644fd0de4ceb92ddce416dbe7b3e85637e304deb19"
+  },
+  {
+    "number": 108,
+    "kind": "doughHut",
+    "name": "和面制坯棚",
+    "category": "buildings",
+    "image": "designs/buildings/108-doughHut.png",
+    "sha256": "d6b7594062f496f6877f324e7d4cd7ea8919e4a4ec01e07dbfcce507928bab47"
+  },
+  {
+    "number": 109,
+    "kind": "brewingHut",
+    "name": "谷饮酿制棚",
+    "category": "buildings",
+    "image": "designs/buildings/109-brewingHut.png",
+    "sha256": "69cc039072e10311025d4694de946862fd9ae9e218d53e5c45d7641de4c317e6"
+  },
+  {
+    "number": 110,
+    "kind": "milkingHut",
+    "name": "挤乳棚",
+    "category": "buildings",
+    "image": "designs/buildings/110-milkingHut.png",
+    "sha256": "20c021158b98fb88fc97f5a8a2f6129318f82364257ca8cb3fc96db337294f38"
+  },
+  {
+    "number": 111,
+    "kind": "cheeseHut",
+    "name": "奶酪凝制棚",
+    "category": "buildings",
+    "image": "designs/buildings/111-cheeseHut.png",
+    "sha256": "40b5f6e862b49f1d87370ca6368bb9e363a97ad70f57d0baf435e6c18f78bfb9"
+  },
+  {
+    "number": 112,
+    "kind": "salveHut",
+    "name": "草药膏调制棚",
+    "category": "buildings",
+    "image": "designs/buildings/112-salveHut.png",
+    "sha256": "f114bb66e9174fbb6fe9a9f3bd849ca4bbc5493b4cbcfb31a008dbe59c0d2893"
+  },
+  {
+    "number": 113,
+    "kind": "sandalHut",
+    "name": "草鞋编制棚",
+    "category": "buildings",
+    "image": "designs/buildings/113-sandalHut.png",
+    "sha256": "fc0f50ac116d4af4ead96e1b20e48b2e658f538ff2f8fd2e9eae96481cf69e36"
+  },
+  {
+    "number": 114,
+    "kind": "bowlHut",
+    "name": "木碗刻制棚",
+    "category": "buildings",
+    "image": "designs/buildings/114-bowlHut.png",
+    "sha256": "74fd3f34c52a3ab712632d53c98713fc58f4bbae52c58ed16d52e1e51493a774"
+  },
+  {
+    "number": 115,
+    "kind": "axeHut",
+    "name": "石斧装柄棚",
+    "category": "buildings",
+    "image": "designs/buildings/115-axeHut.png",
+    "sha256": "0b04d2a09f429522f61467f86d94911ddad7a2e74cb54621e17bdd1facdf6c28"
+  },
+  {
+    "number": 116,
+    "kind": "bambooPipeHut",
+    "name": "竹管制器棚",
+    "category": "buildings",
+    "image": "designs/buildings/116-bambooPipeHut.png",
+    "sha256": "d151f0e6d291a7570f40f428074870a29d6cf9c2bb83ee320db4aef051e8be0c"
+  },
+  {
+    "number": 117,
+    "kind": "barkContainerHut",
+    "name": "树皮容器棚",
+    "category": "buildings",
+    "image": "designs/buildings/117-barkContainerHut.png",
+    "sha256": "7394e73f32920eee4f9b61e477f60662b4b5409e2577720dfbd60777ded8c3f2"
+  },
+  {
+    "number": 118,
+    "kind": "brickDryingHut",
+    "name": "泥坯晾制棚",
+    "category": "buildings",
+    "image": "designs/buildings/118-brickDryingHut.png",
+    "sha256": "9459ee10ead131b028c8eaaf5056956ccc64bd2ef9ad546f0cdffd3834a85ae5"
+  },
+  {
+    "number": 119,
+    "kind": "daubHut",
+    "name": "草泥拌合棚",
+    "category": "buildings",
+    "image": "designs/buildings/119-daubHut.png",
+    "sha256": "102d00ef3cef5abfd732281cc807607e4bb0dfcf516716efcca313e8688f589b"
+  },
+  {
+    "number": 120,
+    "kind": "packFrameHut",
+    "name": "搬运背架棚",
+    "category": "buildings",
+    "image": "designs/buildings/120-packFrameHut.png",
+    "sha256": "f92eb8640108ffd0ca625873ad322b85588dff1520a3e43d23da3a5fb71ee8c6"
+  },
+  {
+    "number": 121,
+    "kind": "ferryShelter",
+    "name": "渡口候舟棚",
+    "category": "buildings",
+    "image": "designs/buildings/121-ferryShelter.png",
+    "sha256": "575ff64a0c3f969ef403536e02491a227e5c4a97738716d8da644c3623a0dda7"
+  },
+  {
+    "number": 122,
+    "kind": "stallGrain",
+    "name": "谷物摊",
+    "category": "market",
+    "image": "designs/market/122-stallGrain.png",
+    "sha256": "5cb1c5875f32b7f819573c76bc33e0f3c40aed59a1cfd8131f06eec2a05c849f"
+  },
+  {
+    "number": 123,
+    "kind": "stallVegetables",
+    "name": "鲜蔬摊",
+    "category": "market",
+    "image": "designs/market/123-stallVegetables.png",
+    "sha256": "a984c89411251079259187a3e36a6ecb5f7de14c9607ece53bff930a2129c120"
+  },
+  {
+    "number": 124,
+    "kind": "stallFruit",
+    "name": "鲜果摊",
+    "category": "market",
+    "image": "designs/market/124-stallFruit.png",
+    "sha256": "30221aa8ad0d8880582b3bc56196ccd46ae00283077c98a1c204e30e5935ba2b"
+  },
+  {
+    "number": 125,
+    "kind": "stallNuts",
+    "name": "坚果摊",
+    "category": "market",
+    "image": "designs/market/125-stallNuts.png",
+    "sha256": "ceaf2498681ea727a58f8cf5927b9201c70f01f50dcb5ed31b06f94342363231"
+  },
+  {
+    "number": 126,
+    "kind": "stallFreshFish",
+    "name": "鲜鱼摊",
+    "category": "market",
+    "image": "designs/market/126-stallFreshFish.png",
+    "sha256": "7ce309bf90bfb8c736424934a76dbaad12e12bf8722e29a471631cbd0a2597d8"
+  },
+  {
+    "number": 127,
+    "kind": "stallDriedFish",
+    "name": "风干鱼摊",
+    "category": "market",
+    "image": "designs/market/127-stallDriedFish.png",
+    "sha256": "58858c2b89810c0f600db102fbc8b8c6deb6fe436ee695e8cfcaf2d710f8a9e7"
+  },
+  {
+    "number": 128,
+    "kind": "stallShellfish",
+    "name": "贝蚌摊",
+    "category": "market",
+    "image": "designs/market/128-stallShellfish.png",
+    "sha256": "2e1afc0ff61865e693204638b07c6dee5f92ae545e4697f55aa3a431a1561718"
+  },
+  {
+    "number": 129,
+    "kind": "stallMeal",
+    "name": "熟食摊",
+    "category": "market",
+    "image": "designs/market/129-stallMeal.png",
+    "sha256": "4f3df126b4b33ce7779dd5435c1b8d73e339a23039263ba6a559b20b6bf9f902"
+  },
+  {
+    "number": 130,
+    "kind": "stallMilk",
+    "name": "鲜乳摊",
+    "category": "market",
+    "image": "designs/market/130-stallMilk.png",
+    "sha256": "040ecb7104e536c4fd38ccc4a88b8719c11fff6943abb88d6d99251202869b14"
+  },
+  {
+    "number": 131,
+    "kind": "stallCheese",
+    "name": "凝乳酪摊",
+    "category": "market",
+    "image": "designs/market/131-stallCheese.png",
+    "sha256": "40538850d7c6f0c029619f3513a3b193d43f9d9ca47a928fe41ef92144b1f8e7"
+  },
+  {
+    "number": 132,
+    "kind": "stallHoney",
+    "name": "蜂蜜摊",
+    "category": "market",
+    "image": "designs/market/132-stallHoney.png",
+    "sha256": "d6f4df2bdd36651ac467cf88173b4f105c0ff3b79cdf02a6e95becbacf087626"
+  },
+  {
+    "number": 133,
+    "kind": "stallOil",
+    "name": "果油摊",
+    "category": "market",
+    "image": "designs/market/133-stallOil.png",
+    "sha256": "66a252a967f98402735d7c59be1eab37d2cb0f96540ae459cc2e2bf340fd62b9"
+  },
+  {
+    "number": 134,
+    "kind": "stallDrinks",
+    "name": "果酿谷饮摊",
+    "category": "market",
+    "image": "designs/market/134-stallDrinks.png",
+    "sha256": "51b23289b5a70237b303ad4a0a9b549fbbc61f596a173c3a916f1d38c6388cd5"
+  },
+  {
+    "number": 135,
+    "kind": "stallPottery",
+    "name": "陶器摊",
+    "category": "market",
+    "image": "designs/market/135-stallPottery.png",
+    "sha256": "6485e6aa0e4aea13c3f720ca936f8705dba0e9674e9779a7b11be36b5a16c75a"
+  },
+  {
+    "number": 136,
+    "kind": "stallTextiles",
+    "name": "织物摊",
+    "category": "market",
+    "image": "designs/market/136-stallTextiles.png",
+    "sha256": "eb33d8828892db392479cb6bad3d0a080424f5695f0d015cd744ecfb254986b2"
+  },
+  {
+    "number": 137,
+    "kind": "stallWoven",
+    "name": "编织物摊",
+    "category": "market",
+    "image": "designs/market/137-stallWoven.png",
+    "sha256": "8596c98481b740aca1158c29412a7c6172a2ec9aab2e67e46739fe39d54af3cb"
+  },
+  {
+    "number": 138,
+    "kind": "stallCordage",
+    "name": "草绳渔网摊",
+    "category": "market",
+    "image": "designs/market/138-stallCordage.png",
+    "sha256": "3394b837f8eb8395c4dc0aced0596c798efdf4b5964641ee923fb1103073ee55"
+  },
+  {
+    "number": 139,
+    "kind": "stallWoodenware",
+    "name": "木器竹器摊",
+    "category": "market",
+    "image": "designs/market/139-stallWoodenware.png",
+    "sha256": "36bb02d3866e141968b3e6a2a702f6e4c77a4a791ea3d6e99d125ffdfcca899b"
+  },
+  {
+    "number": 140,
+    "kind": "stallStoneTools",
+    "name": "石器摊",
+    "category": "market",
+    "image": "designs/market/140-stallStoneTools.png",
+    "sha256": "8e2a363415eb827261a885b44ac597c31812fa0fc5d112cb4f0bbeb44912bfef"
+  },
+  {
+    "number": 141,
+    "kind": "stallSandals",
+    "name": "草鞋摊",
+    "category": "market",
+    "image": "designs/market/141-stallSandals.png",
+    "sha256": "ada2587eae3916ce1b2138f798d830768c4354dc917e575d23db36601ae2e3d5"
+  },
+  {
+    "number": 142,
+    "kind": "shelter-branch",
+    "name": "枝叶斜棚",
+    "category": "homes",
+    "image": "designs/homes/142-shelter-branch.png",
+    "sha256": "8d90fdf7b66b1a96a1a1037911849c5630026b14c15204f6f3364c16a9069b4c"
+  },
+  {
+    "number": 143,
+    "kind": "shelter-hide",
+    "name": "兽皮帐篷",
+    "category": "homes",
+    "image": "designs/homes/143-shelter-hide.png",
+    "sha256": "fe36353602e5f62cd29514a3f54035ff44889f4b0ef14c74b005e5b65efa8ceb"
+  },
+  {
+    "number": 144,
+    "kind": "shelter-earth",
+    "name": "覆土小屋",
+    "category": "homes",
+    "image": "designs/homes/144-shelter-earth.png",
+    "sha256": "c62d596a92eaa5f09ae3271c532e909b5529d30143e729e54af73f48b39f06ad"
+  },
+  {
+    "number": 145,
+    "kind": "shelter-long",
+    "name": "共居长棚",
+    "category": "homes",
+    "image": "designs/homes/145-shelter-long.png",
+    "sha256": "fb3fc1148c5f5c90e4b12bbf6faafe175e55af7dcd0cf3cb64f99212dc971767"
+  },
+  {
+    "number": 146,
+    "kind": "shelter-woven",
+    "name": "编枝风棚",
+    "category": "homes",
+    "image": "designs/homes/146-shelter-woven.png",
+    "sha256": "cf9036f79d02dfa8a1e009abcb50a7cf91ee21c930de99507fe67c698d062598"
+  },
+  {
+    "number": 147,
+    "kind": "landmark-council-original",
+    "name": "议事大屋",
+    "category": "landmarks",
+    "image": "designs/landmarks/147-landmark-council-original.png",
+    "sha256": "8beb0df86b1b0e215b6f0f76e56d81b84fc4312cd086947f2e5c90b561b74c7d"
+  },
+  {
+    "number": 148,
+    "kind": "landmark-ritual-original",
+    "name": "祭仪庭院",
+    "category": "landmarks",
+    "image": "designs/landmarks/148-landmark-ritual-original.png",
+    "sha256": "34a8b9db0db9c9c4deac87003d541fc24560460033f314168768e1d2354eaf0b"
+  },
+  {
+    "number": 149,
+    "kind": "landmark-reed-hall",
+    "name": "双翼苇议棚",
+    "category": "landmarks",
+    "image": "designs/landmarks/149-landmark-reed-hall.png",
+    "sha256": "81f9e92fa777e89955304d717280ec96fb470f7c9214ab8c080e74d2250aefd4"
+  },
+  {
+    "number": 150,
+    "kind": "landmark-round-house",
+    "name": "树皮圆议屋",
+    "category": "landmarks",
+    "image": "designs/landmarks/150-landmark-round-house.png",
+    "sha256": "3603dc7f0e21b2f174a89c5c3240339cd0f23d3766df06b470986256f77a6079"
+  },
+  {
+    "number": 151,
+    "kind": "landmark-hide-canopy",
+    "name": "兽皮大会棚",
+    "category": "landmarks",
+    "image": "designs/landmarks/151-landmark-hide-canopy.png",
+    "sha256": "029aa103d0a5b5e077120d04cf37e9a4ece8bbdb5f25aa55ce9e99cba263a8e9"
+  },
+  {
+    "number": 152,
+    "kind": "landmark-stone-court",
+    "name": "层石议事庭",
+    "category": "landmarks",
+    "image": "designs/landmarks/152-landmark-stone-court.png",
+    "sha256": "6dafc5d11551df6c2522f9e226a00476a5aaf04d0a220653a943a268c8ed727c"
+  },
+  {
+    "number": 153,
+    "kind": "landmark-branch-arbor",
+    "name": "编枝会客亭",
+    "category": "landmarks",
+    "image": "designs/landmarks/153-landmark-branch-arbor.png",
+    "sha256": "5f4a4b83d585a1ee7d5a0d3361b1affee6c12a9e057eec0020526e257114ae42"
+  },
+  {
+    "number": 154,
+    "kind": "landmark-basket-store",
+    "name": "架篮公仓",
+    "category": "landmarks",
+    "image": "designs/landmarks/154-landmark-basket-store.png",
+    "sha256": "8e7f5ecb402e613135b4a16bcc86d3eb5e439a01b0b5afbbf271a269aa76a4e1"
+  },
+  {
+    "number": 155,
+    "kind": "landmark-clay-silos",
+    "name": "陶廪粮院",
+    "category": "landmarks",
+    "image": "designs/landmarks/155-landmark-clay-silos.png",
+    "sha256": "40e04b77e9137a1778f99adebbf891c35ed6047b1e90df27e977df8aa3ae94e9"
+  },
+  {
+    "number": 156,
+    "kind": "landmark-reed-barn",
+    "name": "苇顶大粮棚",
+    "category": "landmarks",
+    "image": "designs/landmarks/156-landmark-reed-barn.png",
+    "sha256": "bf2c99c2cbc33facfc53e0dd018fcd9b1e6f897cedd75cc410a94f8e295c27ac"
+  },
+  {
+    "number": 157,
+    "kind": "landmark-root-vault",
+    "name": "坡土根窖",
+    "category": "landmarks",
+    "image": "designs/landmarks/157-landmark-root-vault.png",
+    "sha256": "302f09d0aae38e285145dfe706ffd2496577d3181cc60db69b34681b2dbf42e9"
+  },
+  {
+    "number": 158,
+    "kind": "landmark-harvest-house",
+    "name": "收获磨谷庭",
+    "category": "landmarks",
+    "image": "designs/landmarks/158-landmark-harvest-house.png",
+    "sha256": "bdca3c963ffeea37a85ab8d651371e1cbbe00165573d41f9405170266e0def7f"
+  },
+  {
+    "number": 159,
+    "kind": "landmark-standing-stones",
+    "name": "双石纪念门",
+    "category": "landmarks",
+    "image": "designs/landmarks/159-landmark-standing-stones.png",
+    "sha256": "0d85b8223ce2c6c3611075ccdf8ae81f5f6d05f3541115a3f7fd93d975a4f4b6"
+  },
+  {
+    "number": 160,
+    "kind": "landmark-ancestor-cairn",
+    "name": "先民叠石台",
+    "category": "landmarks",
+    "image": "designs/landmarks/160-landmark-ancestor-cairn.png",
+    "sha256": "aa3ad6afa33bbd72e1aa47f5785bb06a77617c62db440204825e902db8d3f76b"
+  },
+  {
+    "number": 161,
+    "kind": "landmark-reed-circle",
+    "name": "苇屏祈愿庭",
+    "category": "landmarks",
+    "image": "designs/landmarks/161-landmark-reed-circle.png",
+    "sha256": "50d9cfdf104cc03342ba6667cad1c300e37006dcacaef17530cc0962f3b932e3"
+  },
+  {
+    "number": 162,
+    "kind": "landmark-ceremonial-hearth",
+    "name": "共火礼棚",
+    "category": "landmarks",
+    "image": "designs/landmarks/162-landmark-ceremonial-hearth.png",
+    "sha256": "22852ab9b23ace192a8a706739f82d3abe25c4dd28a156021b29d947a6696a2f"
+  },
+  {
+    "number": 163,
+    "kind": "landmark-grove-arch",
+    "name": "双柳结枝门",
+    "category": "landmarks",
+    "image": "designs/landmarks/163-landmark-grove-arch.png",
+    "sha256": "1cbb5d91e43daa45a7af8a94b192edf08b64833dc6fe5f1e44c8543f306b41ad"
+  },
+  {
+    "number": 164,
+    "kind": "tree-oak",
+    "name": "阔冠栎",
+    "category": "woodland",
+    "image": "designs/woodland/164-tree-oak.png",
+    "sha256": "5760acf65a1bfeb1d1d9165b84da46fde9ba8e10424c485da106d006ef82399f"
+  },
+  {
+    "number": 165,
+    "kind": "tree-elm",
+    "name": "伞冠榆",
+    "category": "woodland",
+    "image": "designs/woodland/165-tree-elm.png",
+    "sha256": "ea1ace8624b80fe910d56c6c2b03ce3e4ac1a428d20cdcdaa3c5b05d85346098"
+  },
+  {
+    "number": 166,
+    "kind": "tree-birch",
+    "name": "白桦",
+    "category": "woodland",
+    "image": "designs/woodland/166-tree-birch.png",
+    "sha256": "c1a5d15b5df745536cd8ee3501f311f07483cfab0d36285f8f734e52bf22b10a"
+  },
+  {
+    "number": 167,
+    "kind": "tree-maple",
+    "name": "槭树",
+    "category": "woodland",
+    "image": "designs/woodland/167-tree-maple.png",
+    "sha256": "a786a2395b5003100e58b8706462d2274eb4afaacbcff429e5b4388d78e4e8ae"
+  },
+  {
+    "number": 168,
+    "kind": "tree-alder",
+    "name": "赤杨",
+    "category": "woodland",
+    "image": "designs/woodland/168-tree-alder.png",
+    "sha256": "bff797cde76878d4964c99b3b8dc600dce5932598bd10e5a2beb4bab91c73b53"
+  },
+  {
+    "number": 169,
+    "kind": "tree-willow",
+    "name": "垂柳",
+    "category": "woodland",
+    "image": "designs/woodland/169-tree-willow.png",
+    "sha256": "a13930d3022a5e2d096febfe018b01d47635f131a52366dd5ae54ad86d0294e7"
+  },
+  {
+    "number": 170,
+    "kind": "tree-pine",
+    "name": "松树",
+    "category": "woodland",
+    "image": "designs/woodland/170-tree-pine.png",
+    "sha256": "c1dbe9ee7bdd6f70a0c28d4aac85695216cdf94d7245fa9d4cb87aeea447aff3"
+  },
+  {
+    "number": 171,
+    "kind": "tree-fir",
+    "name": "冷杉",
+    "category": "woodland",
+    "image": "designs/woodland/171-tree-fir.png",
+    "sha256": "c70404284bfe32b80b4efcf84209aa8ab5eb905b8d7dab66d60d6b00066f92c0"
+  },
+  {
+    "number": 172,
+    "kind": "tree-apple",
+    "name": "野苹果",
+    "category": "woodland",
+    "image": "designs/woodland/172-tree-apple.png",
+    "sha256": "2f861529fbdac8e98b7e62427688aa0131c3b52b88c652c0055a1a3105bfb607"
+  },
+  {
+    "number": 173,
+    "kind": "tree-pear",
+    "name": "梨树",
+    "category": "woodland",
+    "image": "designs/woodland/173-tree-pear.png",
+    "sha256": "9a2957538ca9e9d311d72872aeb56aa50445c1e071f549aa89fdd00502a4042e"
+  },
+  {
+    "number": 174,
+    "kind": "tree-cherry",
+    "name": "野樱",
+    "category": "woodland",
+    "image": "designs/woodland/174-tree-cherry.png",
+    "sha256": "7e697520a942c6a7b6fa0b1d86e72166c9ff53561c4ef761a2d2037e9f381937"
+  },
+  {
+    "number": 175,
+    "kind": "tree-peach",
+    "name": "野桃",
+    "category": "woodland",
+    "image": "designs/woodland/175-tree-peach.png",
+    "sha256": "e5299f28744f6a727bd86dc61449365177792ff5c30ca0aa8094e0f153fe1a07"
+  },
+  {
+    "number": 176,
+    "kind": "tree-magnolia",
+    "name": "木兰",
+    "category": "woodland",
+    "image": "designs/woodland/176-tree-magnolia.png",
+    "sha256": "5d41f22699139c0e58cc5b278d036bb6e10a3643e89cedac0edf35e2df8ec9bf"
+  },
+  {
+    "number": 177,
+    "kind": "tree-hawthorn",
+    "name": "山楂",
+    "category": "woodland",
+    "image": "designs/woodland/177-tree-hawthorn.png",
+    "sha256": "4cce8759360963d636efc2ef70578f866536e284ccbc78ce0984da752c2d91fe"
+  }
+]

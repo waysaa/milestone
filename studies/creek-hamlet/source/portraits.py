@@ -12,12 +12,12 @@ data=bpy.data.cameras.new('Plate');data.type='ORTHO';cam=bpy.data.objects.new('P
 s.render.engine='CYCLES';s.cycles.samples=12;s.cycles.use_denoising=True;s.cycles.max_bounces=4;s.view_settings.view_transform='Khronos PBR Neutral';s.render.resolution_x=560;s.render.resolution_y=560;s.render.resolution_percentage=100;s.render.image_settings.file_format='JPEG';s.render.image_settings.quality=92
 dest=ROOT/'renders'/'elements';dest.mkdir(exist_ok=True)
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-for k in ([int(i) for i in args] or ELEMENTS):
+for k in ([int(i) for i in args] or range(1,178)):
     base={1:'shelter',2:'villager',10:'pottery',17:'granary',49:'dog'}
     file=ROOT/'models'/(base[k]+'.glb') if k in base else next((ROOT/'models').glob(f'{k:03d}-*.glb'))
     bpy.ops.import_scene.gltf(filepath=str(file));obs=list(bpy.context.selected_objects);pts=[o.matrix_world@v.co for o in obs if o.type=='MESH' for v in o.data.vertices]
     direction=(-4.4,-8,3.8)
-    if k in (2,43,45,49,82):direction=(-6.5,-7,2.85)
+    if k==2 or 43<=k<=52 or 82<=k<=85:direction=(-6.5,-7,2.85)
     if k in (92,95,96,61,3,35,4,26,28,32,34,40,63,67,77):direction=(5,-7,5.1)
     if k in (19,9):direction=(3.3,-8,3.1)
     floor.location.z=min(v.z for v in pts)-.002

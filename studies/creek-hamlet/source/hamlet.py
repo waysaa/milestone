@@ -2,7 +2,7 @@ from pathlib import Path
 import sys,math,random,json
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import elements as e
-import valley
+import valley, region
 from elements import (art,bpy,Vector,ROOT,BASE,TAU,pi,sin,cos,noise,section,face,box,beam,stone,tint)
 random.seed(6724)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -11,7 +11,8 @@ def center(x):return -3.41+1.06*sin(.34*x+.2)+.075*x+.36/(1+math.exp(x+1))
 def width(x):return 1.27+.14*cos(.60*x+.42)
 def stream(x,y):return abs(y-center(x))-width(x)
 def onisland(x,y):
-    a=math.atan2((y-.06)/(13.2 if y<0 else 13.3),x/18.75);r=math.hypot((y-.06)/(13.2 if y<0 else 13.3),x/18.75)
+    u=x/39.8;v=(y-.12)/(27.8 if y<0 else 28.35)
+    a=math.atan2(v,u);r=(abs(u)**2.8+abs(v)**2.8)**(1/2.8)
     return r < 1+.054*sin(3*a+.65)+.035*cos(5*a-.11)+.029*sin(7*a+.83)
 def elevation(x,y):
     v=stream(x,y)
@@ -66,6 +67,10 @@ for x,y,sc,r in [(-2.55,-.21,.85,-1.1),(-6.42,-1.39,.82,-1.1),(1.4,1.98,.84,-.78
     put('villager',x,y,sc,r)
 put('dog',-2.46,-1.13,1.08,-.95)
 valley.districts(put,center,width,WATER)
+region.populate(put,center,width,WATER)
+market_jobs=region.workers(put)
+(ROOT/'source'/'market-jobs.json').write_text(json.dumps(market_jobs,indent=2,ensure_ascii=False)+'\n')
+assert len(set(k for k,*_ in layout))==177
 # Continuous packed-earth paths end at doors, the ramp and both bridgeheads.
 routes=[
 ([(-9.0,2.35),(-7.1,1.74),(-5.0,.70),(-3.05,.51),(-1.7,1.28),(.56,1.61),(1.05,1.87)],.44),
@@ -77,7 +82,7 @@ routes=[
 ([(-6.02,4.16),(-6.20,4.93),(-5.50,5.0),(-4.69,4.83)],.30),
 ([(3.62,center(bridge_x)-1.98),(3.41,-5.18),(2.35,-5.58),(.25,-5.52),(-2.25,-5.56),(-4.12,-6.23),(-5.32,-6.08)],.44),
 ([(3.45,-5.15),(3.87,-6.45),(4.43,-7.29),(5.30,-7.51),(5.72,-7.36)],.32)]
-routes.extend(valley.paths)
+routes.extend(valley.paths+region.paths)
 def smooth_path(nodes):
     src=[Vector(a) for a in nodes];out=[]
     for i in range(len(src)-1):
@@ -109,9 +114,9 @@ def groundcol(x,y,z):
     if d<.23:return 'b6ab79' if n>-.1 else 'b9ae7c'
     return ['95a674','9cae79','a4af77','abb57f'][max(0,min(3,int(1.6+2.7*n+1.2*p)))]
 section('Terrain • meadow, paths and bank terraces')
-step=.235;cells={}
-for i in range(-91,92):
-    for j in range(-67,67):
+step=.28;cells={}
+for i in range(-166,167):
+    for j in range(-120,121):
         x=(i+.5)*step;y=(j+.5)*step
         if onisland(x,y):cells[i,j]=elevation(x,y)
 for (i,j),z in cells.items():
@@ -136,15 +141,15 @@ for (i,j),z in cells.items():
         if (i+di,j+dj) not in cells:
             a,b=[[(x,y),(x+step,y)],[(x+step,y),(x+step,y+step)],[(x+step,y+step),(x,y+step)],[(x,y+step),(x,y)]][k]
             face([(*a,z),(*b,z),(*b,WATER),(*a,WATER)],'61a49d')
-for _ in range(460):
-    x=random.uniform(-19,19);y=center(x)+random.uniform(-1,1)*width(x)
+for _ in range(880):
+    x=random.uniform(-41,41);y=center(x)+random.uniform(-1,1)*width(x)
     if stream(x,y)>-.19 or not onisland(x,y):continue
     l=random.uniform(.055,.29);w=random.uniform(.009,.028);dz=WATER+.004
     if not onisland(x+l,y):continue
     face([(x-l*.5,y,dz),(x+l*.38,y,dz),(x+l*.50,y+w,dz),(x-l*.28,y+w,dz)],random.choice(['91bfb0','a1c9b8','7eb2a6']))
 section('Terrain • bank stones and meadow tufts')
-for i in range(3900):
-    x=random.uniform(-19.7,19.7);y=random.uniform(-13.4,13.5)
+for i in range(9300):
+    x=random.uniform(-43,43);y=random.uniform(-30,30)
     if not onisland(x,y):continue
     z=elevation(x,y);d=pathdist(x,y)
     if d<.27 or z<.03:continue
@@ -156,8 +161,8 @@ for i in range(3900):
     if i%13==0 and z>=DRY:
         col=random.choice(['dbd2a5','cfbc98','b8a9bb'])
         box(x,y,z+.11,.056,.052,.028,col,.006)
-for i in range(128):
-    x=random.uniform(-19,19);side=random.choice([-1,1]);y=center(x)+side*(width(x)+random.uniform(-.18,.22))
+for i in range(280):
+    x=random.uniform(-41,41);side=random.choice([-1,1]);y=center(x)+side*(width(x)+random.uniform(-.18,.22))
     if not onisland(x,y) or abs(x-bridge_x)<.9 or abs(x-dx)<1.2:continue
     if fieldnoise(x*.58,y*.58)<-.03:continue
     r=random.uniform(.05,.20);z=elevation(x,y)
@@ -183,12 +188,15 @@ for k in dict.fromkeys(row[0] for row in layout):
     m.materials.clear();m.materials.append(mat)
     m.name=file.stem;m.use_fake_user=True;catalog[k]=m
     for o in imported:bpy.data.objects.remove(o,do_unlink=True)
+resident_id=0
 for i,(key,x,y,z,sc,rot) in enumerate(layout):
     ob=bpy.data.objects.new(f'{key} • {i:02d}',catalog[key]);s.collection.objects.link(ob)
+    if key=="villager":
+        ob["residentId"]=resident_id;resident_id+=1
     ob.location=(x,y,z);ob.rotation_euler.z=rot;ob.scale=(sc,sc,sc)
 # Store one reusable mesh for every element type, including duplicates such as sheep.
 for ob in s.objects:ob.select_set(ob.type=='MESH')
-bpy.ops.export_scene.gltf(filepath=str(ROOT/'hamlet.glb'),use_selection=True,export_format='GLB',export_texcoords=False,export_yup=True)
+bpy.ops.export_scene.gltf(filepath=str(ROOT/'hamlet.glb'),use_selection=True,export_format='GLB',export_texcoords=False,export_yup=True,export_extras=True,export_attributes=True)
 s.world=bpy.data.worlds.new('Valley skylight');s.world.use_nodes=True
 bg=s.world.node_tree.nodes['Background'];bg.inputs['Color'].default_value=(.81,.90,1,1);bg.inputs['Strength'].default_value=.55
 sun=bpy.data.lights.new('Afternoon sun','SUN');sun.energy=2.39;sun.angle=math.radians(8);sun.color=(1,.945,.83)
@@ -208,15 +216,15 @@ def save_view():
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type=='VIEW_3D':
-                v=area.spaces.active;v.region_3d.view_rotation=cam.rotation_euler.to_quaternion();v.region_3d.view_location=(0,0,.65);v.region_3d.view_distance=42;v.region_3d.view_perspective='ORTHO';v.shading.color_type='VERTEX';v.overlay.show_overlays=False
+                v=area.spaces.active;v.region_3d.view_rotation=cam.rotation_euler.to_quaternion();v.region_3d.view_location=(0,0,.65);v.region_3d.view_distance=88;v.region_3d.view_perspective='ORTHO';v.shading.color_type='VERTEX';v.overlay.show_overlays=False
     for ob in bpy.context.selected_objects:ob.select_set(False)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'溪湾村.blend'),compress=True)
 quick='draft' in sys.argv
-render('draft' if quick else 'village',(-.28,.15,.80),(-7.5,-25.0,20.5),42.0,1150 if quick else 2400,790 if quick else 1648,6 if quick else 20)
+render('draft' if quick else 'village',(-.28,.15,.80),(-7.5,-25.0,20.5),91.0,1150 if quick else 2600,790 if quick else 1700,6 if quick else 20)
 if not quick:save_view()
 bpy.ops.render.render(write_still=True)
 if not quick:
-    for label,target,d,scale in [('workshops',(-3.08,2.0,1.04),(-2.5,-12,5.95),15.3),('waterfront',(1.28,-3.27,.35),(-5.9,-14,7.5),13.0),('kiln-yard',(5.90,2.80,1.02),(4.1,-12,5.9),10.6)]+valley.views:
+    for label,target,d,scale in [('workshops',(-3.08,2.0,1.04),(-2.5,-12,5.95),15.3),('waterfront',(1.28,-3.27,.35),(-5.9,-14,7.5),13.0),('kiln-yard',(5.90,2.80,1.02),(4.1,-12,5.9),10.6)]+valley.views+region.views:
         render(label,target,d,scale,1500,960,16);bpy.ops.render.render(write_still=True)
 (ROOT/'source'/'placement.json').write_text(json.dumps(layout,ensure_ascii=False))

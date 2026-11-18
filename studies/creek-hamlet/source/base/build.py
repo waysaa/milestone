@@ -271,7 +271,7 @@ class Sculpture:
             for z in range(lo[0],hi[0]+1):
                 f=(z-lo[0])/(hi[0]-lo[0]);x,y,rx,ry=[a+(b-a)*f for a,b in zip(lo[1:],hi[1:])]
                 self.solid([(x-rx,x+rx),(y-ry,y+ry),(z,z)],lambda a,b,h:abs((a-x)/rx)**p+abs((b-y)/ry)**p<=1,col)
-    def bake(self,scale):
+    def bake(self,scale,max_span=100000):
         # Only exterior cell faces are emitted. Greedy rectangles share the same color.
         for axis in range(3):
             u=(axis+1)%3;v=(axis+2)%3
@@ -284,8 +284,8 @@ class Sculpture:
                     for x,y in sorted(list(grid),key=lambda xy:(xy[1],xy[0])):
                         if (x,y) not in grid:continue
                         c=grid[x,y];w=h=1
-                        while grid.get((x+w,y))==c:w+=1
-                        while all(grid.get((k,y+h))==c for k in range(x,x+w)):h+=1
+                        while w<max_span and grid.get((x+w,y))==c:w+=1
+                        while h<max_span and all(grid.get((k,y+h))==c for k in range(x,x+w)):h+=1
                         for i in range(x,x+w):
                             for j in range(y,y+h):del grid[i,j]
                         points=[]
@@ -294,34 +294,44 @@ class Sculpture:
                             points.append(tuple(k*scale for k in q))
                         face(points if s>0 else points[::-1],c)
 def person():
-    section('Villager • sculpted silhouette, woven dress and sandals')
-    g=Sculpture();skin='ce8f5d';skinlight='dba06d';hair='50301f';fabric='85813e';belt='f4dbab';leather='754526'
+    # Closed sculpted pieces can bend at the shoulder and hip without pulling on the hem.
+    legs={s:Sculpture() for s in (-1,1)}
+    arms={s:Sculpture() for s in (-1,1)}
+    torso=Sculpture();head=Sculpture()
+    skin='ce8f5d';skinlight='dba06d';hair='50301f';fabric='85813e';belt='f4dbab';leather='754526'
     for s in (-1,1):
-        x=2.65*s
+        g=legs[s];x=2.65*s
         g.shape([(1,x,.1,1.44,1.40),(5,x,.35,1.20,1.19),(10,x,.55,1.61,1.47),(13,x,.15,1.40,1.56),(18,x,.15,1.83,1.63)],skin,3.3)
         g.ell((x,-.7,1.4),(1.50,2.55,1.5),skinlight,4)
         g.ell((x,-.77,.42),(1.78,2.85,.79),leather,5)
         g.block((x-1.54,-1.9,1),(x+1.54,-1.0,2),'865532')
         g.ell((x,.15,4.0),(1.54,1.55,.70),belt,5)
+    g=torso
     g.shape([(15,0,0,5.85,3.25),(18,0,0,5.72,3.10),(23,0,0,4.84,2.88),(27,0,0,3.68,2.52)],lambda x,y,z:'b75636' if z<=16 else ('a3984d' if ((x+z*.58+(1 if y>0 else 0))%14<3.4 and z<25) else fabric),3.8)
     g.shape([(26,0,0,3.74,2.6),(29,0,0,3.88,2.75),(33,0,-.22,4.65,2.88),(35,0,0,4.22,2.34)],lambda x,y,z:'9b9149' if z>=34 and x<-.9 else '817d38',3.5)
     g.shape([(26,0,0,4.12,2.86),(27,0,0,4.12,2.86)],belt,4)
     g.ell((0,.0,36),(2.0,1.94,2.72),skin,3.6)
     for s in (-1,1):
+        g=arms[s]
         g.shape([(19,s*6.60,-.62,1.04,1.18),(22,s*6.43,-.50,.91,1.04),(26,s*6.22,-.08,1.17,1.27),(29,s*5.97,.09,1.14,1.17),(33,s*5.34,.06,1.48,1.52),(34,s*4.67,0,1.45,1.5)],skinlight)
         g.ell((s*6.59,-.86,19.7),(1.46,1.47,1.74),skinlight,3.5)
         g.ell((s*5.72,-1.73,20.15),(.78,.86,1.02),skin)
+    g=arms[-1]
     g.shape([(30,-5.56,0,1.76,1.91),(31,-5.45,0,1.73,1.81),(34,-4.8,0,1.64,1.9),(35,-4.15,0,1.35,1.71)],lambda x,y,z:'ab9b53' if z==30 else fabric,3)
     # Hair is a fitted cap with a curved hairline, low nape and separate tied ponytail.
+    g=head
     g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.78)**3+abs((y-.32)/4.0)**3+abs((z-44.5)/6.10)**3<=1 and z>=(44.75-.88*y-.19*abs(x)+(.35 if x>0 and y<0 else 0))),lambda x,y,z:'694228' if z>=49 or (x<-2 and y>2) else hair)
     for x,z in [(-3,45),(-2,46),(-1,46),(0,47),(1,47),(2,46),(3,45)]:
         g.block((x,-4,z),(x,-2,47),hair)
     g.ell((0,4.28,43.1),(2.58,1.65,2.19),belt,3)
     g.ell((0,6.93,42.2),(3.44,2.65,3.28),lambda x,y,z:'61402b' if z>43 else hair,3.1)
     for s in (-1,1):
-        g.ell((s*2.65,-1.6,2.0),(1.28,.82,.64),'ae7646',3)
-    g.bake(.035)
-    section('Villager • carved face and ears')
+        legs[s].ell((s*2.65,-1.6,2.0),(1.28,.82,.64),'ae7646',3)
+    for label,piece in [('torso',torso),('left arm',arms[-1]),('right arm',arms[1]),
+                        ('left leg',legs[-1]),('right leg',legs[1]),('head',head)]:
+        section('Villager • '+label)
+        piece.bake(.035,max_span=3)
+    section('Villager • head')
     # Broad, flat cheeks keep the tiny inset eyes and mouth readable at town scale.
     f=.035
     rings=[]
@@ -411,6 +421,12 @@ def camera_fit(cam,points,direction,ratio=1,margin=1.19):
 def build(key,quality):
     bpy.ops.wm.read_factory_settings(use_empty=True);parts.clear();random.seed(51)
     func,direction=STUDIES[key];func();objects=prep_mesh()
+    if key=='villager':
+        regions=['torso','left arm','right arm','left leg','right leg','head']
+        for ob in objects:
+            region=regions.index(ob.name.split(' • ')[1])
+            attr=ob.data.attributes.new('_REGION','FLOAT','POINT')
+            attr.data.foreach_set('value',[region]*len(attr.data))
     s=bpy.context.scene
     points=[p.co.copy() for o in objects for p in o.data.vertices]
     bbox=[[min(p[k] for p in points),max(p[k] for p in points)] for k in range(3)]
@@ -420,7 +436,7 @@ def build(key,quality):
     bpy.ops.object.duplicate();bpy.ops.object.join()
     packed=bpy.context.view_layer.objects.active;packed.name=key
     tris=sum(len(p.vertices)-2 for p in packed.data.polygons)
-    bpy.ops.export_scene.gltf(filepath=str(ROOT/'models'/f'{key}.glb'),export_format='GLB',use_selection=True,export_yup=True,export_normals=True,export_texcoords=False,export_materials='EXPORT')
+    bpy.ops.export_scene.gltf(filepath=str(ROOT/'models'/f'{key}.glb'),export_format='GLB',use_selection=True,export_yup=True,export_normals=True,export_attributes=True,export_texcoords=False,export_materials='EXPORT')
     bpy.data.objects.remove(packed,do_unlink=True)
     s.world=bpy.data.worlds.new('Warm grey studio');s.world.use_nodes=True
     bg=s.world.node_tree.nodes['Background'];bg.inputs[0].default_value=(.80,.85,.96,1);bg.inputs[1].default_value=.54

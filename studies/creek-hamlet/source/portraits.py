@@ -12,7 +12,7 @@ data=bpy.data.cameras.new('Plate');data.type='ORTHO';cam=bpy.data.objects.new('P
 s.render.engine='CYCLES';s.cycles.samples=12;s.cycles.use_denoising=True;s.cycles.max_bounces=4;s.view_settings.view_transform='Khronos PBR Neutral';s.render.resolution_x=560;s.render.resolution_y=560;s.render.resolution_percentage=100;s.render.image_settings.file_format='JPEG';s.render.image_settings.quality=92
 dest=ROOT/'renders'/'elements';dest.mkdir(exist_ok=True)
 args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-for k in ([int(i) for i in args] or range(1,178)):
+for k in ([int(i) for i in args] or range(1,201)):
     base={1:'shelter',2:'villager',10:'pottery',17:'granary',49:'dog'}
     file=ROOT/'models'/(base[k]+'.glb') if k in base else next((ROOT/'models').glob(f'{k:03d}-*.glb'))
     bpy.ops.import_scene.gltf(filepath=str(file));obs=list(bpy.context.selected_objects);pts=[o.matrix_world@v.co for o in obs if o.type=='MESH' for v in o.data.vertices]

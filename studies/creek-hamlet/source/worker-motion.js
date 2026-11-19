@@ -87,6 +87,10 @@ export function poseWorker(actor,t,state,ground){
     }else if(job.finish==='hang'&&state.hold===1){
       shoulder-=work*(1.47+.48*(side>0?action:other));flex-=work*(.50-.23*action);
       spread+=side*.20*work;wristPitch+=.24*contact;
+    }else if(task==='drum'&&state.hold===1){
+      const strike=(.5+.5*cos(turn*(t*1.18+side*.25)))**2;
+      shoulder-=work*(.54+.69*strike);flex-=work*(.80-.62*strike);
+      wristPitch+=work*(.22-.50*strike);
     }else if(task==='stir'){
       const circles=turn*beat;
       shoulder-=work*(side>0?.77+.25*cos(circles):.34+.08*other);

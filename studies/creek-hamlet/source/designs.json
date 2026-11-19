@@ -1414,5 +1414,281 @@
     "category": "woodland",
     "image": "designs/woodland/177-tree-hawthorn.png",
     "sha256": "4cce8759360963d636efc2ef70578f866536e284ccbc78ce0984da752c2d91fe"
+  },
+  {
+    "number": 178,
+    "kind": "beaconhut",
+    "name": "锥顶松烟采脂屋",
+    "category": "buildings",
+    "site": [
+      -23.68,
+      -1.92,
+      0.19
+    ],
+    "yaw": 0.114
+  },
+  {
+    "number": 179,
+    "kind": "lakehouse",
+    "name": "抬梁蓑草水阁",
+    "category": "homes",
+    "site": [
+      -36.04,
+      4.4,
+      0.19
+    ],
+    "yaw": 0.009
+  },
+  {
+    "number": 180,
+    "kind": "boathide",
+    "name": "弓肋蒙皮舟棚",
+    "category": "buildings",
+    "site": [
+      -18.08,
+      -7.76,
+      0.19
+    ],
+    "yaw": -0.104
+  },
+  {
+    "number": 181,
+    "kind": "coilyard",
+    "name": "旋围盘筐院",
+    "category": "buildings",
+    "site": [
+      22.2,
+      11.88,
+      0.19
+    ],
+    "yaw": -0.122
+  },
+  {
+    "number": 182,
+    "kind": "reedfloat",
+    "name": "双束芦苇浮排",
+    "category": "transport",
+    "site": [
+      -30.56,
+      -4.941,
+      -0.22
+    ],
+    "yaw": -0.027
+  },
+  {
+    "number": 183,
+    "kind": "skinboat",
+    "name": "撑圈皮舟",
+    "category": "transport",
+    "site": [
+      -24.32,
+      -5.904,
+      -0.22
+    ],
+    "yaw": 0.092
+  },
+  {
+    "number": 184,
+    "kind": "litter",
+    "name": "双杠藤兜运篓",
+    "category": "transport",
+    "site": [
+      16.0,
+      8.0,
+      0.19
+    ],
+    "yaw": 0.127
+  },
+  {
+    "number": 185,
+    "kind": "boatwright",
+    "name": "穿缝舟皮人",
+    "category": "residents",
+    "site": [
+      -17.12,
+      -9.88,
+      0.19
+    ],
+    "yaw": 0.045
+  },
+  {
+    "number": 186,
+    "kind": "shellwalker",
+    "name": "涉滩拾贝人",
+    "category": "residents",
+    "site": [
+      -28.0,
+      -1.0,
+      0.19
+    ],
+    "yaw": -0.078
+  },
+  {
+    "number": 187,
+    "kind": "seedkeeper",
+    "name": "挎袋选种人",
+    "category": "residents",
+    "site": [
+      19.0,
+      8.04,
+      0.19
+    ],
+    "yaw": -0.13
+  },
+  {
+    "number": 188,
+    "kind": "drummer",
+    "name": "木鼓领拍人",
+    "category": "residents",
+    "site": [
+      -6.6,
+      22.0,
+      0.19
+    ],
+    "yaw": -0.062
+  },
+  {
+    "number": 189,
+    "kind": "bulrush",
+    "name": "褐穗香蒲",
+    "category": "landscape",
+    "site": [
+      -26.08,
+      -4.621,
+      0.01
+    ],
+    "yaw": 0.063
+  },
+  {
+    "number": 190,
+    "kind": "grape",
+    "name": "野葡萄藤",
+    "category": "landscape",
+    "site": [
+      18.0,
+      15.04,
+      0.19
+    ],
+    "yaw": 0.13
+  },
+  {
+    "number": 191,
+    "kind": "chestnut",
+    "name": "板栗树",
+    "category": "woodland",
+    "site": [
+      20.92,
+      15.76,
+      0.19
+    ],
+    "yaw": 0.077
+  },
+  {
+    "number": 192,
+    "kind": "waternut",
+    "name": "浮叶菱角",
+    "category": "landscape",
+    "site": [
+      -26.36,
+      -6.491,
+      -0.22
+    ],
+    "yaw": -0.046
+  },
+  {
+    "number": 193,
+    "kind": "iris",
+    "name": "水岸紫花鸢尾",
+    "category": "landscape",
+    "site": [
+      -26.0,
+      2.28,
+      0.19
+    ],
+    "yaw": -0.127
+  },
+  {
+    "number": 194,
+    "kind": "sunring",
+    "name": "定影观日石环",
+    "category": "landmarks",
+    "site": [
+      -23.64,
+      23.32,
+      0.19
+    ],
+    "yaw": -0.091
+  },
+  {
+    "number": 195,
+    "kind": "logdrum",
+    "name": "悬木传声鼓",
+    "category": "landmarks",
+    "site": [
+      -5.64,
+      24.88,
+      0.19
+    ],
+    "yaw": 0.029
+  },
+  {
+    "number": 196,
+    "kind": "shellpost",
+    "name": "贝纹渡口标",
+    "category": "landmarks",
+    "site": [
+      -28.0,
+      -2.32,
+      0.19
+    ],
+    "yaw": 0.122
+  },
+  {
+    "number": 197,
+    "kind": "hives",
+    "name": "树皮卧式蜂筒",
+    "category": "props",
+    "site": [
+      23.28,
+      14.32,
+      0.19
+    ],
+    "yaw": 0.103
+  },
+  {
+    "number": 198,
+    "kind": "beadrack",
+    "name": "穿贝晾饰架",
+    "category": "props",
+    "site": [
+      -20.72,
+      -2.56,
+      0.19
+    ],
+    "yaw": -0.01
+  },
+  {
+    "number": 199,
+    "kind": "leach",
+    "name": "橡实滤洗槽",
+    "category": "waterfront",
+    "site": [
+      -26.32,
+      -2.6,
+      0.19
+    ],
+    "yaw": -0.115
+  },
+  {
+    "number": 200,
+    "kind": "seedbowls",
+    "name": "换种陶钵席",
+    "category": "community",
+    "site": [
+      21.88,
+      9.16,
+      0.19
+    ],
+    "yaw": -0.114
   }
 ]

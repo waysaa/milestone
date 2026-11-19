@@ -70,7 +70,10 @@ valley.districts(put,center,width,WATER)
 region.populate(put,center,width,WATER)
 market_jobs=region.workers(put)
 (ROOT/'source'/'market-jobs.json').write_text(json.dumps(market_jobs,indent=2,ensure_ascii=False)+'\n')
-assert len(set(k for k,*_ in layout))==177
+for design in json.loads((ROOT/'source'/'designs.json').read_text()):
+    if 'site' in design:
+        x,y,z=design['site'];put(design['number'],x,y,yaw=design['yaw'],z=z)
+assert len(set(k for k,*_ in layout))==200
 # Continuous packed-earth paths end at doors, the ramp and both bridgeheads.
 routes=[
 ([(-9.0,2.35),(-7.1,1.74),(-5.0,.70),(-3.05,.51),(-1.7,1.28),(.56,1.61),(1.05,1.87)],.44),

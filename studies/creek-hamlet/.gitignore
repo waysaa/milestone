@@ -7,3 +7,12 @@ references/
 /hamlet.glb
 /溪湾村.blend
 /models/*.blend
+/medieval/renders/
+/medieval/references/
+/medieval/scene-data.js
+/medieval/river-town.blend
+/medieval/river-town.glb
+
+/medieval/catalog-source.blend
+/medieval/catalog-frames.json
+/sailing/

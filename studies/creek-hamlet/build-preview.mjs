@@ -12,9 +12,25 @@ function run(program,args){
   if(result.status!==0)throw new Error(program+' exited with status '+result.status);
 }
 function scene(script){run(blender,['--background','--python-exit-code','1','--python','source/'+script]);}
-mkdirSync(new URL('renders/elements/',import.meta.url),{recursive:true});
-scene('hamlet.py');
-scene('portraits.py');
-run(python,['source/make-rain-sites.py']);
-run(python,['source/catalog.py',...process.argv.slice(2)]);
-await esbuild.build({absWorkingDir:root,entryPoints:['source/review.js'],bundle:true,minify:true,outfile:'source/review.bundle.js'});
+const args=process.argv.slice(2);
+const selected=args.find(a=>a.startsWith('--era='))?.slice(6)??'all';
+if(!['all','ancient','medieval','sailing'].includes(selected))throw new Error('Unknown era: '+selected);
+if(['ancient','all'].includes(selected)){
+  mkdirSync(new URL('renders/elements/',import.meta.url),{recursive:true});
+  scene('creek_trades.py');
+  scene('hamlet.py');
+  scene('portraits.py');
+  run(python,['source/make-rain-sites.py']);
+  run(python,['source/catalog.py',...args.filter(a=>!a.startsWith('--'))]);
+}
+if(['medieval','all'].includes(selected)){
+  const designs=args.find(a=>a.startsWith('--medieval-designs='))?.slice('--medieval-designs='.length);
+  const expansion=args.find(a=>a.startsWith('--expansion-designs='));
+  run(blender,['--background','--python-exit-code','1','--python','medieval/catalog_batch.py',...(expansion?['--',expansion]:[])]);
+  run(blender,['--background','--python-exit-code','1','--python','medieval/build.py',...(designs?['--',designs]:[])]);
+}
+if(['sailing','all'].includes(selected)){
+  run(blender,['--background','--python-exit-code','1','--python','../sail-harbor/port/build.py']);
+  run(process.execPath,['../sail-harbor/port/pack.mjs']);
+}
+if(selected!=='sailing')await esbuild.build({absWorkingDir:root,entryPoints:['source/review.js'],bundle:true,minify:true,outfile:'source/review.bundle.js'});

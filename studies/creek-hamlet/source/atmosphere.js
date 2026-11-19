@@ -1,8 +1,9 @@
 import * as T from 'three';
-import sites from './rain-sites.json';
+import ancientSites from './rain-sites.json';
 const {sin,cos,PI}=Math,clamp=T.MathUtils.clamp;
 const mix=T.MathUtils.lerp;
-export const seasons=['春','夏','秋','冬'],weathers=['晴天','多云','小雨','大雨'];
+import {calendar} from './calendar.js';
+export {seasons,weathers} from './calendar.js';
 function uniforms(){return {uTime:{value:0},uWind:{value:.24},uSpring:{value:1},uAutumn:{value:0},uWet:{value:0}};}
 const declarations='uniform float uTime,uWind,uSpring,uAutumn,uWet;\n';
 function painted(original,kind,u,depth=false){
@@ -14,11 +15,29 @@ function painted(original,kind,u,depth=false){
     let motion='';
     if(plants){
       const weight=kind==='tree'?'smoothstep(.35,2.6,position.y)*.070':kind==='tuft'?'smoothstep(.20,.39,position.y)*.029':'smoothstep(.04,.76,position.y)*.095';
-      motion=`vec4 site=modelMatrix*vec4(position,1.);float wind=(sin(uTime*1.75+site.x*.91+site.z*.58)+.43*sin(uTime*2.8+site.z*1.65))*(.23+uWind)*(${weight});transformed.x+=wind;transformed.z+=wind*.38;`;
+      motion=`vec4 site=vec4(position,1.);
+#ifdef USE_INSTANCING
+ site=instanceMatrix*site;
+#endif
+site=modelMatrix*site;float wind=(sin(uTime*1.75+site.x*.91+site.z*.58)+.43*sin(uTime*2.8+site.z*1.65))*(.23+uWind)*(${weight});transformed.x+=wind;transformed.z+=wind*.38;`;
     }
     if(kind==='fire')motion=`if(position.y>.12&&position.y<.9&&color.r>color.g*1.35&&color.g>color.b*2.0&&color.r>.60){float h=clamp((position.y-.12)*2.,0.,1.);transformed.y+=.080*sin(uTime*9.+position.x*13.)*h;transformed.x+=.045*h*sin(uTime*7.+position.z*6.);}`;
     if(kind==='water')motion='if(position.y>-.190)transformed.x+=.068*sin(uTime*1.45+position.z*4.1);';
     if(motion && !(depth&&kind==='fire'))shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+motion);
+    if(kind==='riverbank'&&!depth){
+      shader.vertexShader='varying vec3 bankPos; varying vec3 bankPigment;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bankPos=position; bankPigment=color.rgb;');
+      shader.fragmentShader=declarations+'varying vec3 bankPos; varying vec3 bankPigment;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+        float green=smoothstep(.98,1.16,bankPigment.g/max(bankPigment.r,.001))*smoothstep(1.18,1.50,bankPigment.g/max(bankPigment.b,.001));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.19,.90,.74),green*uAutumn*.78);
+        if(bankPos.y<-.34 && bankPigment.b>bankPigment.r*1.36 && bankPigment.g>bankPigment.r*1.6){
+          float ripple=sin(bankPos.x*5.2+bankPos.z*9.2-uTime*1.7+.72*sin(bankPos.z*3.1+uTime*.53))*sin(bankPos.x*2.9-bankPos.z*4.2+uTime*.4);
+          float band=sin(bankPos.z*2.1+.45*sin(bankPos.x*.79)+uTime*.42);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.258,.241),.21+.095*band);
+          diffuseColor.rgb+=vec3(.095,.116,.096)*smoothstep(.60,.96,ripple);
+        }`);
+    }
     if(!depth && (plants||kind==='ground')){
       const mask=kind==='ground'?'smoothstep(.87,1.02,color.g/max(color.r,.001))*step(.14,position.y)':kind==='tuft'?'smoothstep(.85,1.04,color.g/max(color.r,.001))*smoothstep(.14,.25,position.y)': 'smoothstep(.82,1.00,color.g/max(.001,color.r))*smoothstep(1.14,1.65,color.g/max(.001,color.b))';
       const strength=kind==='ground'?'.66':'1.';
@@ -54,7 +73,7 @@ function fxMaterial(uniforms,vertex,fragment){
   return new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,transparent:true,depthWrite:false,side:T.DoubleSide});
 }
 const fogEnd='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
-function rain(group,u){
+function rain(group,u,sites){
   const attrs=new Float32Array(sites.length*4);
   for(let i=0;i<sites.length;i++)attrs.set([...sites[i],(i*.61803399)%1],4*i);
   const shared={clock:u.uTime,wet:u.uWet};
@@ -74,15 +93,30 @@ function rain(group,u){
   for(const obj of [drop,spl]){obj.frustumCulled=false;obj.renderOrder=5;group.add(obj);}
   return wet=>{const count=Math.floor(sites.length*clamp(wet*1.17,0,1));for(const obj of [drop,spl]){obj.visible=count>0;obj.geometry.instanceCount=count;}};
 }
-function smoke(group,u){
+function smoke(group,u,chimneys){
+  const origins=chimneys.map(p=>'vec3('+p.map(n=>n.toFixed(3)).join(',')+')');
   const count=24,g=instanced(new T.IcosahedronGeometry(1,0),count,'seed',Float32Array.from({length:count},(_,i)=>i),1);
   const material=fxMaterial({clock:u.uTime,wind:u.uWind},`attribute float seed;uniform float clock,wind;varying float alpha;
     void main(){bool hearth=seed<9.;float n=hearth?9.:15.;float id=hearth?seed:seed-9.;
-    float age=fract(clock*(hearth?.32:.25)+id/n);vec3 start=hearth?vec3(-3.34,.86,.36):vec3(4.86,2.54,-2.51);
+    float age=fract(clock*(hearth?.32:.25)+id/n);vec3 start=hearth?${origins[0]}:${origins[1]??origins[0]};
     vec3 drift=vec3(age*age*(.49+wind*.90)+sin(age*6.+seed)*.06,age*(hearth?1.41:1.80),age*.14);
     vec3 p=start+drift+position*(.043+.12*age);alpha=.29*sin(3.14159*age);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,`varying float alpha;void main(){gl_FragColor=vec4(.64,.60,.52,alpha);`+fogEnd);
   const o=new T.Mesh(g,material);o.frustumCulled=false;group.add(o);
+}
+function chimneyPlumes(group,u,origins){
+  const n=12,attrs=Float32Array.from(origins.flatMap((p,i)=>Array.from({length:n},(_,j)=>[...p,j/n+i*.173]).flat()));
+  const g=instanced(new T.PlaneGeometry(1,1),origins.length*n,'source',attrs,4);
+  const material=fxMaterial({clock:u.uTime,wind:u.uWind},`attribute vec4 source;uniform float clock,wind;varying vec2 puff;varying float age,seed;
+    void main(){seed=source.w;age=fract(seed+clock*.18);vec3 p=source.xyz;
+    p.y+=age*(2.48+age*.69);p.x+=age*age*(1.34+1.60*wind)+.11*sin(age*6.+seed*13.);
+    p.z+=age*.16+.11*sin(age*6.+seed*6.);vec4 v=viewMatrix*vec4(p,1.);
+    puff=position.xy*2.;v.xy+=position.xy*(.24+age*1.03);gl_Position=projectionMatrix*v;}`,
+    `varying vec2 puff;varying float age,seed;void main(){
+    vec2 p=puff+vec2(.09*sin(puff.y*5.+seed*8.),.09*cos(puff.x*4.+age*8.));
+    float a=(1.-smoothstep(.34,1.,length(p)))*sin(age*3.14159)*.37;
+    gl_FragColor=vec4(mix(vec3(.49,.44,.39),vec3(.85,.82,.72),age),a);`+fogEnd);
+  const clouds=new T.Mesh(g,material);clouds.frustumCulled=false;group.add(clouds);
 }
 function springFlowers(group,world){
   const trees=[],blossom=new T.IcosahedronGeometry(.046,0),dummy=new T.Object3D();
@@ -116,9 +150,10 @@ const palette=[
   [0xd0dae5,0xc2d6df,0x889e9c,0xbccbc7,.71,1.63,.72],
   [0xc0d0e1,0xa8c0d1,0x71878e,0x97acb0,.36,1.34,1.0]
 ].map(row=>row.map((v,i)=>i<4?new T.Color(v):v));
+const clearRiver=[0xffedce,0xe0eef9,0xb4a698,0xe0e0ce].map(hex=>new T.Color(hex)).concat([2.70,1.30,.30]);
 const targetSky=new T.Color(),targetSun=new T.Color(),back=new T.Color();
 const amber=new T.Color(0xffac68),moon=new T.Color(0xaac4ed),evening=new T.Color(0xa3b7dc),night=new T.Color(0x454e68);
-export function atmosphere(session,life){
+export function atmosphere(session,life,site){
   const {world,sun,hemi,sky}=session;const u=uniforms(),group=new T.Group(),materialCache=new Map();
   function forKind(mesh,kind){
     if(!materialCache.has(kind))materialCache.set(kind,painted(mesh.material,kind,u));
@@ -129,26 +164,30 @@ export function atmosphere(session,life){
     }
   }
   world.traverse(o=>{if(!o.isMesh)return;
+    if(site){
+      if(o===site.terrain||o.name.startsWith('Outer_riverbanks')||o.name.startsWith('Meadow_slopes'))forKind(o,'riverbank');
+      else if(/^(Coppice_tree|Planting_)/.test(o.name))forKind(o,'tree');
+      return;
+    }
     const name=o.userData.name||o.name,tag=name.split(/\s|•/)[0];
-    if(((Number(tag)>=164&&Number(tag)<=177)||['8','7','68','69','70','75','81'].includes(tag)))forKind(o,'tree');else if(tag==='15')forKind(o,'reed');
+    if(((Number(tag)>=164&&Number(tag)<=177)||['8','7','68','69','70','75','81','190','191'].includes(tag)))forKind(o,'tree');else if(['15','189','193'].includes(tag))forKind(o,'reed');
     else if(['61','3','4','63','5','6','62','64','65','66','67','71'].includes(tag))forKind(o,'crop');else if(tag==='12')forKind(o,'fire');
     else if(name.startsWith('Water'))forKind(o,'water');
     else if(name.includes('bank stones'))forKind(o,'tuft');else if(name.includes('meadow, paths'))forKind(o,'ground');
   });
-  world.add(group);group.name='Village atmosphere';const drawRain=rain(group,u);smoke(group,u);
+  world.add(group);group.name='Village atmosphere';const drawRain=rain(group,u,site?.sites??ancientSites);if(site)chimneyPlumes(group,u,site.smoke);
+  else smoke(group,u,[[-3.34,.86,.36],[4.86,2.54,-2.51],[-23.68,3.03,1.92]]);
   const blossom=springFlowers(group,world),wake=duckWakes(group,life.actors.filter(a=>a.type==='82'));
-  const flame=new T.PointLight(0xffa04c,2.5,3.2,2);flame.position.set(-3.34,.63,.36);group.add(flame);
+  const flames=(site?.lamps??[[-3.34,.63,.36]]).map(point=>{const light=new T.PointLight(0xffa04c,2.5,3.2,2);light.position.set(...point);group.add(light);return light;});
   const rainIntensity=[0,0,.36,.96];
   return {
     get wet(){return u.uWet.value;},
     apply(t,env,settings,dt,instant){
       u.uTime.value=t;
-      const day=Math.floor(env/700),season=settings.season==='auto'?Math.floor(env/370)%4:Number(settings.season);
-      const weather=settings.weather==='auto'?[0,1,2,0,3,1,0,2][Math.floor(env/147)%8]:Number(settings.weather);
-      const hour=(8.5+env*(24/700))%24;
+      const {day,season,weather,hour}=calendar(env,settings,site?10.3:8.5);
       const daylight=clamp((sin((hour-6)/24*PI*2)+.18)/.76,0,1);
       const dusk=(1-daylight)*clamp(daylight*4.8,0,1);
-      const rate=instant?1:1-Math.exp(-dt*1.9),p=palette[weather];
+      const rate=instant?1:1-Math.exp(-dt*1.9),p=site&&weather===0?clearRiver:palette[weather];
       u.uWind.value=mix(u.uWind.value,p[6],rate);u.uWet.value=mix(u.uWet.value,rainIntensity[weather],rate);
       u.uSpring.value=mix(u.uSpring.value,season===0?1:0,rate);u.uAutumn.value=mix(u.uAutumn.value,season>=2?1:0,rate);
       blossom.visible=u.uSpring.value>.49;drawRain(u.uWet.value);wake(t);
@@ -158,7 +197,7 @@ export function atmosphere(session,life){
       sun.intensity=mix(sun.intensity,p[4]*(.19+.81*daylight),rate);hemi.intensity=mix(hemi.intensity,p[5]*(.54+.46*daylight),rate);
       sky.intensity=.29+.36*daylight;
       sun.position.set(-13*cos((hour-6)*PI/12),8+14*daylight,9+4*sin(hour*.16));
-      flame.intensity=(1.2+.33*sin(t*9)+.19*cos(t*13))*(1+2*(1-daylight));
+      for(const flame of flames)flame.intensity=(1.2+.33*sin(t*9)+.19*cos(t*13))*(1+2*(1-daylight));
       back.copy(p[3]).lerp(night,1-daylight);
       if(!session.scene.background)session.scene.background=back.clone();else session.scene.background.lerp(back,rate);
       return {season,weather,minute:Math.floor(hour*60),day};

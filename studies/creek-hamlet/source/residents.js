@@ -215,10 +215,29 @@ function animal(a,t,dt,wet){
     if(dog){g.root.rotation.z=wet*.17*idle*Math.pow(Math.max(0,sin(t*.62)),8)*sin(t*24);g.tail.rotation.y=.55*sin(7.6*phase);g.tail.rotation.z=.13*cos(7.6*phase);}
   }
 }
+const creekJobs=[
+  {task:'weave',points:[[-17.12,9.88],[-17.5,9.55],[-18.1,9.25]],face:[[-18.0,9.1],[-18.1,8.4]],pace:.45,wait:6,offset:.4},
+  {task:'harvest',points:[[-28,1],[-27.6,1.52],[-27.1,2.04]],face:[[-28,2.32],[-26.3,2.6]],pace:.37,wait:4.6,offset:2.8},
+  {task:'trade',points:[[19,-8.04],[19.8,-8.46],[21.06,-9.03]],face:[[18.2,-8.1],[21.88,-9.16]],pace:.49,wait:4.8,offset:1.2},
+  {task:'drum',points:[[-6.6,-22],[-6.1,-22.9],[-5.64,-24.20]],face:[[-6.1,-22.9],[-5.64,-24.88]],pace:.47,wait:7,offset:10}
+];
 export function populate(world){
   const actors=[],counts={};const original=[];world.traverse(o=>{if(o.isMesh)original.push(o);});
   for(const mesh of original){
     const type=(mesh.userData.name||mesh.name).split(/\s|•/)[0];
+    if(type==='182'||type==='183'){
+      const home=mesh.position.clone(),yaw=mesh.rotation.y,raft=type==='182',phase=raft?1.8:0;
+      actors.push({root:mesh,type,index:0,tick(t){
+        const u=t*(raft?.18:.27)+phase,dx=(raft?.18:1.1)*sin(u);
+        mesh.position.set(home.x+dx,home.y+.019*sin(t*1.41+phase),home.z+river(home.x+dx)-river(home.x));
+        mesh.rotation.y=yaw+.073*sin(u);mesh.rotation.z=.021*sin(t*1.32+phase);
+      }});continue;
+    }
+    const creekIndex=Number(type)-185;
+    if(creekJobs[creekIndex]){
+      const actor=bindActor(mesh,'villager');actor.index=27+creekIndex;
+      actor.job=creekJobs[creekIndex];actor.path=curve(actor.job.points);actors.push(actor);continue;
+    }
     if(!['villager','dog','43','45','82'].includes(type)){
       const animal=wildlife(mesh,type);if(animal)actors.push(animal);continue;
     }

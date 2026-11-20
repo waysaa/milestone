@@ -2,6 +2,8 @@
 
 让真实完成的 AI 工作长成属于你的像素小镇。
 
+远古溪湾村、中世纪河港镇和大航海晴帆港共用一个三维查看器，每个时代有 200 类元素。[三时代场景、图鉴与本机预览](studies/creek-hamlet/README.md)
+
 当前只通过 npm 安装，支持 macOS，需要 Node.js 22.18+ 和本地 Codex。不需要克隆项目、安装开发依赖或启动开发服务器。
 
 ```sh
@@ -38,6 +40,6 @@ npm run test:install
 
 `build:release` 只生成当前 npm 发行包。发行构建显式复制已确认的像素素材、字体和 UI，校验图片 manifest；人物小样、原版 3D、模型文件与开发依赖不进入包体。历史制作输入留在开发侧，供必要构建和测试使用。
 
-数据与任务规则见 [本机接入说明](docs/TOWN_PLUGIN.md)，本次检查见 [npm 发行验证](docs/LOCAL_DISTRIBUTION_VALIDATION.md)。功能检查与用户视觉接受分别记录。
+任务核验、时代存档和 npm 接入方式见[本机接入说明](docs/TOWN_PLUGIN.md)。
 
 使用 Homebrew 等动态链接 Node 发行版时，小镇会验证并引用已安装的 Node 运行程序；请保留 Node 依赖。小镇数据仍独立于 npm 安装目录保存，卸载或升级 npm 包不会自动删除进度。

@@ -1,7 +1,7 @@
 # 中世纪 3D 视觉路线结论：路线 A（Three.js + Blender 资产管线）
 
 日期：2026-11-15  
-状态：已确认技术与美术生产方向（原型样板已落地，正式建筑 `.glb` 资产待后续 Blender 制作接入）
+状态：已确认技术与美术生产方向。当前河港镇的建筑、角色、交通与街区模型见[三时代查看器](../studies/creek-hamlet/README.md)。
 
 ---
 
@@ -39,10 +39,8 @@
 
 ---
 
-## 3. 生产隔离与后续落地步骤
+## 3. 现行构建
 
-1. **生产构建隔离保持不变**：`vite.config.mjs` 的 `confirmedTown()` 门禁继续阻止 `three`、`@react-three` 与 `src/qa/` 原型代码进入当前确认版像素 `dist/client` 包。
-2. **后续正式制作流程**：
-   - 按中世纪城市清单分批在 **Blender** 中制作建筑与地标 `.glb`（统一米制尺度、原点踩地、门前交互锚点与材质通道）。
-   - 用 Blender `.glb` 替换路线 A 样板中当前程序拼装的几何建筑，并补充真实阴影/烘焙光照贴图验证（同机位白天/黄昏/夜景实机截图对比验收）。
-   - 完成资产层与独立下载/缓存机制后，再将 3D 中世纪时代正式接入主应用时代切换流。
+河港镇使用 Blender 制作的独立 GLB 和 Draco 压缩场景。模型、场景装配及纹理位于 `studies/creek-hamlet/medieval/`。从仓库根目录运行 `node studies/creek-hamlet/build-preview.mjs --era=medieval` 可重建该时代。
+
+三维查看器单独构建。`vite.config.mjs` 的 `confirmedTown()` 检查正式像素小镇的依赖，npm 发行流程继续使用轻量安装外壳。

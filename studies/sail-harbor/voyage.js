@@ -1,26 +1,5 @@
 import * as T from 'three';
 
-// Two separate circuits, each tangent to the berth. Each waits before setting out again.
-function circuit(points){
-  return new T.CatmullRomCurve3(points.map(([x,z])=>new T.Vector3(x,0,z)),true,'centripetal');
-}
-const inner=circuit([[-14,9.8],[-19.2,10.0],[-23,11.5],[-25,15.5],[-22,19.8],[-6,22],[20,23],[43,24],[56,22],[62,17],[59,12],[45,13.5],[24,14.2],[8,14.1],[1,13.4],[-7.4,10.4]]);
-const outer=circuit([[10,2.7],[7.8,3.4],[5.9,4.3],[6.2,6.2],[9.1,6.6],[14,4.3],[19,-.8],[29,-14],[42,-25],[49,-24],[51,-17],[45,-6],[34,1],[22,2.6],[13,2.7]]);
-const tracks={
-  Homeward:{curve:inner,period:172,offset:.915,scale:1.34},
-  Outbound:{curve:outer,period:226,offset:.175,scale:.90}
-};
-const dwell=7;
-function pathDistance(t,period){
-  const s=T.MathUtils.euclideanModulo(t,period+dwell);
-  if(s<dwell)return 0;
-  const u=(s-dwell)/period;
-  // A short cosine ramp avoids abrupt starts at the mooring.
-  const ramp=.025;
-  if(u<ramp)return (u-ramp/Math.PI*Math.sin(Math.PI*u/ramp))/(1-ramp)*.5;
-  if(u>1-ramp)return 1-pathDistance(dwell+(1-u)*period,period);
-  return (u-ramp/2)/(1-ramp);
-}
 export function makeWake(){
   const rows=49;
   const geo=new T.BufferGeometry(), pos=new Float32Array(rows*6),uv=[],idx=[];
@@ -43,49 +22,4 @@ export function makeWake(){
       #include <colorspace_fragment>
     }`});
   const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;return mesh;
-}
-export function createVoyages(scene,model){
-  const delta=new T.Vector3(),p=new T.Vector3();
-  return Object.entries(tracks).map(([name,{curve,period,offset,scale}])=>{
-    const boat=model.getObjectByName(name),wake=makeWake();
-    const sails=model.getObjectByName(name+'_canvas');
-    boat.add(sails);
-    const cloth=sails.material.clone();
-    // Sun through thin flax still illuminates the shaded side of the sail.
-    cloth.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-        #if NUM_DIR_LIGHTS > 0
-          float throughCloth = .16 + .65 * max(0.,-dot(normal,directionalLights[0].direction));
-          outgoingLight += diffuseColor.rgb * directionalLights[0].color * throughCloth * .47;
-        #endif
-        #include <opaque_fragment>
-      `);
-    };
-    sails.material=cloth;
-    scene.add(wake);boat.scale.setScalar(scale);
-    function update(time){
-      const t=time+period*offset+dwell;
-      const u=pathDistance(t,period);
-      curve.getPointAt(u,boat.position);curve.getTangentAt(u,delta);
-      boat.rotation.order='YXZ';
-      boat.rotation.y=-Math.atan2(delta.z,delta.x);
-      boat.position.y=.09+.057*Math.sin(time*1.23+offset*7);
-      boat.rotation.x=.022*Math.sin(time*.83+offset*7);
-      boat.rotation.z=.009*Math.sin(time*1.17+offset);
-      const pos=wake.geometry.attributes.position;
-      for(let i=0;i<pos.count/2;i++){
-        const age=i/(pos.count/2-1);
-        const past=pathDistance(t-age*10,period);
-        curve.getPointAt(past,p);curve.getTangentAt(past,delta);
-        const w=(.64+age*1.82)*scale;
-        const stern=3.00*scale;
-        for(let side=0;side<2;side++){
-          const k=side===0?-w:w;
-          pos.setXYZ(i*2+side,p.x-stern*delta.x+delta.z*k,.032,p.z-stern*delta.z-delta.x*k);
-        }
-      }
-      pos.needsUpdate=true;wake.material.uniforms.time.value=time;
-    }
-    return {name,boat,update};
-  });
 }

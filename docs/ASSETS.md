@@ -1,12 +1,12 @@
-# 当前资源与压缩
+# 城镇资源
 
-只保留当前 Pixel / Original 3D 使用的运行资源，以及重建这些资源所需的源图、注册数据和必要测试夹具。复查截图、录像、旧概念图、历史源码压缩包和过时运行图集已移出项目。
+远古溪湾村的独立 GLB 在 `studies/creek-hamlet/models/`，中世纪河港镇的模型和服装纹理在 `studies/creek-hamlet/medieval/`。晴帆港使用 `studies/sail-harbor/port/port.glb.gz` 和该目录的 `catalog.json`。对应的 Blender 源文件、时代入口与构建命令见[三时代查看器](../studies/creek-hamlet/README.md)。
+
+## 本机小镇与制作输入
 
 - `public/`：当前运行素材、图集注册数据和原始3D模型及许可。
 - `designs/`：当前素材的构建输入及提示；`actor-base` 是当前人物图集的编译基础，不随应用发布。
 - `tests/fixtures/`：必要的地形、存档、运行状态和旧格式人物回归输入，不随应用发布。
 - `tests/preview/`：需要时打开的本地检查入口，不保存截图或录像到Git。
 
-执行 `python3 scripts/compress-assets.py`，只优化PNG压缩数据并精简生成JSON。脚本逐张比较完整RGBA像素，保留尺寸、透明度和PNG色彩配置；不缩放、不减色、不重排帧，也不改变脚底、手持物或船座注册。源文件的SHA-256会同步更新，编码前后摘要记录在 `ASSET_COMPRESSION.json`。
-
-后续复查输出可以在本地临时生成；`docs/qa/`和历史归档目录已忽略，不再纳入提交。游戏世界和浏览器存档不受资源清理影响。
+像素小镇的运行图片由 `public/image-assets.json` 记录编码尺寸和绘制坐标。重新生成图集后，按[运行图片压缩说明](RUNTIME_IMAGE_COMPRESSION.md)更新 WebP 与清单。保留的 PNG 制作源可用 `scripts/compress-assets.py` 无损优化。

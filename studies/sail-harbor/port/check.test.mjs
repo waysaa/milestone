@@ -182,3 +182,74 @@ test('the quay handcart and passenger make a continuous round trip between ship 
     update(4,row.dwell,1);assert.ok(subject.position.distanceTo(deck)<.01,row.name+' boarded again');
   }
 });
+
+test('both carriages stop at opposite counters and clear the upper-street frontages through each turn',async()=>{
+  const {coachAt}=await import('./carriages.js');
+  const stops=[coachAt(25),coachAt(53)];
+  assert.ok(stops.every(p=>p.stopped&&p.moving===0));
+  assert.ok(stops[0].u*stops[1].u<0&&Math.abs(stops[0].u-stops[1].u)>25);
+  const range=[18.02,23.98];
+  for(const ward of [1,2]){
+    const [,,ox,oy,yaw]=wards[ward],a=yaw*Math.PI/180;
+    const buildings=items.filter(r=>r.ward===ward&&!r.hull&&!r.clothes).map(r=>{
+      const mesh=document.meshes.find(m=>m.name==='port_'+String(r.id).padStart(3,'0'));
+      const bounds=document.accessors[mesh.primitives[0].attributes.POSITION];
+      const turn=r.heading*Math.PI/180;
+      return {r,bounds,c:Math.cos(turn),s:Math.sin(turn)};
+    });
+    for(let time=0;time<56;time+=.08){
+      const p=coachAt(time);
+      assert.ok(Math.abs(Math.hypot(p.du,p.dv)-1)<1e-8);
+      for(let along=-1.9;along<=2.26;along+=.16)for(const side of [-.68,0,.68]){
+        const u=p.u+along*p.du-side*p.dv,v=p.v+along*p.dv+side*p.du;
+        assert.ok(v>=range[0]&&v<=range[1],'wheels or shafts off the paved road');
+        const x=ox+u*Math.cos(a)-v*Math.sin(a),z=-oy-u*Math.sin(a)-v*Math.cos(a);
+        for(const {r,bounds,c,s} of buildings){
+          const dx=x-r.position[0],dz=z-r.position[2],xx=dx*c-dz*s,zz=dx*s+dz*c;
+          assert.ok(xx<bounds.min[0]||xx>bounds.max[0]||zz<bounds.min[2]||zz>bounds.max[2],r.name);
+        }
+      }
+    }
+  }
+});
+
+test('the triangulated waterfront has one ground surface at the seams between wards',async()=>{
+  const lib=readFileSync(new URL(import.meta.resolve('three/addons/libs/draco/gltf/draco_decoder.js')),'utf8');
+  const draco=await runInNewContext(lib+';DracoDecoderModule',{console,setTimeout,clearTimeout})();
+  const geometry=new draco.Mesh(),decoder=new draco.Decoder();
+  const pos=new draco.DracoFloat32Array(),indices=new draco.DracoInt32Array();
+  try{
+    const primitive=document.meshes.find(m=>m.name==='Shore').primitives[0];
+    const ext=primitive.extensions.KHR_draco_mesh_compression,view=document.bufferViews[ext.bufferView];
+    const start=28+glb.readUInt32LE(12)+view.byteOffset;
+    assert.ok(decoder.DecodeArrayToMesh(glb.subarray(start,start+view.byteLength),view.byteLength,geometry).ok());
+    decoder.GetAttributeFloatForAllPoints(geometry,decoder.GetAttributeByUniqueId(geometry,ext.attributes.POSITION),pos);
+    const patches=[];
+    for(let i=0;i<geometry.num_faces();i++){
+      decoder.GetFaceFromMesh(geometry,i,indices);
+      const pts=[0,1,2].map(j=>{
+        const offset=3*indices.GetValue(j);
+        return [pos.GetValue(offset),pos.GetValue(offset+1),pos.GetValue(offset+2)];
+      });
+      if(pts.every(p=>Math.abs(p[1]-1.4)<.01))patches.push(pts);
+    }
+    assert.ok(patches.length>=12);
+    function covers(tri,x,z){
+      const sides=tri.map(([ax,,az],i)=>{
+        const [bx,,bz]=tri[(i+1)%3];
+        return (bx-ax)*(z-az)-(bz-az)*(x-ax);
+      });
+      return sides.every(n=>n>.001)||sides.every(n=>n<-.001);
+    }
+    // Furthest and closest samples straddle each formerly bow-tied connector.
+    for(let i=0;i<5;i++){
+      const [,,ax,ay]=wards[i],[,,bx,by]=wards[i+1];
+      const midX=(ax+bx)/2,midZ=-(ay+by)/2;
+      for(let x=midX-12.13;x<midX+12;x+=.42)for(let z=midZ-17.21;z<midZ+10;z+=.42){
+        assert.ok(patches.filter(p=>covers(p,x,z)).length<=1,'coincident shoreline near '+[x,z].join(','));
+      }
+    }
+  } finally{
+    for(const object of [indices,pos,geometry,decoder])draco.destroy(object);
+  }
+});

@@ -8,10 +8,12 @@ def roof(w,d,h,rise,col,hip=False):
             return ((u-.5)*w*(1-(.31 if hip else .015)*v),side*(1-v)*d/2,h+rise*v)
         for j in range(5):
             for i in range(11):
-                face([pt(a/11,b/5) for a,b in [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]],tint(col,.90+.16*((i*3+j*7)%9)/8))
+                corners=[pt(a/11,b/5) for a,b in [(i,j),(i+1,j),(i+1,j+1),(i,j+1)]]
+                face(corners if side<0 else corners[::-1],tint(col,.90+.16*((i*3+j*7)%9)/8))
             rail(pt(0,j/5),pt(1,j/5),.035,tint(col,.82))
         for i in range(12):rail(pt(i/11,0),pt(i/11,1),.034,tint(col,1.04))
-        face([(side*w/2,-d/2,h),(side*w/2,d/2,h),(side*w/2*(.69 if hip else .985),0,h+rise)],col if hip else 'e6cda1')
+        end=[(side*w/2,-d/2,h),(side*w/2,d/2,h),(side*w/2*(.69 if hip else .985),0,h+rise)]
+        face(end if side>0 else end[::-1],col if hip else 'e6cda1')
     rail(pt(0,1),pt(1,1),.083,col)
 
 def portal(x,y,z,w,h,piers=(-1,1),rib=.24):
@@ -47,7 +49,22 @@ def building(r):
     if plan=='stepped':wall='b27861'
     front=-d/2
     box(0,0,.13,w+.23,d+.25,.26,STONE,.09)
-    if plan=='beacon':tower(0,0,0,1.62,10.36,'beacon');return
+    if plan=='beacon':
+        tower(0,0,0,2.04,15.1,'beacon')
+        for j in range(4):
+            a=j*pi/2
+            with place(0,0,0,j*90):
+                for k in range(4):
+                    zz=2.0+k*2.58;rr=2.04*(1-.14*zz/10.57)
+                    arch(0,-rr-.035,zz,.39 if k<3 else .47,.90)
+                with place(0,-1.55,12.18,0,1.15):fitting('clock')
+        for z,r in [(1.02,2.11),(5.24,1.96),(9.54,1.81),(14.34,1.71)]:
+            round_stack(0,0,z,[(0,r),(.11,r+.041),(.25,r)],'ccb897',10)
+        for k in range(10):
+            a=k*pi/5;b=(k+1)*pi/5
+            def rim(t,z):return (1.95*cos(t),1.95*sin(t),z)
+            rail(rim(a,15.30),rim(a,16.11),.047,IRON);rail(rim(a,16.11),rim(b,16.11),.056,BRASS)
+        return
     if plan=='gate':
         portal(0,0,.05,2.55,3.6)
         for s in [-1,1]:tower(s*1.78,0,0,.78,4.31,'tower')
@@ -81,7 +98,7 @@ def building(r):
         if plan in ('dome','flat'):
             for k in range(2):box(0,0,h+k*.13,w+.28-k*.09,d+.29-k*.08,.14,STONE)
             for s in [-1,1]:box(0,s*d*.5,h+.31,w,.14,.44,wall)
-            if plan=='dome':
+            if plan=='dome' and r['name']!='航海学馆':
                 for hh,rr in [(h+.2,1.21),(h+.72,1.07)]:
                     round_stack(0,0,hh,[(0,rr),(.49,rr)],STONE,16)
                 profile=[(1.24*sin(k*pi/20),1.34*cos(k*pi/20)+.018) for k in range(11)]
@@ -161,6 +178,45 @@ def building(r):
             for k in range(6):
                 crown(x+(k-2.5)*.12,front-.23,h*.54+.13,.13,.097,.12,'74864c')
                 if k%2==0:crown(x+(k-2.5)*.12,front-.29,h*.54+.23,.067,.05,.07,'b45d64')
+    if plan not in ('court','arcade','shed','loggia'):
+        for sign in (-1,1):
+            with place(sign*w*.5,0,0,sign*90):
+                for y in (-d*.25,d*.23):
+                    arch(y,-.042,h*.43,.51,.91)
+                    box(y,-.124,h*.43-.025,.76,.24,.12,STONE,.026)
+                if plan in ('timber','warehouse'):
+                    for y in (-d*.41,0,d*.41):
+                        box(y,-.055,h*.50,.12,.12,h-.10,DARK)
+                    box(0,-.073,h*.39,d-.16,.13,.12,DARK)
+                elif plan in ('chapel','hall'):
+                    for y in (-d*.42,d*.42):
+                        box(y,-.16,h*.32,.33,.37,h*.64,STONE,.055)
+    # Street-facing rear elevations vary by trade. The upper row fronts
+    # the carriage avenue as well as the harbour, with a second entrance.
+    rear=d*.50 if plan not in ('court','shed','arcade','loggia') else d*(.525 if plan=='court' else .475)
+    with place(0,rear,0,180):
+        if slot>=5:
+            arch(0,-.074,.18,1.02,1.96)
+            for side in (-1,1):
+                arch(side*w*.31,-.062,h*.49,.66,1.02)
+                box(side*w*.31,-.17,h*.49-.012,.91,.29,.12,STONE,.03)
+            if plan in ('warehouse','timber','loggia','gable','hall'):
+                box(0,-.19,h*.61,1.75,.40,.16,WOOD)
+                for side in (-1,1):
+                    post(side*.90,-.43,2.17,.105,DARK)
+                with place(0,-.34,2.19):roof(2.18,.95,0,.33,tile)
+            with place(w*.38,-.16,1.75,0,.54):fitting('lamps')
+        else:
+            for u in (-w*.24,w*.24):
+                arch(u,-.075,h*.48,.54,.80)
+    if plan in ('shed','arcade','loggia','court'):
+        sy=d*.19 if plan!='court' else d*.28
+        for sign in (-1,1):
+            with place(sign*w*.5,sy,0,sign*90):arch(0,-.057,h*.49,.72,.92)
+    if r['name']=='航海学馆':
+        from streets import navigation_lantern
+        # The observatory roof replaces the little bathhouse cupola here.
+        with place(0,0,h+.26,0,1.34):navigation_lantern()
     if plan=='dome':
         # Raised portico and a gilded compass tympanum mark the navigation school.
         for t in [-1,1]:

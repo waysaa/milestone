@@ -43,7 +43,7 @@ def channel(x):
     upper=bank(x)+t*(1.1*math.sin(x*.19))
     return upper,upper-4.95-t*(7.1 if x>0 else 3.0)
 
-def road(w,points,width,height,col='c6b79a'):
+def road(w,points,width,height,col='c6b79a',setts=False):
     # Offset a Catmull-Rom centreline along its normal, retaining a narrow verge.
     samples=[]
     for j,(a,b) in enumerate(zip(points,points[1:])):
@@ -57,6 +57,22 @@ def road(w,points,width,height,col='c6b79a'):
         side=Vector((-d.y,d.x));edges.append([p+side*width*.5*u for u in (-1,1)])
     for j,(a,b) in enumerate(zip(edges,edges[1:])):
         w.mesh([(*q,height) for q in [a[0],b[0],b[1],a[1]]],[(0,1,2,3)],col)
+        if setts:
+            # Five courses follow the street bends. The paler edge stones and
+            # staggered joints distinguish a cart street from gravel alleys.
+            for lane in range(5):
+                for k in range(3):
+                    start=max(0,(k-.5*(lane%2))/2)+.017
+                    end=min(1,(k+1-.5*(lane%2))/2)-.017
+                    if end<=start:continue
+                    us=(lane+.032)/5;vs=(lane+.968)/5
+                    vertices=[]
+                    for t,f in ((start,us),(end,us),(end,vs),(start,vs)):
+                        p=a[0].lerp(b[0],t).lerp(a[1].lerp(b[1],t),f)
+                        vertices.append((*p,height+.018))
+                    tint=(['b4a48c','c1af94','b8aa95'] if lane in (0,4) else ['a79989','aa9c86','b0a18c'])[(lane+j+k)%3]
+                    w.mesh(vertices,[(0,1,2,3)],tint)
+            continue
         if j%2==0:
             p=samples[j];x,y=p;z=height+.0015
             w.mesh([(x-.20,y,z),(x+.16,y-.044,z),(x+.29,y+.02,z),(x-.14,y+.044,z)],[(0,1,2,3)],'bdae90')
@@ -99,7 +115,7 @@ def landscape(w):
      ([(33,8.1),(36,5),(35.2,-1.7),(29,-2.0),(24,-3.7),(19,-1.2),(14,-2.0),(9,-2.3)],1.72),
      ([(-13,23),(-14.8,29.8),(-12,33),(-10.2,37),(-6.8,36)],1.48)]
     for index,(pts,width) in enumerate(routes):
-        road(w,pts,width,.01537+index*.00211)
+        road(w,pts,width,.028+index*.008,'938776' if index in (0,1,2,6) else 'c6b79a',setts=index in (0,1,2,6))
     # Heads of the two leats meet the north bank and feed the outboard wheels.
     for x in (-37.1,-26.7):
         w.mesh([(x-.48,-5.9,.017),(x+.48,-5.9,.017),(x+.48,2.5,.017),(x-.48,2.5,.017)],[(0,1,2,3)],'6d9e98')

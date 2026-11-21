@@ -42,7 +42,7 @@ export function streetGrid(ward,rows,model){
     const blocked=obstacles.some(([x,z,c,s,x0,x1,z0,z1])=>{
       const dx=p.x-x,dz=p.z-z,xx=dx*c-dz*s,zz=dx*s+dz*c;
       return xx>x0&&xx<x1&&zz>z0&&zz<z1;
-    })||[[-10,8.6],[10,12.8],[-2.6,18.6],[5,9.35],[-7,9.35],[9,9.35]].some(([x,y])=>Math.abs(u-x)<.88&&Math.abs(v-y)<.56);
+    })||[[-10,8.6],[10,12.8],[-2.6,17.7],[5,9.35],[-7,9.35],[9,9.35]].some(([x,y])=>Math.abs(u-x)<.88&&Math.abs(v-y)<.56);
     if(!blocked)nodes[iz*nx+ix]=p;
   }
   function nearest(uv,available){

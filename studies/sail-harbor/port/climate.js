@@ -3,11 +3,11 @@ import {calendar,seasons,weathers} from '../../creek-hamlet/source/calendar.js';
 
 const storage='milestone.sailingPort.clock.v1';
 export function readClock(){
-  const state={time:0,env:0,offset:0,season:'auto',weather:'auto',speed:'2',climateSpeed:'5',paused:false};
+  const state={time:0,env:0,offset:0,dragMode:'rotate',season:'auto',weather:'auto',speed:'2',climateSpeed:'5',paused:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false};
   try{
     const saved=JSON.parse(localStorage.getItem(storage)||'{}');
     for(const key of ['time','env','offset'])if(Number.isFinite(saved[key])&&saved[key]>=0)state[key]=saved[key];
-    for(const [key,values] of Object.entries({season:['auto','0','1','2','3'],weather:['auto','0','1','2','3'],speed:['1','2','5'],climateSpeed:['1','5','10']}))if(values.includes(saved[key]))state[key]=saved[key];
+    for(const [key,values] of Object.entries({dragMode:['rotate','pan'],season:['auto','0','1','2','3'],weather:['auto','0','1','2','3'],speed:['1','2','5'],climateSpeed:['1','5','10']}))if(values.includes(saved[key]))state[key]=saved[key];
     if(typeof saved.paused==='boolean')state.paused=saved.paused;
   }catch{}
   return state;
@@ -64,7 +64,7 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items}
   items.filter(r=>r.plan).forEach((r,i)=>{
     const obj=model.getObjectByName('port_'+String(r.id).padStart(3,'0'));
     const beacon=r.plan==='beacon',box=obj.geometry.boundingBox;
-    dummy.position.set(0,beacon?11.0:1.62,beacon?0:Math.min(box.max.z,2.12)+.14);
+    dummy.position.set(0,beacon?15.72:1.62,beacon?0:Math.min(box.max.z,2.12)+.14);
     dummy.position.applyMatrix4(obj.matrixWorld);dummy.scale.setScalar(beacon?.39:.105);dummy.updateMatrix();lamps.setMatrixAt(i,dummy.matrix);
   });world.add(lamps);
   const tint=new T.Color(),gray=new T.Color(0x8b9ba6),nightGray=new T.Color(0x47536a),temp=new T.Color();

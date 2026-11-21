@@ -11,8 +11,13 @@ import {portResidents} from './street-life.js';
 import {crewedFleet} from './sea-traffic.js';
 import {readClock,saveClock,jumpTo,portCalendar,portClimate} from './climate.js';
 import data from './catalog.json';
+import {mountPortCatalog} from './catalog-view.js';
+import {mountReviewControls,setReviewDragMode,reviewDragHint} from '../../creek-hamlet/source/review-controls.js';
+import {carriageService} from './carriages.js';
+import carriageUrl from '../../creek-hamlet/medieval/models/09-cart.glb?url';
 import modelUrl from './port.glb.gz?url';
 
+mountReviewControls();
 const $=id=>document.getElementById(id);
 const items=data.items;
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
@@ -32,7 +37,7 @@ function description(r){
 }
 const params=new URLSearchParams(location.search);
 if(location.pathname.includes('/sail-harbor/port/')){
-  for(const a of document.querySelectorAll('[data-era]'))a.href='../../creek-hamlet/index.html?era='+a.dataset.era;
+  for(const a of document.querySelectorAll('.era-nav a[data-era]'))a.href='../../creek-hamlet/index.html?era='+a.dataset.era;
 }
 try{localStorage.setItem('milestone.townReview.era','sailing')}catch{}
 function coastShader(){
@@ -53,17 +58,32 @@ async function start(){
   const sky=makeSky(),sea=makeSea(coastShader(),1800);world.add(sky,sea);
   scene.background=new T.Color(0xd9e6dd);scene.fog=new T.Fog(0xd9e6dd,118,396);
   const fill=new T.HemisphereLight(0xfff3df,0x9c987f,1.6),sun=new T.DirectionalLight();
-  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;sun.shadow.normalBias=.028;
+  sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.034;
   scene.add(fill,sun,sun.target);
   const camera=new T.PerspectiveCamera(35,1,.30,655);
   const controls=new OrbitControls(camera,$('view'));controls.enableDamping=true;controls.enableZoom=false;
   controls.maxPolarAngle=Math.PI*.48;controls.minPolarAngle=.085;controls.enablePan=true;
   const direction=vec(-.45,.78,.52).normalize(),size=vec(),center=vec(),clock=readClock();
-  let model,selected,solo,focus,locationKey='inner',previous,climate,book=false;
+  let model,selected,solo,focus,locationKey='inner',previous,climate,orbit=true;
+  let stillFrame;
+  function redrawStill(){
+    if(climate && !orbit && stillFrame===undefined)stillFrame=requestAnimationFrame(now=>{
+      stillFrame=undefined;
+      if(!orbit)renderFrame(now);
+    });
+  }
   const rays=new T.Raycaster(),byId=new Map(),motions=[],boats=[];
   const localCenters=new Map();
   const geometry=new Map(),paint=new Map(),lightX=vec(),lightY=vec();
   function light(){climate?.(clock,controls.target,Boolean(solo),camera);}
+  function syncCameraTools(){
+    controls.enableZoom=Boolean(solo);
+    controls.minDistance=solo?1.15:0;
+    controls.maxDistance=solo?320:Infinity;
+    const hints=[reviewDragHint(clock.dragMode,controls.enableZoom)];
+    if(!solo)hints.push('点选船只与城镇元素');
+    $('caption').textContent=orbit?hints.join(' · '):'';
+  }
   function settings(){
     for(const k of ['season','weather','speed','climateSpeed'])$(k).value=clock[k];
     $('pause').textContent=clock.paused?'继续':'暂停';$('pause').setAttribute('aria-pressed',String(clock.paused));
@@ -71,20 +91,24 @@ async function start(){
   settings();
   function aim(at,dir,dist){
     controls.target.copy(at);camera.position.copy(at).addScaledVector(dir.normalize(),dist);
-    controls.update();previous=undefined;
+    controls.update();previous=undefined;redrawStill();
   }
   function fromWorld(){
     if(solo){studio.remove(solo);solo=null;}
-    studio.visible=false;world.visible=true;controls.screenSpacePanning=false;light();focus=null;
+    studio.visible=false;world.visible=true;controls.screenSpacePanning=false;light();focus=null;$('follow').value='';
   }
   const viewpoints=[
-    ['inner','内港航道'],['seaward','港口望海'],['all','港城全景'],...data.wards.map(([name],i)=>[String(i),name]),['outer','外海锚地']
+    ['inner','领航台与内港'],['post','驿车大道'],['garden','领航员公园'],['beacon','岬角灯塔'],['signal-court','山脊信旗院'],['seaward','港口望海'],['all','港城全景'],...data.wards.map(([name],i)=>[String(i),name]),['outer','外海锚地']
   ];
   function view(key){
     if(!viewpoints.some(p=>p[0]===key))key='inner';
-    locationKey=key;fromWorld();
+    locationKey=key;fromWorld();syncCameraTools();
     const narrow=camera.aspect<1.15;
-    if(key==='inner')aim(vec(-5,4.4,9),vec(.32,.35,1),narrow?78:57);
+    if(key==='inner')aim(vec(-8,4,-17),vec(.37,.67,1),narrow?99:77);
+    else if(key==='post')aim(wardPoint(2,0,21,5.1),vec(.92,.72,-.46),narrow?38:31);
+    else if(key==='garden')aim(vec(17,3.15,-47),vec(.34,.87,.91),narrow?43:33);
+    else if(key==='signal-court')aim(vec(-43,6,-47),vec(.58,.67,1),narrow?48:36);
+    else if(key==='beacon')aim(wardPoint(5,-12.4,6.4,9.3),vec(.91,.57,.67),narrow?59:48);
     else if(key==='seaward')aim(vec(-8,3.0,38),vec(.61,.29,-1),narrow?75:61);
     else if(key==='all')aim(vec(0,1,16),vec(.13,.98,1),Math.max(152,284/camera.aspect));
     else if(key==='outer')aim(vec(32,3,82),vec(.52,.44,1),narrow?86:65);
@@ -93,16 +117,15 @@ async function start(){
       aim(p,dir,narrow?52:41);
     }
     const name=viewpoints.find(v=>v[0]===key)[1];$('title').textContent=name;
-    $('subtitle').textContent=Number.isInteger(Number(key))?data.wards[Number(key)][1]:'';
-    $('caption').textContent=Number.isInteger(Number(key))?presetText[Number(key)]:'晴帆港 · '+name;
+    $('subtitle').textContent=Number.isInteger(Number(key))?data.wards[Number(key)][1]+' · '+presetText[Number(key)]:'';
     for(const b of $('locations').children)b.setAttribute('aria-pressed',String(b.dataset.key===key));
   }
   function sizeCanvas(){
     const w=$('stage').clientWidth,h=$('stage').clientHeight;
-    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();redrawStill();
   }
   function setBook(on){
-    book=on;document.body.dataset.book=String(on);$('catalog').hidden=!on;
+    document.body.dataset.tab=on?'asset':'village';
     $('town').setAttribute('aria-pressed',String(!on));$('book').setAttribute('aria-pressed',String(on));
     sizeCanvas();
   }
@@ -125,45 +148,54 @@ async function start(){
     if(isolated){
       solo=byId.get(r.id).clone(false);solo.visible=true;solo.geometry=geometry.get(r.id);solo.material=paint.get(r.id);solo.scale.setScalar(1);solo.position.set(0,0,0);solo.rotation.set(0,0,0);
       studio.add(solo);studio.visible=true;world.visible=false;controls.screenSpacePanning=true;subject=solo;light();
-    }else focus=object;
+    }else {
+      focus=object;
+      if(r.route||r.clothes)$('follow').value=String(r.id);
+    }
+    syncCameraTools();
     const extent=Math.max(...r.size),at=isolated?getCenter(r,subject):trackingPoint(r,subject);
     const dir=r.hull?vec(.50,.48,1):vec(.56,.50,1);
     if(!isolated)dir.applyAxisAngle(T.Object3D.DEFAULT_UP,object.rotation.y);
     const distance=Math.max(2.7,extent*(r.hull?1.36:2.04)*Math.max(1,1.26/camera.aspect));
     if(offshore)aim(at,vec(.94,.63,.19),Math.max(46,distance*1.45));
     else aim(at,dir,distance);
-    $('title').textContent=r.name;$('subtitle').textContent=isolated?'单件检视':data.wards[r.ward][0];
-    $('caption').textContent=description(r);$('meta').textContent=fmt(r.id)+' / '+r.group+' · '+data.wards[r.ward][1];
-    $('assetName').textContent=r.name;$('detail').textContent=description(r);$('entry').hidden=false;
-    $('isolate').setAttribute('aria-pressed',String(isolated));$('locate').setAttribute('aria-pressed',String(!isolated));
+    $('title').textContent=r.name;$('subtitle').textContent=isolated?'':data.wards[r.ward][0];
+    $('meta').textContent=fmt(r.id)+' / '+r.group+' · '+data.wards[r.ward][1];
+    $('detail').textContent=description(r);$('isolate').hidden=isolated;
     for(const b of $('list').children)if(b.dataset.id)b.setAttribute('aria-pressed',String(+b.dataset.id===r.id));
     for(const b of $('locations').children)b.setAttribute('aria-pressed','false');
-  }
-  function filter(){
-    const group=$('group').value,q=$('search').value.trim().toLowerCase();
-    const filtered=items.filter(r=>(!group||r.group===group)&&[r.name,fmt(r.id),r.group,...data.wards[r.ward].slice(0,2),r.rig,r.fit,r.tool,r.clothes].filter(Boolean).some(v=>String(v).toLowerCase().includes(q)));
-    $('list').replaceChildren();$('count').textContent=filtered.length+' 类';
-    for(const r of filtered){
-      const b=document.createElement('button'),num=document.createElement('small'),kind=document.createElement('em');
-      num.textContent=fmt(r.id);kind.textContent=r.group;b.dataset.id=r.id;b.append(num,r.name,kind);
-      b.setAttribute('aria-pressed',String(selected===r));b.onclick=()=>inspect(r,true);$('list').append(b);
-    }
-    if(!filtered.length){const p=document.createElement('p');p.className='empty';p.textContent='没有匹配的元素';$('list').append(p);}
   }
   for(const [key,name] of viewpoints){
     const b=document.createElement('button');b.textContent=name;b.dataset.key=key;b.onclick=()=>view(key);$('locations').append(b);
   }
-  for(const name of new Set(items.map(r=>r.group)))$('group').add(new Option(name,name));
-  $('group').onchange=filter;$('search').oninput=filter;
-  sizeCanvas();light();view('inner');filter();
+  sizeCanvas();light();view('inner');
   const bytes=await readModelBytes(modelUrl);
   const manager=new T.LoadingManager();
   manager.setURLModifier(url=>url.endsWith('draco_decoder.wasm')?wasmURL:wrapperURL);
   const decoder=new DRACOLoader(manager).setWorkerLimit(3);
-  try{model=(await new GLTFLoader().setDRACOLoader(decoder).parseAsync(bytes.buffer,'')).scene;}
+  let carriage;
+  try{
+    const loader=new GLTFLoader().setDRACOLoader(decoder);
+    const [port,cart]=await Promise.all([loader.parseAsync(bytes.buffer,''),fetch(carriageUrl).then(async response=>{
+      if(!response.ok)throw Error('驿车模型读取失败 '+response.status);
+      return loader.parseAsync(await response.arrayBuffer(),'');
+    })]);
+    model=port.scene;carriage=cart.scene;
+  }
   finally{decoder.dispose();}
   world.add(model);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=o.name!=='Outer_islets';o.receiveShadow=true;}});
+  // Broad, single-sided ground receivers have no above-ground silhouette.
+  // Casting their own front face produced crawling dark stripes at grazing light.
+  model.traverse(o=>{if(o.isMesh){
+    o.castShadow=!['Shore','Mainland','Inland_fields'].includes(o.name);o.receiveShadow=true;
+  }});
+  const masonry=model.getObjectByName('port_041').material.clone();masonry.shadowSide=T.BackSide;
+  for(const r of items.filter(r=>r.plan))model.getObjectByName('port_'+fmt(r.id)).material=masonry;
+  carriage.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  for(const [name,ward,base,offset] of [['Post',2,3.892,8],['Factor',1,2.792,33]]){
+    const line=carriageService(carriage.clone(true),model.getObjectByName(name+'_coach'),ward,base,offset,wardPoint);
+    world.add(line.coach);line.move(clock.time);motions.push(line.move);
+  }
   model.updateMatrixWorld(true);
   for(const r of items){
     const obj=model.getObjectByName('port_'+fmt(r.id));
@@ -178,8 +210,19 @@ async function start(){
   }
   climate=portClimate({world,model,sky,sea,scene,sun,fill,direction,items});
   const selectable=[...model.children,...world.children.filter(o=>o.userData.id)];
-  $('book').onclick=()=>setBook(true);$('town').onclick=()=>{setBook(false);view(locationKey);};
-  $('locate').onclick=()=>selected&&inspect(selected,false);$('isolate').onclick=()=>selected&&inspect(selected,true);
+  mountPortCatalog({data,renderer,geometry,materials:paint,getSelected:()=>selected,onSelect:r=>inspect(r,true)});
+  for(const r of items.filter(r=>r.route||r.clothes))$('follow').add(new Option(r.name,String(r.id)));
+  $('follow').onchange=()=>{
+    const id=Number($('follow').value);
+    if(id)inspect(items[id-1],false);else view(locationKey);
+  };
+  $('book').onclick=()=>{setBook(true);inspect(selected??items[0],true);};
+  $('town').onclick=()=>{setBook(false);view(locationKey);};
+  $('locate').onclick=()=>{
+    const instance=focus;
+    setBook(false);setMode(true);inspect(selected,false,instance);
+  };
+  $('isolate').onclick=()=>inspect(selected,true);
   $('download').onclick=async()=>{
     if(!selected)return;
     const r=selected,asset=byId.get(r.id).clone(false);
@@ -206,18 +249,29 @@ async function start(){
   };
   $('applyTime').onclick=()=>{if($('chosenTime').reportValidity())setHour($('chosenTime').valueAsNumber/3600000);};
   $('chosenTime').onkeydown=e=>{if(e.key==='Enter')$('applyTime').click();};
-  $('drag').onchange=()=>{const pan=$('drag').value==='pan';controls.mouseButtons.LEFT=pan?T.MOUSE.PAN:T.MOUSE.ROTATE;controls.touches.ONE=pan?T.TOUCH.PAN:T.TOUCH.ROTATE;};
+  setReviewDragMode(controls,clock.dragMode);
+  for(const button of $('dragMode').querySelectorAll('button'))button.onclick=()=>{
+    clock.dragMode=button.dataset.value;setReviewDragMode(controls,clock.dragMode);syncCameraTools();saveClock(clock);
+  };
+  function setMode(live){
+    orbit=live;controls.enabled=live;previous=undefined;
+    document.body.dataset.mode=live?'orbit':'still';syncCameraTools();
+    $('still').setAttribute('aria-pressed',String(!live));$('orbit').setAttribute('aria-pressed',String(live));
+    renderer.setAnimationLoop(live?renderFrame:null);
+    redrawStill();
+  }
+  $('still').onclick=()=>setMode(false);$('orbit').onclick=()=>setMode(true);
   $('pause').onclick=()=>{clock.paused=!clock.paused;settings();saveClock(clock);};
   function zoom(k){
     const d=camera.position.clone().sub(controls.target);
     aim(controls.target,d.clone(),T.MathUtils.clamp(d.length()*k,1.15,320));
   }
-  $('near').onclick=()=>zoom(.80);$('far').onclick=()=>zoom(1.25);
-  $('reset').onclick=()=>{if(selected&&(focus||solo))inspect(selected,Boolean(solo));else view(locationKey);};
+  $('near').onclick=()=>zoom(1/1.28);$('far').onclick=()=>zoom(1.28);
+  $('reset').onclick=()=>{if(selected&&(focus||solo))inspect(selected,Boolean(solo),focus);else view(locationKey);};
   let down;
   $('view').addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
   $('view').addEventListener('pointerup',e=>{
-    if(!down||e.button!==0||solo||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+    if(!orbit||!down||e.button!==0||solo||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const rect=$('view').getBoundingClientRect();
     rays.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
     const hit=rays.intersectObjects(selectable,false).find(h=>h.object.visible),id=hit?.object.userData.id;
@@ -231,9 +285,9 @@ async function start(){
   addEventListener('pagehide',()=>saveClock(clock));
   let lastSave=0;
   let lastPos=vec(),tracked;
-  renderer.setAnimationLoop(now=>{
+  function renderFrame(now){
     if(document.hidden)return;
-    const dt=previous===undefined?0:Math.min(.50,(now-previous)/1000);previous=now;
+    const dt=!orbit||previous===undefined?0:Math.min(.50,(now-previous)/1000);previous=now;
     const lifeDt=clock.paused||solo?0:dt*Number(clock.speed);
     clock.time+=lifeDt;if(!clock.paused&&!solo)clock.env+=dt*Number(clock.climateSpeed);
     const time=clock.time;
@@ -261,9 +315,9 @@ async function start(){
     if(focus?.userData.activity)$('subtitle').textContent=data.wards[selected.berthWard??selected.ward][0]+' · '+focus.userData.activity;
     const near=T.MathUtils.clamp(camera.position.distanceTo(controls.target)*.012,.09,1.8);
     if(Math.abs(camera.near-near)>.015){camera.near=near;camera.updateProjectionMatrix();}
-    const d=camera.position.distanceTo(controls.target),extent=T.MathUtils.clamp(d*.85,5,135);
+    const d=camera.position.distanceTo(controls.target),extent=T.MathUtils.clamp(Math.ceil(d*.74/2)*2,6,136);
     const sc=sun.shadow.camera;
-    if(Math.abs(sc.right-extent)>.05){Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:.1,far:360});sc.updateProjectionMatrix();}
+    if(Math.abs(sc.right-extent)>.05){Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:Math.max(1,160-extent-35),far:160+extent+35});sc.updateProjectionMatrix();}
     // Snap the shadow camera to texels in light space as the viewer follows a ship or walks past a wall.
     lightX.crossVectors(T.Object3D.DEFAULT_UP,direction).normalize();lightY.crossVectors(direction,lightX);
     const texel=2*extent/sun.shadow.mapSize.x;
@@ -274,6 +328,7 @@ async function start(){
     }
     sun.position.copy(sun.target.position).addScaledVector(direction,160);
     renderer.render(scene,camera);$('status').hidden=true;
-  });
+  }
+  setMode(true);
 }
 start().catch(e=>{console.error(e);$('status').hidden=false;$('status').firstElementChild.textContent='港湾未能打开：'+e.message;});

@@ -48,7 +48,7 @@ def countryside(w,roots,channel):
         for k in range(n):
             a=rng.uniform(0,TAU);d=math.sqrt(rng.random())*r
             u=x+math.cos(a)*d;v=y+math.sin(a)*d
-            if ((48<u<58 and 19<v<29) or (56<u<79 and -5<v<13) or (-21<u<20 and 38<v<51)
+            if ((48<u<58 and 19<v<29) or (56<u<79 and -5<v<13) or (-24<u<20 and 38<v<69)
                 or (-52<u<3 and -42<v<-31)):continue
             if abs(v+9)>9:tree(rng.choice([72,72,80,76]),u,v,rng.uniform(.72,1.46))
     for x,y in [(-45,32),(-32,35),(9,37),(-23,-26),(25.6,-23.2),(46.5,29)]:

@@ -9,6 +9,9 @@ import {readRiverTown,riverLife,riverWeatherOptions} from './river-town.js';
 import {populate} from './residents.js';
 import {atmosphere,seasons,weathers} from './atmosphere.js';
 
+import {mountReviewControls,setReviewDragMode,reviewDragHint} from './review-controls.js';
+
+mountReviewControls();
 const $=id=>document.getElementById(id), river=window.riverTown, catalog=river?.catalog??window.hamletCatalog;
 const portrait=item=>river?'medieval/renders/'+item.code+'.jpg':'renders/elements/'+item.code+'.jpg';
 const views=river?.views??{
@@ -198,7 +201,7 @@ function updateShadowFrame(){
   const s=session,focus=s.controls.target;
   if(s.haze){
     const range=s.camera.position.distanceTo(focus);
-    s.haze.near=range+16;s.haze.far=range+108;
+    s.haze.near=range+(river?34:16);s.haze.far=range+(river?150:108);
     if(s.scene.background?.isColor)s.haze.color.copy(s.scene.background);
   }
   s.sun.position.copy(s.sunDirection).add(focus);s.sun.target.position.copy(focus);
@@ -251,14 +254,8 @@ function buttons(container,items,action){
 }
 function mark(container,value){for(const b of container.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.value===String(value));}
 function applyDragMode(controls){
-  const pan=settings.dragMode==='pan';
-  if(controls){
-    controls.mouseButtons.LEFT=pan?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
-    controls.touches.ONE=pan?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
-  }
-  mark($('dragMode'),settings.dragMode);
-  const action=pan?'拖动平移':'拖动旋转';
-  $('hint').textContent=orbit?[action,tab==='asset'?'滚轮缩放':'',pan?'':'右键拖动平移'].filter(Boolean).join(' · '):'';
+  setReviewDragMode(controls,settings.dragMode);
+  $('hint').textContent=orbit?reviewDragHint(settings.dragMode,tab==='asset'):'';
 }
 for(const button of $('dragMode').querySelectorAll('button')){
   button.onclick=()=>{

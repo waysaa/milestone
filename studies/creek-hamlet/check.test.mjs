@@ -53,10 +53,10 @@ test('work, acceleration, braking and the return leg meet continuously at both s
   assert.equal(furthest,1);assert.equal(last.u,0);
 });
 
-test('the medieval collection contains 200 textured assets and playable work cycles',()=>{
+test('the medieval collection contains 202 textured assets and playable work cycles',()=>{
   const dir=new URL('medieval/models/',import.meta.url);
   const files=readdirSync(dir).filter(name=>name.endsWith('.glb')).sort();
-  assert.equal(files.length,200);
+  assert.equal(files.length,202);
   for(const [index,file] of files.entries()){
     const buffer=readFileSync(new URL(file,dir));
     assert.equal(buffer.readUInt32LE(8),buffer.length,file);
@@ -101,7 +101,7 @@ function readTownNodes(){
 
 test('deliveries cross the bridge, exchange cargo and board the ferry in order',()=>{
   const {world,models}=readTownNodes();
-  assert.equal(models.size,200);
+  assert.equal(models.size,202);
   const life=districtLife(models,world),barrow=models.get(47),ferry=models.get(49);
   const legs=[];barrow.traverse(n=>{if(n.userData.strideSide)legs.push(n);});
   assert.equal(legs.length,2);

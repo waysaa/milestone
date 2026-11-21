@@ -37,6 +37,9 @@ def countryside(rear,ground,grove):
         a,b=depths[j:j+2];u=(x-left)/(right-left);t=(v-a)/(b-a)
         z00,z10,z11,z01=[relief(xx,seam(xx)+d) for xx,d in [(left,a),(right,a),(right,b),(left,b)]]
         return (1-u)*z00+(u-t)*z10+t*z11 if u>=t else (1-t)*z00+u*z11+(t-u)*z01
+    from streets import pilot_garden,signal_court
+    pilot_garden(height)
+    signal_court(height)
     # Farm strips share the slope of the ground. Hedges and their carriage road lead back to town.
     section('Inland_fields')
     road=lambda y: -1.4+8*sin((y-40)*.020)+.16*(y-40)
@@ -47,6 +50,7 @@ def countryside(rear,ground,grove):
         for side in [-1,1]:
             for i in range(3):
                 y=52+j*13+side*1.5;w=8+i*2.5;offset=side*(5+i*15)
+                if (3<road(y)+offset<34 and y<57) or (-55<road(y)+offset<-30 and y<55):continue
                 c=['a1a061','b5a268','889e64','bba872'][(j+i+(side==1))%4]
                 for strip in range(7):
                     def point(d,v):
@@ -57,6 +61,11 @@ def countryside(rear,ground,grove):
         y=52+j*11;x=road(y)+(1 if j%2 else -1)*(3.8+j%3*.38)
         with place(x,y,height(x,y),j*19):
             box(0,0,1.15,3.2,2.8,2.7,'dbc7a4');roof(3.6,3.2,2.45,.93,'9f694e')
+            box(-.66,-1.46,.85,.68,.13,1.74,'76593e')
+            for side in (-1,1):
+                box(side*1.62,-.21,1.52,.092,.63,.74,'61736e')
+                box(.73,side*1.44,1.55,.66,.10,.61,'61736e')
+            box(.92,.33,3.16,.41,.45,1.28,'ab8063')
     # Two farm lanes join the main road and serve the country on either side of the port.
     for side,origin in [(-1,62),(1,91)]:
         def lane(k):
@@ -75,6 +84,7 @@ def countryside(rear,ground,grove):
                 box(-1,.45,4.35,.45,.47,1.34,'ad8065')
     for i in range(18):
         cy=48+i*3.2;cx=road(cy)-46-.6*cos(i)
+        if -53<cx<-33 and 38<cy<54:continue
         grove(cx,cy,height(cx,cy),2.2+.6*sin(i),i%3==1)
     section('Mainland_groves')
     for i in range(67):
@@ -82,5 +92,5 @@ def countryside(rear,ground,grove):
         for j in range(rng.randrange(4,12)):
             x=cx+rng.uniform(-7,7);y=cy+rng.uniform(-5,5)
             if y<seam(x)+3 or (43<y<120 and abs(x-road(y))<48):continue
-            if abs(x-road(y))<3:continue
+            if abs(x-road(y))<3 or (3<x<31 and 38<y<56) or (-53<x<-33 and 38<y<54):continue
             grove(x,y,height(x,y),rng.uniform(2.6,6.6),j%4==1)

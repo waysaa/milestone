@@ -3,6 +3,7 @@ import random
 from designs import WARDS
 from craft import *
 from town import tower,portal,roof
+from streets import avenue,join_quay_edges
 
 def at(w,u,v):
     _,_,x,y,degrees=WARDS[w];a=radians(degrees)
@@ -20,7 +21,7 @@ def grove(x,y,z,h,thin):
     rail((x,y,z),(x+.03,y,z+.69*h),h*.042,'76684b')
 TERRACES=[.68,1.27,2.37,1.11,1.62,2.12]
 def terrace(w,v):
-    return TERRACES[w] if 12.24<=v<=23.05 else 0
+    return TERRACES[w] if 12.24<=v<=24.65 else 0
 def landscape():
     section('Shore')
     front=[];rear=[]
@@ -30,36 +31,42 @@ def landscape():
         x,y=at(w,0,0)
         with place(x,y,0,WARDS[w][4]):
             level=TERRACES[w]
-            box(0,17.65,GROUND+level/2,35.1,10.78,level,'b4a083',.16)
-            box(0,17.65,GROUND+level,35.19,10.81,.12,'d4c5a4',.16)
+            # The terrace is a retaining wall with one top and an open underside.
+            # No buried face shares the height of the ward's ground receiver.
+            outline=[(-17.55,12.24),(17.55,12.24),(17.55,24.65),(-17.55,24.65)]
+            for a,b in zip(outline,outline[1:]+outline[:1]):
+                face([(*a,GROUND-.05),(*b,GROUND-.05),(*b,GROUND+level+.06),(*a,GROUND+level+.06)],'b4a083')
+            face([(*a,GROUND+level+.06) for a in outline],'d4c5a4')
             for i in range(32):
                 box(-17+i*1.09,12.25,GROUND+level-.06,1.06,.24,.20,STONE)
             for u in [-15.6,0,15.6]:
                 for k in range(8):
                     height=level*(k+1)/8
-                    box(u,9.82+k*.33,GROUND+height/2,1.45,.37,height,'d1bd9c')
-            if w in (2,3):
-                # A compass pavement at the foot of the civic stair and a tiled passenger court.
-                for k in range(16):
-                    a=k*pi/8;b=(k+1)*pi/8
-                    face([(0,2.15,GROUND+.066),(1.75*cos(a),2.15+1.75*sin(a),GROUND+.066),(1.75*cos(b),2.15+1.75*sin(b),GROUND+.066)],('c1a784' if k%2 else 'e2cfab') if w==2 else ('c1b39e' if k%2 else 'd6c3aa'))
+                    y0=9.655+k*.33;y1=y0+.33;top=GROUND+height
+                    # One tread, one riser and two exposed cheeks; adjacent steps
+                    # share an edge instead of overlapping the same vertical face.
+                    l,r=u-.725,u+.725;bottom=GROUND-.025
+                    face([(l,y0,top),(r,y0,top),(r,y1,top),(l,y1,top)],'d5c3a4')
+                    face([(l,y0,top-level/8),(r,y0,top-level/8),(r,y0,top),(l,y0,top)],'ae9c82')
+                    for side in (l,r):
+                        pts=[(side,y0,bottom),(side,y1,bottom),(side,y1,top),(side,y0,top)]
+                        face(pts if side==r else pts[::-1],'baa68b')
+            avenue(w,GROUND,level)
             # Continuous waterfront promenade, cross lanes and a raised street inland.
+            vertices=parts[meshlib.group][0];lip_start=len(vertices)
             for i in range(25):
                 u=-18+i*1.5
                 for j in range(3):
                     z=GROUND-.06-j*.48
                     box(u+(j%2)*.17,0,z,1.48,.44,.46,['b6a284','bfac8d','ab9980'][(i+j)%3],.035)
                 box(u,0,GROUND+.032,1.49,.59,.12,'e0cda9',.03)
-            # Hand-laid paving, flowering courtyard gardens and the uneven skyline inland.
-            for j in range(4):
-                for k in range(22):
-                    u=-17.6+(k+.47*(j%2))*1.62
-                    box(u,.56+j*.47,GROUND+.043,1.59,.45,.018,tint('d3c3a5',rng.uniform(.93,1.04)))
+            join_quay_edges(vertices,lip_start,w,18.75)
             for j in range(3):
                 for k in range(6):
                     u=-15+k*5.5+rng.uniform(-1.4,1.4);v=24+j*1.25+rng.uniform(-1.2,1.1)
-                    grove(u,v,GROUND,rng.uniform(2.85,6.15),k%4==1)
-            for u,v in [(-10,8.6),(10,12.8),(-2.6,18.6)]:
+                    if w in (1,2) and v<26:continue
+                    if w!=3 or abs(u)>14:grove(u,v,GROUND,rng.uniform(2.85,6.15),k%4==1)
+            for u,v in [(-10,8.6),(10,12.8),(-2.6,17.7)]:
                 h=GROUND+terrace(w,v)
                 box(u,v,h+.14,1.18,.92,.26,STONE,.14)
                 tree(u,v,h+.25,2.68+cos(u+w)*.57,False)
@@ -69,15 +76,9 @@ def landscape():
                     if k%2:crown(u+.44*cos(a),v+.32*sin(a),h+.49,.067,.069,.07,'bd6064')
             for u in [-15,-7.8,0,8,15]:
                 round_stack(u,.31,GROUND,[(0,.16),(.28,.13),(.34,.20),(.40,.18)],IRON,9)
-            for center,depth in [(1.78,3.1),(10.35,2.65),(20.15,2.3)]:
-                box(0,center,GROUND+terrace(w,center)+.074,36,depth,.04,'d6c4a1')
-                for k in range(26):
-                    u=-17.5+k*1.38
-                    box(u,center+depth/2,GROUND+terrace(w,center)+.09,1.34,.14,.07,'c2af90')
-            for u in [-15.8,-6.9,7.2,15.8]:
-                box(u,11.4,GROUND+.015,1.31,20,.045,'d8c9aa')
             for k in range(9):
                 u=-16+k*4.1;v=22.6+cos(k*1.78+w)
+                if w in (1,2,3) and abs(u)<15:continue
                 tree(u,v,GROUND+terrace(w,v),2.9+1.2*(1+sin(k+w)),(k+w)%3==0)
             for k in range(3):
                 u=((-1)**k)*(5+k*2)
@@ -86,10 +87,28 @@ def landscape():
             u=(-18,18)[i]
             front.append(at(w,u,0));rear.append(at(w,u,26))
     section('Shore')
-    for i in range(len(front)-1):
-        a,b=front[i:i+2];c,d=rear[i:i+2]
+    # The rectangular wards fan out inland. Their front edges overlap at
+    # the bends. Intersect adjoining quay lines before triangulating the fill.
+    intersections=[front[0]]
+    for w in range(5):
+        a,b=front[2*w:2*w+2];c,d=front[2*w+2:2*w+4]
+        ux,uy=b[0]-a[0],b[1]-a[1];vx,vy=d[0]-c[0],d[1]-c[1]
+        t=((c[0]-a[0])*vy-(c[1]-a[1])*vx)/(ux*vy-uy*vx)
+        intersections.append((a[0]+t*ux,a[1]+t*uy))
+    intersections.append(front[-1])
+    for w,(a,b) in enumerate(zip(intersections,intersections[1:])):
+        c,d=rear[2*w:2*w+2]
         face([(*a,GROUND),(*b,GROUND),(*d,GROUND),(*c,GROUND)],'b6b58a')
+        if w:face([(*a,GROUND),(*c,GROUND),(*rear[2*w-1],GROUND)],'b6b58a')
         face([(*a,-1),(*b,-1),(*b,GROUND),(*a,GROUND)],'b6a284')
+        if w<5:
+            # A short ramp stitches each raised street to the next terrace.
+            ends=[at(i,side,v) for i,side in [(w,17.52),(w+1,-17.52)] for v in (18.02,23.98)]
+            h=GROUND+TERRACES[w]+.122;hh=GROUND+TERRACES[w+1]+.122
+            face([(*ends[0],h),(*ends[2],hh),(*ends[3],hh),(*ends[1],h)],'bbae97')
+            for a,b in [(ends[0],ends[2]),(ends[1],ends[3])]:
+                face([(*a,GROUND-.06),(*b,GROUND-.06),(*b,hh),(*a,h)],'b19c7e')
+                rail((*a,h+.045),(*b,hh+.045),.095,'d6c7ad')
     from mainland import countryside
     countryside(rear,GROUND,grove)
     for i in (0,-1):

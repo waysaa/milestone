@@ -41,6 +41,10 @@ node --test studies/sail-harbor/port/check.test.mjs
 
 `designs.py` 定义船型与职业、建筑平面和街区。船体、船帆与甲板见 `fleet.py`，建筑与服饰见 `town.py`，地形与港工见 `harbor.py`。GLB 内 200 个独立网格命名为 `port_001` 至 `port_200`，导入 Blender 时可按名称选取。查看器的渲染时钟与正式小镇任务、建造和存档系统独立。
 
+从页首街景栏可直达驿车大道（`?view=post`）、领航员公园（`?view=garden`）、岬角灯塔（`?view=beacon`）与山脊信旗院（`?view=signal-court`）。商栈的酒桶货车和领航台的篷顶邮车各有两个停靠点，马步与轮转跟随生活时钟。公共园地、信旗院和这两班车属于港城全景。
+
+港城设计参考了《海商王 4》对码头运输的组织，也参考了《黑帆》视效总监讲述的拿骚主街与山顶地标的远近关系。[《海商王 4》官方手册](https://download.kalypsomedia.com/manuals/pr4/pr4_man_p_int.pdf) · [《黑帆》视效总监访谈](https://www.postmagazine.com/publications/2015/August-1-2015/VFX-Starzs-Black-Sails/)
+
 ## 设计参考
 
 船型参考格林尼治皇家博物馆的历史船模与港口绘画，服装参考大都会艺术博物馆的服饰藏品和时代版画。模型为此港城重新设计。

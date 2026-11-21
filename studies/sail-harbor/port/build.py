@@ -98,13 +98,14 @@ def ground_site(r,workrows):
         u=(s%5-2)*6.69+.27*sin(s+w);v=(5.81 if s<5 else 15.52)+.48*cos(s*2+w)
         setbacks=[[.2,.9,-.2,1.1,.2],[.1,1.2,1.5,.7,.05],[.1,.7,2.1,.5,.3],[.25,1.4,.9,1.2,.1],[.3,-.2,.55,.7,.4],[.3,.4,1.4,1.3,.05]]
         if s<5:v+=setbacks[w][s]
+        elif w in (1,2):v-=.53
         rot=4*sin(s+w)
     elif group=='人物':
         u=[-12.06,-4.9,3.44,12.55][s];v=[2.15,10.36,12.36,2.61][s];rot=[24,-32,31,-19][s]
     elif group=='街具':
-        u=[-15.42,-9.34,-3.1,2.85,8.93,14.85][s];v=[9.15,1.78,19.72,9.11,2.31,19.73][s];rot=11*cos(w+s)
+        u=[-12.00,-9.34,-3.1,2.85,8.93,14.85][s];v=[10.82,1.78,17.72,9.85,2.31,17.71][s];rot=11*cos(w+s)
     elif group=='物产与植被':
-        u=[-9.95,-4.62,5.42,10.12][s];v=[12.46,8.81,18.78,11.77][s];rot=11*sin(w+s)
+        u=[-9.95,-4.62,5.42,10.12][s];v=[12.46,8.81,17.22,11.77][s];rot=11*sin(w+s)
     else:
         i=workrows[w];workrows[w]+=1;u=[-10.6,0,10.8][i];v=.13 if r['fit'] in ('pier','slip','float','steps') else 1.31;rot=0
         if r['fit']=='signals':u,v=0,.13
@@ -130,6 +131,8 @@ def generate():
         elif r['fit'] in ('pine','cypress','laurel','orange','fig','vine','herb','flax','reeds'):plant(r['fit'])
         else:street_object(r)
         if r['id'] not in sites:sites[r['id']]=ground_site(r,workrows)
+    from streets import coach_fittings
+    coach_fittings()
     objects=prep_mesh()
     for obj in objects:
         if not obj.name.startswith('port_'):continue

@@ -67,7 +67,20 @@ def garden(w):
     for x,y in [(10.2,-31.1),(12.1,-28.69),(15.7,-28.78),(23.88,-29.0),(24.70,-34.90),(13.2,-37.2),(17.6,-38.0)]:
         tree(w,x,y,3.55+.47*math.sin(x))
     for x,y in [(13.1,-34.42),(16.0,-34.38),(22.52,-33.34)]:seat(w,x,y,math.pi)
-    fountain(w,17.52,-31.46,.78)
+    fountain(w,17.52,-31.46,1.02)
+    # An open gate faces the fair. Clipped rose hedges frame the garden
+    # without closing either end of the lime walk or interrupting the fountain axis.
+    for x in (7.55,10.43):
+        box(w,x,-32.82,.85,.57,.59,1.67,STONE[1])
+        loft(w,[(x,-32.82,1.67,.47,.47),(x,-32.82,1.85,.40,.40),(x,-32.82,2.34,.07,.07)],SLATE[2],8,smooth=False)
+    for side in (-1,1):
+        for j in range(15):
+            x=12.8+j*.80;y=-32.9+side*(4.83-.018*(j-6)**2)
+            oval(w,(x,y,.58),(.49,.39,.45),'738451',12)
+            if j%2==0:
+                for k in range(6):
+                    a=k*2.40;flower(w,x+.30*math.cos(a),y+.26*math.sin(a),.92+.09*math.sin(k),.131,'c07678')
+
 
 def frontages(w):
     from street_architecture import wharf_house, lean_roof
@@ -188,9 +201,32 @@ def boats(w):
         w.build('Steersman, freight and hull').parent=root
     return boats
 
+def abbey_yard(w):
+    # The gate from the cloister reaches the church steps around the west
+    # side of the chapter house. The slope behind the church stays planted.
+    road(w,[(-20.2,40.1),(-20.6,44.9),(-20.4,48.42),(-18.7,48.0),(-17.4,47.82)],1.67,.105,'b8a992',setts=True)
+    with placed(w,-14.8,57.4,angle=-.28):
+        for side in (-1,1):
+            for j in range(6):
+                y=-7.38+j*2.2
+                box(w,side*6.44,y,.43,.48,2.12,.82,STONE[0])
+                box(w,side*6.44,y,.90,.55,2.15,.14,STONE[2])
+            for j in range(6):
+                y=-6+j*2.05
+                oval(w,(side*5.97,y,.73),(.37,.83,.46),'6e8456',12)
+        for x in (-4.9,4.9):
+            box(w,x,-9.05,.45,2.42,.49,.84,STONE[1])
+            for u in (-1,1):
+                pinnacle_base=x+u*1.11
+                loft(w,[(pinnacle_base,-9.05,.82,.28,.28),(pinnacle_base,-9.05,1.29,.20,.20),(pinnacle_base,-9.05,1.57,.065,.065)],STONE[2],8)
+        for j in range(5):
+            for k in range(8):
+                x=(k-3.5)*.68+.19*(j%2);y=-10.36-j*.48
+                box(w,x,y,.13,.65,.455,.10,STONE[(k+j)%6],.027)
+
 def city_fabric(w):
     result=[]
-    for fun in (cobbled_court,garden,homes_lane,grain_land,trade_yards,frontages):
+    for fun in (cobbled_court,garden,homes_lane,grain_land,trade_yards,frontages,abbey_yard):
         fun(w);result.append(w.build(fun.__name__.replace('_',' ')))
     return result+boats(w)
 

@@ -20,26 +20,7 @@
 
 ---
 
-## 2. 路线 A 样板间基线（已验证）
-
-已在 QA 预览目录建立独立样板间，验证了“脱离纯程序卡通盒、接近成品质感”的核心渲染组合，且不污染现有确认版像素生产构建：
-
-- **预览入口**：`tests/preview/route-a-demo.html`
-- **交互外壳**：`src/qa/RouteADemo.tsx`（支持 `golden` 黄金午后 / `noon` 正午晴空 / `dusk` 蓝调华灯 3 套光照、后处理/移轴开关、机位切换与沉浸观景）
-- **材质与后处理**：`src/qa/routeADemo/routeAMaterials.ts`
-  - 512×512 无缝 PBR 反照率 + Bump 法线凹凸贴图
-  - 顶点垂直 AO 烘焙（消除地面接触悬浮感）
-  - 自定义 GLSL 河水着色器（双层流动波纹、岸边泡沫、太阳高光）
-  - 自定义 `TiltShiftVignetteShader`（微缩移轴景深与暗角）
-- **场景与布局**：`src/qa/routeADemo/routeABuildings.ts`、`src/qa/routeADemo/routeAScene.tsx`
-  - 中央钟楼市政广场、集市摊位、左前城墙双塔城门、前景石拱桥、右下河港码头与帆船
-  - `InstancedMesh` 批量渲染 3,400 株摇曳草叶与 460 朵野花
-  - 异步加载 `/public/models/woodland/*.glb` 树林与 `/public/models/animals/*.glb` 动物
-  - 10 盏暖色 `PointLight` 配合 `EffectComposer`（`RenderPass` → `UnrealBloomPass` → `ShaderPass(TiltShiftVignetteShader)` → `OutputPass`）
-
----
-
-## 3. 现行构建
+## 2. 现行构建
 
 河港镇使用 Blender 制作的独立 GLB 和 Draco 压缩场景。模型、场景装配及纹理位于 `studies/creek-hamlet/medieval/`。从仓库根目录运行 `node studies/creek-hamlet/build-preview.mjs --era=medieval` 可重建该时代。
 

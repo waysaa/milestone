@@ -1,3 +1,4 @@
+import {onBlock} from './borough-streets.js';
 import {connectSceneMenu} from '../creek-hamlet/source/scene-menu.js';
 import {connectSceneControls,setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
@@ -92,6 +93,25 @@ async function start(){
   const explicit=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff;
   const seed=explicit?Number(rawSeed):randomSeed(),plan=surveyModern(seed,surveyBusStops()),
     roads=streetTraffic(null,plan.blocks.filter(b=>b.region==='borough'));
+  for(const [key,b] of Object.entries(plan.metro.neighborhoodCenters)){
+    const [x,z]=onBlock(b,b.x,b.z);
+    presets[key]={at:[x,2,z],offset:[-27,24,38]};
+    if(key==='village'){
+      const market=plan.blocks.find(block=>block.civic==='market');
+      const [mx,mz]=onBlock(market,market.x,market.z);
+      const focus=vec((x+mx)/2,3,(z+mz)/2);
+      const centers=plan.metro.centers.map(c=>onBlock(c,c.x,c.z));
+      const [cx,cz]=centers.reduce((a,c)=>Math.hypot(c[0]-x,c[1]-z)<Math.hypot(a[0]-x,a[1]-z)?c:a);
+      const fromCoast=vec(focus.x-cx,0,focus.z-cz).normalize().multiplyScalar(66);
+      fromCoast.y=39;presets.village={at:focus.toArray(),offset:fromCoast.toArray()};
+    }
+  }
+  const districtCorners=plan.blocks.filter(b=>b.ward==='village').flatMap(b=>[0,4,20,24].map(i=>vec(b.field[i][0],2,b.field[i][1])));
+  const districtFocus=new T.Box3().setFromPoints(districtCorners).getCenter(vec());
+  const core=plan.metro.centers[0],[cx,cz]=onBlock(core,core.x,core.z);
+  const districtAxis=vec(districtFocus.x-cx,0,districtFocus.z-cz).normalize();
+  districtAxis.y=1.10;districtAxis.normalize();
+  presets.neighborhood={at:districtFocus.toArray(),offset:districtAxis.toArray()};
   const max=plan.lots.length-1,requested=query.get('view'),initial=query.get('step');
   const fullView=initial===null&&Object.hasOwn(presets,requested)&&requested!=='founder';
   let progress=0,step=initial==='full'||fullView?max:/^\d+$/.test(initial??'')?Math.min(max,Number(initial)):0;
@@ -109,7 +129,8 @@ async function start(){
   if(!plan.stage.has('broadcast'))delete presets.tower;
   if(!plan.stage.has('concert'))delete presets.concert;
   const center=plan.metro.centers[0];
-  presets.center={at:[center.x,31,center.z],offset:[104,81,143]};
+  const [coreX,coreZ]=onBlock(center,center.x,center.z);
+  presets.center={at:[coreX,31,coreZ],offset:[104,81,143]};
   const bounds=plan.family===2?[-720,652,-650,650]:[-630,plan.family===1?690:495,-570,465];
   const [xmin,xmax,zmin,zmax]=bounds;
   const focus=[(xmin+xmax)/2,1,(zmin+zmax)/2];
@@ -153,6 +174,7 @@ async function start(){
       const [x,z]=surveyed(at.x,at.z);at.x=x;at.z=z;
     }
     if(key==='overview')eye.setLength(controls.maxDistance);
+    else if(key==='neighborhood')eye.setLength(fitDistance(at,eye,districtCorners));
     else eye.multiplyScalar(1.15*Math.max(1,Math.min(1.8,.92/camera.aspect)));
     eye.add(at);goal={at,eye};
     if(instant||controls.target.distanceTo(at)>75){
@@ -164,21 +186,23 @@ async function start(){
   }
   const delta=vec(),priorTarget=vec();
   controls.minDistance=24;
+  function fitDistance(at,axis,points){
+    const right=vec(axis.z,0,-axis.x).normalize(),up=axis.clone().cross(right);
+    const slope=Math.tan(T.MathUtils.degToRad(camera.fov/2));
+    return Math.max(...points.map(p=>{
+      const v=p.clone().sub(at);
+      return v.dot(axis)+Math.max(Math.abs(v.dot(right))/(slope*camera.aspect*.93),Math.abs(v.dot(up))/(slope*.84));
+    }));
+  }
   function resize(){
     camera.aspect=canvas.clientWidth/canvas.clientHeight;camera.updateProjectionMatrix();
     renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
     const at=vec(...focus),axis=vec(...presets.overview.offset).normalize();
-    const right=vec(axis.z,0,-axis.x).normalize(),up=axis.clone().cross(right);
-    const slope=Math.tan(T.MathUtils.degToRad(camera.fov/2));
-    const anchors=plan.blocks.map(b=>[b.x,b.z]);
+    const anchors=plan.blocks.map(b=>b.field?onBlock(b,b.x,b.z):[b.x,b.z]);
     anchors.push([430,345],[-245,430],...plan.geography.islets.map(s=>[s.x,s.z]));
     if(plan.family===2)anchors.push(...plan.shores[0].filter((p,i)=>i%4===0).map(p=>[p.x,p.z]));
-    controls.maxDistance=Math.max(...anchors.map(([x,z])=>{
-      const v=vec(x,0,z).sub(at);
-      return v.dot(axis)+Math.max(Math.abs(v.dot(right))/(slope*camera.aspect*.93),Math.abs(v.dot(up))/(slope*.84));
-    }));
-    controls.maxDistance=Math.min(controls.maxDistance,3800);
-    if(framedView==='overview')place('overview',true);
+    controls.maxDistance=Math.min(3800,fitDistance(at,axis,anchors.map(([x,z])=>vec(x,0,z))));
+    if(framedView==='overview'||framedView==='neighborhood')place(framedView,true);
   }
   function manualView(){
     goal=null;framedView=null;
@@ -199,7 +223,7 @@ async function start(){
     pause:climate.pause,climate:climate.set,
     zoom(closer){zoom(closer?.78:1/.78);}
   });
-  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['homes', '居民区'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
+  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
     build:{seed,step,max,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='view'&&Object.hasOwn(presets,value))place(value);

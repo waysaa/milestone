@@ -93,6 +93,9 @@ function panels(glazed){
     }
   };
 }
+// A detached house has individually placed sashes. Batch their panes together
+// while sharing the same daylight reflections and evening rooms as the towers.
+export function houseWindowPanels(){return panels(true);}
 const lerp=T.MathUtils.lerp;
 export function elevation(mesh,kit,bottom,top,y0,y1){
   const shell=panels(false),glass=panels(true),tint=new T.Color();

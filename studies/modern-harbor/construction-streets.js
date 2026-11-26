@@ -1,3 +1,6 @@
+import {drawShoreWalk} from './shore-walk.js';
+import {streetKey} from './borough-streets.js';
+import {drawBoroughStreets} from './borough-paving.js';
 import {grids} from './modern-plan.js';
 import {tree} from './planting.js';
 import {surveyPad,promenade,surveyed} from './survey.js';
@@ -11,19 +14,19 @@ const linkKey=(a,b)=>a<b?a+'/'+b:b+'/'+a;
 // A link and its junction have one reveal step shared by both adjacent parcels.
 export function constructionStreets(plan){
   const links=new Map(),nodes=new Map(),gridsByRegion=new Map();
+  const districtLinks=new Map(plan.metro.streets.map(s=>[s.key,s]));
   for(const [region,[xs,zs]] of Object.entries({...grids,borough:plan.metro.grid})){
     const grid=new Map();
-    const occupied=new Set(plan.blocks.filter(b=>b.region===region).map(b=>b.i+','+b.j));
-    const has=(i,j)=>occupied.has(i+','+j);
     for(const [i,x] of xs.entries())for(const [j,z] of zs.entries()){
       const key=pointKey(x,z),node=nodes.get(key)??{x,z,key,step:Infinity,links:[]};grid.set(key,node);nodes.set(key,node);
       for(const neighbor of [grid.get(pointKey(xs[i-1],z)),grid.get(pointKey(x,zs[j-1]))]){
         if(!neighbor||region==='island'&&neighbor.x===x&&[-15,19].includes(x)&&neighbor.z===-34)continue;
+        let street;
         if(region==='borough'){
-          const adjacent=neighbor.x===x?has(i,j-1)||has(i-1,j-1):has(i-1,j)||has(i-1,j-1);
-          if(!adjacent||links.has(linkKey(node.key,neighbor.key)))continue;
+          street=districtLinks.get(streetKey(neighbor.x,neighbor.z,node.x,node.z));
+          if(!street||street.type==='path'||street.seam)continue;
         }
-        const edge={a:neighbor,b:node,step:Infinity};
+        const edge={a:neighbor,b:node,street,step:Infinity};
         links.set(linkKey(node.key,neighbor.key),edge);node.links.push(edge);neighbor.links.push(edge);
       }
     }
@@ -58,10 +61,10 @@ export function constructionStreets(plan){
     if(!address)continue;
     const [region,i,j]=address,[xs,zs]=region==='borough'?plan.metro.grid:grids[region],grid=gridsByRegion.get(region);
     const corners=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([a,b])=>grid.get(pointKey(xs[a],zs[b])));
-    connect(corners[0],step);
+    if(region!=='borough')connect(corners[0],step);
     for(let k=0;k<4;k++){
       const edge=links.get(linkKey(corners[k].key,corners[(k+1)%4].key));
-      if(edge)pave(edge,step);
+      if(edge){if(region==='borough')connect(edge.a,step);pave(edge,step);}
     }
   }
   const stage=id=>plan.stage.get(id);
@@ -77,18 +80,24 @@ export function constructionStreets(plan){
     if(a.x===b.x&&Math.min(a.z,b.z)===88)return stage(a.x===-82?'bridge-south':'bridge-south-east');
     return stage(Math.min(a.x,b.x)< -116?'bridge-west':'bridge-east');
   }
-  return {links,nodes,regional,edgeStep};
+  const footways=new Map();
+  for(const b of plan.blocks.filter(b=>b.streetSides)){
+    for(const s of b.streetSides.filter(s=>s.type==='path'))footways.set(s,Math.min(footways.get(s)??Infinity,b.step));
+  }
+  return {links,nodes,regional,edgeStep,footways,shoreWalk:plan.shoreWalk};
 }
 
 export function paveStreets(roads,at){
+  drawBoroughStreets(roads,at);
+  if(roads.shoreWalk)drawShoreWalk(at(roads.shoreWalk.step),roads.shoreWalk);
   const asphalt='#546267',curb='#d8cdb7';
   for(const node of roads.nodes.values()){
-    if(!Number.isFinite(node.step))continue;
+    if(!Number.isFinite(node.step)||node.links.every(e=>e.street))continue;
     const width=node.z===boulevard?6.08:4.4;
     surveyPad(at(node.step),node.x,node.z,4.4,width,.17,asphalt,.3,.13);
   }
-  for(const {a,b,step} of roads.links.values()){
-    if(!Number.isFinite(step))continue;
+  for(const {a,b,step,street} of roads.links.values()){
+    if(!Number.isFinite(step)||street)continue;
     const m=at(step),horizontal=a.z===b.z,pedestrian=promenade(a.x,a.z,b.x,b.z);
     const width=horizontal&&a.z===boulevard?6.08:3.92;
     const trimA=!horizontal&&a.z===boulevard?3.04:2.2,trimB=!horizontal&&b.z===boulevard?3.04:2.2;

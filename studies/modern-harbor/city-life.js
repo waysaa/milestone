@@ -1,3 +1,4 @@
+import {streetTypes,streetSample,surveyLine,lanePoints} from './borough-streets.js';
 import * as T from 'three';
 import {avenues,streets,southStreets,portAvenues,portStreets,boulevard,railZ,lakeBlock,causeways} from './island-plan.js';
 import {deck,stops,trainCycle,metroPose} from './transit.js';
@@ -57,6 +58,21 @@ function footpath(x,z,w,d){
     out.rotation.y=Math.atan2(dx,dz)+(reverse?Math.PI:0);
   };
 }
+function neighborhoodWalk(b){
+  const sides=b.streetSides.map((street,i)=>({street,i})).filter(({street})=>street.type);
+  const {street,i}=sides[(b.i+b.j)%sides.length],profile=streetTypes[street.type];
+  const useLane=b.lane&&(b.i+b.j)%3===0;
+  const offset=useLane||street.type==='path'?0:[-1,1,1,-1][i]*(profile.width/2+profile.walk*.55);
+  return walkAlong(useLane?surveyLine(lanePoints(b)):street,offset);
+}
+function walkAlong(route,offset){
+  const end=route.length-5,span=end-5;
+  return (out,distance,reverse,y)=>{
+    const t=T.MathUtils.euclideanModulo(distance,2*span),back=t>=span,d=back?end-(t-span):5+t;
+    const [x,z]=streetSample(route,d,offset),[tx,tz]=streetSample(route,d+.1,offset);
+    out.position.set(x,y,z);out.rotation.y=Math.atan2(tx-x,tz-z)+(reverse!==back?Math.PI:0);
+  };
+}
 function pedestrians(register,walkMaterial,busStops,plan){
   const stage=id=>plan.stage.get(id);
   let ready=0;
@@ -88,7 +104,11 @@ function pedestrians(register,walkMaterial,busStops,plan){
   }
   for(const b of plan.blocks.filter(b=>b.region==='borough')){
     ready=b.step;
-    walkers(footpath(b.x-b.w/2+2.6,b.z-b.d/2+2.6,b.w-5.2,b.d-5.2),1+(b.i+b.j)%2,null,.30);
+    walkers(neighborhoodWalk(b),1+(b.i+b.j)%2,null,.177);
+  }
+  if(plan.shoreWalk){
+    ready=plan.shoreWalk.step;
+    walkers(walkAlong(plan.shoreWalk.line,.22),8,null,.075,plan.shoreWalk.line.length);
   }
   for(const stop of stops){
     ready=stage("metro-"+stops.indexOf(stop));

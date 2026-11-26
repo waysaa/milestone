@@ -82,8 +82,18 @@ export function coastalLandscape(m,plan,random){
     shoreStrip(m,loop,[[0,0,grass],[.16,-.04,grass],[.29,-.19,sand],[.88,-.87,sand],[1.18,-1.42,'#b5c8a6']]);
   }
   const {north,islets,west,phase}=plan.geography;
-  const occupied=plan.blocks.filter(b=>b.region==='borough');
-  const clear=(x,z,w,d)=>!occupied.some(b=>Math.abs(x-b.x)<w+b.w/2+4&&Math.abs(z-b.z)<d+b.d/2+4);
+  const occupied=plan.blocks.filter(b=>b.field).map(b=>{
+    const xs=b.field.map(p=>p[0]),zs=b.field.map(p=>p[1]);
+    return [Math.min(...xs)-4,Math.max(...xs)+4,Math.min(...zs)-4,Math.max(...zs)+4];
+  });
+  if(plan.shoreWalk){
+    const {entries,line}=plan.shoreWalk;
+    for(const points of [line.points,...entries.map(e=>e.points)])for(let i=1;i<points.length;i++){
+      const [a,b]=points[i-1],[c,d]=points[i];
+      occupied.push([Math.min(a,c)-3,Math.max(a,c)+3,Math.min(b,d)-3,Math.max(b,d)+3]);
+    }
+  }
+  const clear=(x,z,w,d)=>!occupied.some(([west,east,north,south])=>x+w>west&&x-w<east&&z+d>north&&z-d<south);
   for(let i=0;i<40;i++){
     const x=west+32+random()*735,z=north(x)+46+random()*80;
     const w=26+random()*38,d=15+random()*21;

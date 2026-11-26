@@ -88,7 +88,8 @@ import {railway,highway,airportRoad,gardenRoad,quayRoad,coastDrive,flightCycle,f
 import {surveyed,surveyFrame} from './survey.js';
 import {Mesh,Raycaster,Vector3} from 'three';
 import {vehicleModel,bikeModel} from './mobile-models.js';
-import {roadNetwork} from './road-network.js';
+import {roadNetwork,lanePosition,surveyBusStops} from './road-network.js';
+import {lanePoints,nearestOnStreet,onBlock,streetTypes,streetSample,surveyLine} from './borough-streets.js';
 
 test('mainland continues beyond town and the curved roads and airport share the traffic network',()=>{
   const land=islands.at(-1);
@@ -340,7 +341,47 @@ test('modern seeds reserve dry parcels and open the road to each facility within
         }
       }
     }
-    for(const edge of roadNetwork(null,plan.blocks.filter(b=>b.region==='borough'))){
+    const neighborhoods=plan.blocks.filter(b=>b.field),network=roadNetwork(null,neighborhoods);
+    const origin=network.find(e=>e.from.x===-15&&e.from.z===0).from,connected=new Set([origin]);
+    for(const node of connected)for(const edge of node.out)connected.add(edge.to);
+    const boundary=new Set(neighborhoods.flatMap(b=>b.streetSides));
+    const motor=[...boundary].filter(s=>s.type&&s.type!=='path');
+    assert(motor.length<boundary.size*.72);
+    assert.deepEqual(new Set(plan.metro.streets.map(s=>s.type)),new Set(Object.keys(streetTypes)));
+    // Earliest usable route from the founding block. An already paved but
+    // isolated street does not give its first household access to the city.
+    const founded=plan.lots[1].block,entry=network.find(e=>e.from.x===avenues[founded.i]&&e.from.z===streets[founded.j]).from;
+    const reachable=new Map([[entry,1]]),pending=[entry],opening=new Map(network.map(e=>[e,roads.edgeStep(e)]));
+    for(let i=0;i<pending.length;i++){
+      const node=pending[i];
+      for(const edge of node.out){
+        const when=Math.max(reachable.get(node),opening.get(edge));
+        if(when<(reachable.get(edge.to)??Infinity)){reachable.set(edge.to,when);pending.push(edge.to);}
+      }
+    }
+    const byAddress=new Map(network.map(e=>[e.from.x+','+e.from.z+'/'+e.to.x+','+e.to.z,e]));
+    for(const b of neighborhoods){
+      for(const street of b.streetSides.filter(s=>s.type&&s.type!=='path')){
+        const e=byAddress.get(street.ax+','+street.az+'/'+street.bx+','+street.bz);
+        assert(e&&Math.max(opening.get(e),reachable.get(e.from))<=b.step,'disconnected address at its opening '+seed+'/'+b.id);
+      }
+      const access=b.lane==='x'?[1,3]:b.lane==='z'?[0,2]:[0,1,2,3];
+      assert(access.some(i=>b.streetSides[i].type&&b.streetSides[i].type!=='path'));
+    }
+    for(const s of plan.metro.streets){
+      const p=streetTypes[s.type];
+      for(const fraction of [0,.25,.5,.75,1])for(const side of [-1,1]){
+        assert(inside(...streetSample(s,s.length*fraction,side*(p.width/2+p.walk)),plan.shores[0]),'wet roadside '+seed+'/'+s.key);
+      }
+    }
+    if(plan.shoreWalk)checkShoreWalk(plan,roads);
+    for(const edge of network){
+      if(edge.street){
+        assert(connected.has(edge.from)&&connected.has(edge.to));
+        assert.notEqual(edge.street.type,'path');
+        const d=edge.length*.43,center=lanePosition(edge,d,true),lane=lanePosition(edge,d);
+        assert(Math.abs(Math.hypot(lane[0]-center[0],lane[1]-center[1])-streetTypes[edge.street.type].lane)<1e-7);
+      }
       const step=roads.edgeStep(edge);
       assert(Number.isInteger(step)&&step>0&&step<plan.lots.length,'uncommissioned road');
     }
@@ -366,4 +407,207 @@ test('modern seeds reserve dry parcels and open the road to each facility within
   }
   assert.equal(families.size,3);assert(new Set(counts).size>5);
   assert(towerKits.size>50);assert.deepEqual(foundTowers,new Set(Object.keys(towerNames)));
+});
+
+import {gardens,homeStyles,residentialDesigns} from './residential-plan.js';
+
+function checkShoreWalk(plan,roads){
+  const walk=plan.shoreWalk,shore=plan.shores[0];
+  assert.equal(roads.shoreWalk,walk);
+  assert.equal(walk.entries.length,2);
+  assert.equal(walk.step,Math.max(...walk.entries.map(e=>e.step)));
+  assert.notEqual(walk.entries[0].block,walk.entries[1].block);
+  const occupied=plan.lots.filter(l=>l.plot).map(({plot:p})=>({...p,cos:Math.cos(p.angle),sin:Math.sin(p.angle)}));
+  function dryAndClear(x,z){
+    assert(inside(x,z,shore),'wet public walk '+plan.seed);
+    const lot=occupied.find(p=>{
+      const dx=x-p.x,dz=z-p.z;
+      return Math.abs(dx*p.cos-dz*p.sin)<p.width/2&&Math.abs(dx*p.sin+dz*p.cos)<p.depth/2;
+    });
+    assert(!lot,'public walk cuts through a private or civic plot '+plan.seed+' at '+[x,z]);
+  }
+  function checkPavement(line,width){
+    const intervals=Math.ceil(line.length/1.5);
+    for(let n=0;n<=intervals;n++)for(const side of [-width/2,0,width/2]){
+      dryAndClear(...streetSample(line,line.length*n/intervals,side));
+    }
+  }
+  for(const [i,e] of walk.entries.entries()){
+    const owner=plan.blocks.find(b=>b.id===e.block),streetEnd=e.points[0],shoreEnd=e.points.at(-1);
+    assert.equal(owner.step,e.step);
+    function hasOpenFrontage(point){
+      return owner.streetSides.some(s=>{
+        if(!s.type||nearestOnStreet(s,...point).dist>streetTypes[s.type].width/2+.35)return false;
+        const open=s.type==='path'?roads.footways.get(s):roads.edgeStep({from:{x:s.ax,z:s.az},to:{x:s.bx,z:s.bz}});
+        return open<=e.step;
+      });
+    }
+    if(e.fromLane){
+      assert(owner.lane);
+      const lane=lanePoints(owner),ends=[lane[0],lane.at(-1)];
+      const start=ends.findIndex(p=>Math.hypot(p[0]-streetEnd[0],p[1]-streetEnd[1])<1e-7);
+      assert.notEqual(start,-1,'shore walk misses inner passage');
+      assert(hasOpenFrontage(ends[1-start]),'shore passage lacks a connected entrance '+plan.seed+'/'+owner.id);
+    }else{
+      assert(hasOpenFrontage(streetEnd),'no open sidewalk at shore approach');
+    }
+    const landing=i===0?walk.line.points[0]:walk.line.points.at(-1);
+    assert(Math.hypot(landing[0]-shoreEnd[0],landing[1]-shoreEnd[1])<1e-7);
+    checkPavement(surveyLine(e.points),e.fromLane?1.52:1.85);
+  }
+  checkPavement(walk.line,2.95);
+}
+
+function checkStraightSurvey(plan){
+  const blocks=plan.blocks.filter(b=>b.field),n=plan.metro.grid[1].length-1;
+  for(const b of blocks){
+    for(const [start,end] of [[0,4],[4,24],[24,20],[20,0]]){
+      const a=b.field[start],z=b.field[end];
+      for(let k=1;k<=3;k++){
+        const p=b.field[start+(end-start)*k/4];
+        assert(Math.hypot(p[0]-a[0]-(z[0]-a[0])*k/4,p[1]-a[1]-(z[1]-a[1])*k/4)<1e-6,'bowed block boundary '+b.id);
+      }
+    }
+    // The outer coastal and inland terraces are rigid. Measure their two
+    // dimensions and a diagonal, so a shared shear cannot pass as rotation.
+    if(b.j<=1||b.j>=n-2){
+      const [a,e,f]=[b.field[0],b.field[4],b.field[24]];
+      const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+      assert(Math.abs(distance(a,e)-b.w)<1e-6&&Math.abs(distance(e,f)-b.d)<1e-6);
+      assert(Math.abs(distance(a,f)-Math.hypot(b.w,b.d))<1e-6,'sheared outer terrace '+b.id);
+    }
+  }
+  // Follow successive actual avenue segments with the same bearing, excluding
+  // the rounded corner sections. At least one through run spans several blocks.
+  const straight=new Map();
+  for(const s of plan.metro.streets.filter(s=>s.type==='avenue')){
+    const a=s.points[0],b=s.points.at(-1),dx=(b[0]-a[0])/s.length,dz=(b[1]-a[1])/s.length;
+    if(!s.points.every(p=>Math.abs(dx*(p[1]-a[1])-dz*(p[0]-a[0]))<.05))continue;
+    const axis=s.ax===s.bx?'z':'x';
+    straight.set(s.ax+','+s.az+axis,{end:s.bx+','+s.bz+axis,dx,dz,length:s.length});
+  }
+  let longest=0;
+  for(const first of straight.values()){
+    let length=first.length,next=straight.get(first.end);
+    while(next&&next.dx*first.dx+next.dz*first.dz>.9999){
+      length+=next.length;next=straight.get(next.end);
+    }
+    longest=Math.max(longest,length);
+  }
+  assert(longest>80,'no long straight avenue in '+plan.seed);
+}
+
+function checkPlotFrontage(seed,l){
+  const b=l.block;
+  const p=l.plot,sin=Math.sin(p.angle),cos=Math.cos(p.angle);
+  assert(Math.min(p.width,p.depth)>=6,'unusable frontage '+seed+'/'+l.id);
+  const polygon=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sz])=>{
+    const [x,z]=onBlock(b,b.x+l.dx+sx*l.w/2,b.z+l.dz+sz*l.d/2);return {x,z};
+  });
+  for(const u of [-p.width/2,p.width/2])for(const v of [-p.depth/2,p.depth/2]){
+    assert(inside(p.x+u*cos+v*sin,p.z-u*sin+v*cos,polygon),'building leaves its plot '+seed+'/'+l.id);
+  }
+  let frontage=b.streetSides[l.front];
+  if(l.onLane){
+    const offset=b.lane==='x'?l.dz:l.dx;
+    assert.equal(l.front,b.lane==='x'?(offset>0?2:0):(offset>0?3:1));
+    assert(Math.abs(offset)-(b.lane==='x'?l.d:l.w)/2>=1.09);
+    frontage={points:lanePoints(b)};
+  }else{
+    assert(frontage.type&&frontage.type!=='path','missing public frontage '+l.id);
+  }
+  const near=nearestOnStreet(frontage,p.x,p.z);
+  assert((sin*(near.x-p.x)+cos*(near.z-p.z))/near.dist>.75,'door faces away from its street '+seed+'/'+l.id);
+}
+
+function checkTowerTransition(plan,blocks){
+  const towerEdges=new Set(plan.blocks.filter(b=>b.highrise).flatMap(b=>b.streetSides));
+  const upper=new Set(['midrise','galleryFlats','rowHouses','retail']),lower=new Set(['rowHouses','gablePair']);
+  let ringBlocks=0,rearHomes=0;
+  for(const [b,lots] of blocks){
+    const sides=b.streetSides.flatMap((street,i)=>towerEdges.has(street)?[i]:[]);
+    assert.deepEqual(b.towerSides??[],sides,'tower side survey '+plan.seed+'/'+b.id);
+    if(!sides.length)continue;
+    ringBlocks++;
+    assert.equal(b.ward,'town','low-density street shares a tower edge '+plan.seed+'/'+b.id);
+    assert(lots.some(l=>l.towerFrontage&&(l.kind==='midrise'||l.kind==='galleryFlats')),'missing first-rank apartments '+b.id);
+    for(const l of lots){
+      const offsets=sides.map(i=>[l.dz/b.d,l.dx/b.w,-l.dz/b.d,-l.dx/b.w][i]);
+      const direct=sides.includes(l.front)&&!l.onLane;
+      if(direct||offsets.some(n=>n>.15))assert.equal(l.towerFrontage,true,'unmarked tower-side frontage '+l.id);
+      if(!direct&&offsets.every(n=>n<-.15))assert.equal(l.towerFrontage,false,'rear house marked as tower frontage '+l.id);
+      assert.equal(typeof l.towerFrontage,'boolean');
+      assert((l.towerFrontage?upper:lower).has(l.kind),'incorrect building in tower transition '+plan.seed+'/'+l.id);
+      if(!l.towerFrontage)rearHomes++;
+    }
+  }
+  assert(ringBlocks>0&&rearHomes>0,'both ranks of the tower transition must be present');
+}
+
+test('residential rows face streets or passages, hold usable plots, and give the village its market and green',()=>{
+  const bus=surveyBusStops();let waterfronts=0;
+  const seeds=Array.from({length:100},(_,i)=>Math.imul(i,2654435761)>>>0).concat(556986811);
+  for(const seed of seeds){
+    const plan=surveyModern(seed,bus),homes=plan.lots.filter(l=>residentialDesigns.has(l.kind)&&!gardens.includes(l.kind));
+    if(plan.shoreWalk){
+      waterfronts++;
+      if(seed===556986811)checkShoreWalk(plan,constructionStreets(plan));
+    }
+    checkStraightSurvey(plan);
+    for(const lot of plan.lots.filter(l=>l.fit))checkPlotFrontage(seed,lot);
+    const types=new Set(homes.map(l=>l.kind));
+    assert.equal(types.size,11);
+    for(const kind of types)assert(homes.filter(l=>l.kind===kind).length<homes.length*.25);
+    const blocks=Map.groupBy(plan.lots.filter(l=>l.block?.ward),l=>l.block);
+    checkTowerTransition(plan,blocks);
+    const {village}=plan.metro.neighborhoodCenters,market=plan.lots.find(l=>l.block?.civic==='market');
+    assert.equal(Math.abs(village.i-market.block.i)+Math.abs(village.j-market.block.j),1);
+    const square=village.streetSides[village.squareSide];
+    assert(square.type&&square.type!=='path'&&market.block.streetSides[market.front]===square);
+    const squareLots=blocks.get(village);
+    for(const kind of ['retail','villageGreen'])assert.equal(squareLots.filter(l=>l.kind===kind&&l.front===village.squareSide&&!l.onLane).length,1);
+    assert(squareLots.some(l=>homeStyles.village.includes(l.kind)));
+    const density={};
+    for(const ward of ['town','villas','village']){
+      const rows=[...blocks].filter(([b])=>b.ward===ward);
+      const built=rows.flatMap(([,ls])=>ls).filter(l=>!gardens.includes(l.kind));
+      density[ward]=built.length/rows.length;
+      if(ward!=='town')assert(rows.some(([,ls])=>ls.some(l=>gardens.includes(l.kind))));
+    }
+    assert(density.town>density.village&&density.town>density.villas,'town frontage density '+seed);
+    for(const [b,lots] of blocks){
+      assert.equal(b.step,Math.min(...lots.map(l=>plan.stage.get(l.id))));
+      assert.equal(Boolean(b.lane),lots.some(l=>l.onLane));
+      for(const l of lots){
+        assert(l.kind==='retail'||homeStyles[b.ward].includes(l.kind)||gardens.includes(l.kind));
+        assert.notEqual(l.name,l.kind);
+        assert(Math.abs(l.dx)+l.w/2<=b.w/2&&Math.abs(l.dz)+l.d/2<=b.d/2);
+        checkPlotFrontage(seed,l);
+        for(const other of lots.filter(o=>o!==l)){
+          assert(Math.abs(l.dx-other.dx)>=(l.w+other.w)/2-.001||
+            Math.abs(l.dz-other.dz)>=(l.d+other.d)/2-.001);
+        }
+      }
+    }
+    for(const [view,ward] of [['village','village'],['villas','villas'],['homes','town']]){
+      assert.equal(plan.metro.neighborhoodCenters[view].ward,ward);
+    }
+  }
+  assert(waterfronts>0,'sample exercises public waterfront access');
+});
+
+test('a narrow residential court admits one vehicle through its turn and exit',()=>{
+  const plan=surveyModern(556986811,surveyBusStops()),sim=streetTraffic(null,plan.blocks.filter(b=>b.field));
+  const courts=new Set(sim.cars.map(c=>c.edge.court).filter(Boolean)),turns=new Set();
+  for(let tick=0;tick<1200;tick++){
+    sim.step(.1,tick*.1);
+    const occupied=new Set();
+    for(const car of sim.cars){
+      for(const court of new Set([car.edge.court,car.turn&&car.next.court].filter(Boolean))){
+        assert.equal(court.vehicle,car);assert(!occupied.has(court));occupied.add(court);
+      }
+      if(car.turn&&car.edge.court&&car.next.to===car.edge.from)turns.add(car);
+    }
+  }
+  assert(courts.size>0&&turns.size>0);
 });

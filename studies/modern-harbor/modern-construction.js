@@ -1,12 +1,15 @@
 import * as T from 'three';
 import {CityMeshes,generator} from './mesh.js';
 import {contains} from './coastal-survey.js';
+import {boroughGround,gateAccess} from './borough-paving.js';
 import {coastalLandscape} from './coastal-relief.js';
 import {towerNames} from './metropolitan-districts.js';
 import {buildTower} from './tower-families.js';
 import * as civic from './civic.js';
 import * as district from './districts.js';
-import {blockMeshes,transformedMeshes} from './survey.js';
+import {residentialDesigns} from './residential-plan.js';
+import {buildResidence} from './residential-architecture.js';
+import {surveyFrame,blockMeshes,transformedMeshes} from './survey.js';
 import {promenadeWheel,resortShore,landingHouse,westernStreets} from './bay.js';
 import {metro,artery,stops} from './transit.js';
 import {containerQuay,busShelters,signalPosts,southConnections} from './south-bay.js';
@@ -22,11 +25,58 @@ import {constructionStreets,paveStreets} from './construction-streets.js';
 function building(mesh,mats,lot){
   const {block:b,kind,dx,dz,variant:v}=lot;let m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
   const railSide=b.region==='island'&&b.j===1;
-  const x=b.x+dx,z=b.z+dz+(railSide?4.7:0),w=b.w-7,d=b.d-7;
+  let x=b.x+dx,z=b.z+dz+(railSide?4.7:0),w=b.w-7,d=b.d-7;
   if(b.region==='south'&&civicSites.has(b.i+','+b.j)){civicBlock(m,mats,b);return;}
-  if(b.region==='borough'&&lot.fit){
-    const scale=Math.min(1,lot.w/26,lot.d/26);
-    m=transformedMeshes(m,new T.Matrix4().makeScale(scale,scale,scale).setPosition(x*(1-scale),0,z*(1-scale)));
+  if(residentialDesigns.has(kind)||lot.plot&&!lot.fit){
+    const front=lot.front??(dx<0?3:1);
+    const width=lot.w??Math.min(12.5,w/2),depth=lot.d??(railSide?d-9:d);
+    const plot=lot.plot??{x,z,angle:front*Math.PI/2,width:front%2?depth:width,depth:front%2?width:depth};
+    const frame=new T.Matrix4().makeRotationY(plot.angle).setPosition(plot.x,lot.plot ? .026 : .38,plot.z);
+    if(b.region==='south')frame.premultiply(surveyFrame(b.x,b.z));
+    let gate;
+    if(residentialDesigns.has(kind))gate=buildResidence(mesh,mats,kind,v,frame,plot.width,plot.depth,b.ward,b.gathering);
+    else{
+      const shop=kind==='retail',scale=Math.min(1.6,plot.width/(shop?8.6:10.8),plot.depth/(shop?11:13.6));
+      const depth=(shop?5.8:6.40)*scale;
+      const offset=plot.depth/2-depth-.85;
+      const street=transformedMeshes(mesh,frame);
+      const apron=shop?Math.min(plot.depth,9.5*scale):Math.min(plot.depth,8.7*scale);
+      street.box(0,.18,plot.depth/2-apron/2,plot.width-.15,.36,apron,'#c6bba8');
+      const foot=frame.clone().multiply(new T.Matrix4().makeTranslation(0,0,offset));
+      const local=transformedMeshes(mesh,foot.multiply(new T.Matrix4().makeScale(scale,scale,scale)));
+      local.box(0,shop ? .25 : .20,0,shop?6.84:9.08,shop ? .50 : .40,shop?8.35:12.10,'#b7ad99');
+      if(shop)retail(local,mats,0,0,v%9);
+      else district.midrise(local,mats,0,0,9,12,lot.towerFrontage?12+v%6:8+v%10,v);
+      gate=[0,plot.depth/2];
+    }
+    if(lot.plot&&gate){
+      const p=new T.Vector3(gate[0],0,gate[1]).applyMatrix4(frame);
+      gateAccess(mesh,b,lot,[p.x,p.z]);
+    }
+    return;
+  }
+  if(lot.plot&&lot.fit){
+    const {angle,width,depth}=lot.plot,scale=Math.min(1,width/26,depth/26);
+    const frame=new T.Matrix4().makeRotationY(angle).setPosition(lot.plot.x,.024,lot.plot.z);
+    m=transformedMeshes(mesh,frame.multiply(new T.Matrix4().makeScale(scale,scale,scale)));
+    x=z=0;w=width/scale;d=depth/scale;
+    if(kind!=='park'){
+      const tower=b.highrise,wide=Math.min(w-.22,tower?24.0:26.0);
+      const rear=-Math.min(d/2-.12,tower?11:11.8),front=d/2-.08;
+      const finish=kind==='market'?'#bc9979':kind==='school'||kind==='greenhouse'?'#c4b697':'#c1b9ab';
+      // Public paving supports the doors, stalls and ground-floor glazing.
+      // The strip of stone at the road and the planted corners frame the entry.
+      m.box(0,.225,(front+rear)/2,wide,.45,front-rear,finish);
+      m.box(0,.245,front-.72,wide,.49,1.42,'#d1c9b9');
+      if(tower){
+        for(const side of [-1,1]){
+          m.box(side*(wide/2-1.2),.66,front-1.9,1.55,.42,2.14,'#a7a391');
+          tree(m,side*(wide/2-1.2),front-1.9,.63,.86);
+        }
+      }
+    }
+    const entrance=new T.Vector3(0,0,d/2).applyMatrix4(frame);
+    gateAccess(mesh,b,lot,[entrance.x,entrance.z]);
   }
   if(Object.hasOwn(towerNames,kind)){buildTower(m,mats,x,z,kind,v);return;}
   if(['gallery','science','library','greenhouse','school','market'].includes(kind)){civic[kind](m,mats,x,z);return;}
@@ -113,6 +163,7 @@ export function constructModern(scene,mats,plan,traffic){
   for(const b of plan.blocks){
     if(b.region==='port'||b.region==='south'&&civicSites.has(b.i+','+b.j))continue;
     const mesh=at(b.step),m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
+    if(b.field){boroughGround(mesh,b);continue;}
     // Keep the northern metro platforms clear of adjoining building forecourts.
     const railSide=b.region==='island'&&b.j===1,depth=b.d-6.8-(railSide?6:0),z=b.z+(railSide?3:0);
     m.ground(b.x,.15,z,b.w-5.6,.30,depth+.9,'#d5cbb6');
@@ -130,7 +181,16 @@ export function constructModern(scene,mats,plan,traffic){
         mesh.column(x,1.7,z+rz*.55,3,3.4,'#e2e0ce');mesh.oval(x,3.45,z+rz*.55,3.05,2.3,3.05,'#c8d6d4');
       }else district.tiledVilla(mesh,mats,x,z+rz*.55,4.5,4.5,3,2);
     }
-    if(lot.site)district.approachHouse(at(step),mats,lot.site,lot.variant);
+    if(lot.site){
+      const {x,z,yaw,side,width,depth}=lot.site,m=at(step);
+      const angle=yaw-Math.PI/2+(side>0?Math.PI:0);
+      const frame=new T.Matrix4().makeRotationY(angle).setPosition(x,.40,z);
+      m.box(x,.19,z,width,.39,depth,'#abb98d',angle);
+      if(lot.kind==='midrise'){
+        const local=transformedMeshes(m,frame);
+        district.midrise(local,mats,0,0,8,6.5,6+lot.variant%3,lot.variant);
+      }else buildResidence(m,mats,lot.kind,lot.variant,frame,width,depth);
+    }
   }
   for(const site of plan.approaches)if(site.treeOnly)tree(nature,site.x,site.z,.63);
   paveStreets(streets,at);

@@ -1,3 +1,4 @@
+import {streetTypes,streetSample} from './borough-streets.js';
 import {avenues,streets,portAvenues,portStreets,southStreets,boulevard,causeways,submergedStreet} from './island-plan.js';
 import {highway,roadHeight,airportRoad,gardenRoad,stationRoad,westRamp,eastRamp,coastDrive,quayRoad} from './regional-routes.js';
 import {surveyed,promenade} from './survey.js';
@@ -11,13 +12,14 @@ export function roadNetwork(inlet=null,borough=[]){
     if(!nodes.has(key))nodes.set(key,{x,z,out:[],occupant:null,phase:(nodes.size*7)%18});
     return nodes.get(key);
   }
-  function connect(ax,az,bx,bz,path=null,start=0,end=path?.length,express=false){
+  function connect(ax,az,bx,bz,path=null,start=0,end=path?.length,express=false,street=null){
     if(submergedStreet(inlet,ax,az,bx,bz))return;
     const a=node(ax,az),b=node(bx,bz);
+    const court=street?.type==='close'?{vehicle:null}:null;
     for(const [from,to] of [[a,b],[b,a]]){
       const length=Math.hypot(to.x-from.x,to.z-from.z),dx=(to.x-from.x)/length,dz=(to.z-from.z)/length;
       const forward=from===a;
-      const edge={from,to,length:path?end-start:length,dx,dz,cars:[],path,forward,start,end,express};
+      const edge={from,to,length:street?.length??(path?end-start:length),dx,dz,cars:[],street,court,path,forward,start,end,express};
       from.out.push(edge);edges.push(edge);
     }
   }
@@ -28,13 +30,10 @@ export function roadNetwork(inlet=null,borough=[]){
       if(j+1<zs.length && !promenade(x,z,x,zs[j+1]) && !(z===-34&&(x===-15||x===19)))connect(x,z,x,zs[j+1]);
     }
   }
-  const paved=new Set(edges.map(e=>[e.from.x,e.from.z,e.to.x,e.to.z].join(',')));
-  for(const b of borough){
-    const x=b.x-b.w/2,z=b.z-b.d/2,xx=x+b.w,zz=z+b.d;
-    for(const edge of [[x,z,xx,z],[x,zz,xx,zz],[x,z,x,zz],[xx,z,xx,zz]]){
-      const key=edge.join(',');
-      if(!paved.has(key)){paved.add(key);connect(...edge);}
-    }
+  const boroughStreets=new Set(borough.flatMap(b=>b.streetSides));
+  for(const s of boroughStreets){
+    if(s.seam||!s.type||s.type==='path')continue;
+    connect(s.ax,s.az,s.bx,s.bz,null,0,undefined,false,s);
   }
   connect(121,boulevard,202,boulevard);
   connect(-116,boulevard,-235,boulevard);connect(-235,-62,-260,-62);
@@ -62,6 +61,10 @@ export function roadNetwork(inlet=null,borough=[]){
   return edges;
 }
 export function lanePosition(edge,d,center=false){
+  if(edge.street){
+    const s=edge.street,dir=edge.forward?1:-1;
+    return streetSample(s,edge.forward?d:s.length-d,center?0:dir*streetTypes[s.type].lane);
+  }
   const offset=center?0:edge.from.z===boulevard&&edge.to.z===boulevard?1.01:.93;
   if(edge.path){
     const lane=center?0:edge.express?3.25:1.0;
@@ -73,6 +76,12 @@ export function lanePosition(edge,d,center=false){
 export function laneTurn(edge,next){
   const start=lanePosition(edge,edge.length-corner),end=lanePosition(next,corner);
   const p=lanePosition(edge,edge.length-corner+.12),q=lanePosition(next,corner+.12);
+  if(edge.street?.type==='close'&&next.to===edge.from){
+    // Carry the returning vehicle into its turning head before it takes the opposite lane.
+    const tip=lanePosition(edge,edge.length,true),base=lanePosition(edge,edge.length-corner,true);
+    const mid=[tip[0]+(tip[0]-base[0])*.8,tip[1]+(tip[1]-base[1])*.8];
+    return {start,end,mid,length:2*corner+.9,travel:0};
+  }
   const ax=p[0]-start[0],az=p[1]-start[1],bx=q[0]-end[0],bz=q[1]-end[1],det=ax*bz-az*bx;
   const dist=Math.abs(det)>1e-5?((end[0]-start[0])*bz-(end[1]-start[1])*bx)/det:0;
   const mid=dist>0&&dist<80?[start[0]+dist*ax,start[1]+dist*az]:[(start[0]+end[0])/2,(start[1]+end[1])/2];
@@ -119,11 +128,13 @@ export function streetTraffic(inlet=null,borough=[]){
   // Each directed lane owns its queue, ordered from the junction backwards.
   for(const edge of edges){
     const available=edge.length-2*corner;
-    const n=Math.floor(available/(edge.from.z< -91?85:edge.express?34:edge.from.z===boulevard&&edge.to.z===boulevard?11:18)+rand());
+    let n=Math.floor(available/(edge.street?(edge.street.type==='avenue'?52:104):edge.express?34:edge.from.z===boulevard&&edge.to.z===boulevard?11:18)+rand());
+    if(edge.court)n=edge.court.vehicle?0:Math.min(1,n);
     for(let k=0;k<n;k++){
       const d=corner+available*(n-k-.35)/n;
       const car={edge,d,next:choose(edge),turn:null,speed:2.9+rand()*2.1,x:0,z:0,yaw:0};
       edge.cars.push(car);cars.push(car);
+      if(edge.court)edge.court.vehicle=car;
     }
   }
   const busStops=busService(edges);
@@ -144,6 +155,7 @@ export function streetTraffic(inlet=null,borough=[]){
     for(const car of cars){
       if(car.bus||car.next.open)continue;
       if(car.turn){
+        if(car.next.court&&car.next.court!==car.edge.court)car.next.court.vehicle=null;
         car.turn=null;
         car.edge.to.occupant=null;
       }
@@ -155,7 +167,7 @@ export function streetTraffic(inlet=null,borough=[]){
       let limit=edge.length-corner;
       for(const car of edge.cars){
         if(car.turn){limit=car.d-spacing;continue;}
-        let nextDistance=Math.max(car.d,Math.min(limit,car.d+car.speed*(edge.express?2.45:1)*dt));
+        let nextDistance=Math.max(car.d,Math.min(limit,car.d+car.speed*(edge.street?streetTypes[edge.street.type].speed:edge.express?2.45:1)*dt));
         if(car.bus && car.d<edge.stopAt && nextDistance>=edge.stopAt){
           nextDistance=edge.stopAt;car.waitUntil=clock+3.8;
         }else if(car.waitUntil>clock)nextDistance=car.d;
@@ -167,13 +179,16 @@ export function streetTraffic(inlet=null,borough=[]){
       if(car.turn){
         car.turn.travel=Math.min(car.turn.length,car.turn.travel+dt*car.speed);
         if(car.turn.travel===car.turn.length){
+          if(edge.court&&edge.court!==next.court)edge.court.vehicle=null;
           edge.cars.shift();next.cars.push(car);car.edge=next;car.d=corner;
           car.next=car.bus?next.busNext:choose(next);car.turn=null;n.occupant=null;
         }
       }else if(car.d>=edge.length-corner && !n.occupant && edge.cars[0]===car){
         const tail=next.cars.at(-1);
-        const green=n.out.length<4 || eastWestGreen(n,clock)===Boolean(edge.dx);
-        if(green && (!tail||tail.d>corner+spacing)){
+        const green=n.out.length<4||n.out.some(e=>e.street)||eastWestGreen(n,clock)===Boolean(edge.dx);
+        const courtFree=!next.court||!next.court.vehicle||next.court.vehicle===car;
+        if(green&&courtFree&&(!tail||tail.d>corner+spacing)){
+          if(next.court)next.court.vehicle=car;
           car.turn=laneTurn(edge,next);
           n.occupant=car;
         }
@@ -186,7 +201,7 @@ export function streetTraffic(inlet=null,borough=[]){
 
 // Faces mounted on the same junction plan as the vehicle right-of-way phases.
 export function signalSites(edges){
-  return [...new Set(edges.map(e=>e.from))].filter(n=>n.out.length===4 && n.z!==boulevard);
+  return [...new Set(edges.map(e=>e.from))].filter(n=>n.out.length===4 && n.z!==boulevard && !n.out.some(e=>e.street));
 }
 export function eastWestGreen(node,clock){return (clock+node.phase)%15<7.5;}
 

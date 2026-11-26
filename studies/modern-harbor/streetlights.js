@@ -1,3 +1,4 @@
+import {streetTypes,streetSample} from './borough-streets.js';
 import * as T from 'three';
 import {vec} from './mesh.js';
 import {avenues,streets,southStreets,portAvenues,portStreets,boulevard,lakeBlock,causeways,submergedStreet} from './island-plan.js';
@@ -75,6 +76,14 @@ export function streetlights(mesh,scene,inlet=null,growth=null){
   for(let d=7;d<seasideCycle.length-3;d+=17){
     const p=seasideCycle.sample(d,2.15);
     lamp(p.x,p.z,p.yaw+Math.PI/2,0,3.25,.62,.22);
+  }
+  if(growth)for(const edge of growth.links.values()){
+    const s=edge.street;
+    if(s?.type!=='avenue'||!Number.isFinite(edge.step))continue;
+    step=edge.step;
+    const d=s.length*.54,p=streetTypes.avenue;
+    const [x,z]=streetSample(s,d,p.width/2+p.walk*.65),[tx,tz]=streetSample(s,d);
+    lamp(x,z,Math.atan2(tx-x,tz-z),.17,5.3,1.35);
   }
   fixtures.sort((a,b)=>a.step-b.step);
   const lensMat=new T.MeshStandardMaterial({color:'#f6e8c2',emissive:'#ffd797',emissiveIntensity:0});

@@ -1,5 +1,7 @@
 // Entries point to the scene builder that currently owns each shape.
 export const modernSources = [
+  ['residential-architecture.js','home','orchardCottage:果园石板小屋 longhouse:木廊长屋 barnHome:折顶谷仓住宅 porchHouse:围廊平房 gablePair:错层双拼住宅 poolVilla:泳池叠层别墅 patioVilla:内院廊架别墅 butterflyVilla:蝶形屋顶别墅 hipVilla:四坡顶花园别墅 rowHouses:砖砌联排住宅 galleryFlats:退台外廊公寓'],
+  ['residential-architecture.js','civic','orchard:社区果园 allotment:居民菜圃 villageGreen:村口休憩亭 rainGarden:雨水花园 pergolaCourt:藤架庭园'],
   ['districts.js','home','house:独立小屋 tiledVilla:瓦顶别墅 midrise:临街公寓 shorelineApartments:岸线公寓'],
   ['city-architecture.js','home','mewsHouse:里巷排屋 brickCourt:砖砌院宅 oceanFlats:海景公寓 workshopLofts:工坊公寓'],
   ['districts.js','trade','terraceHotel:梯台旅馆 pavilionHotel:庭阁酒店'],

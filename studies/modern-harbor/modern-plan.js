@@ -1,5 +1,7 @@
+import {planShoreWalk} from './shore-walk.js';
 import {surveySeaboard,coastNames,islandPassage} from './coastal-survey.js';
 import {metroDistricts,towerNames} from './metropolitan-districts.js';
+import {homeStyles} from './residential-plan.js';
 import {generator} from './mesh.js';
 import {avenues,streets,southStreets,portAvenues,portStreets,lakeBlock} from './island-plan.js';
 import {civicSites} from './civic.js';
@@ -20,7 +22,10 @@ function mix(seed){
 export const modernFamily=seed=>mix(seed)%coastNames.length;
 const landmarkAddresses=new Map([['1,4','tidal'],['1,5','concert'],['6,3','broadcast'],['6,5','wheel']]);
 const specialNames={tidal:'潮汐塔',concert:'滨海音乐厅',broadcast:'电视塔',wheel:'海滨摩天轮'};
-const housing=['mewsHouse','tiledVilla','midrise','terraceHotel'];
+function streetHomes(block){
+  if(block.region==='south')return block.i<3?homeStyles.village:homeStyles.town;
+  return block.j<2||block.i>4?homeStyles.villas:homeStyles.town;
+}
 const courtyardBuildings=['brickCourt','oceanFlats','workshopLofts','pavilionHotel','boulevardArcade','warehouseWedge'];
 let approaches;
 export function surveyModern(seed,busStops=[]){
@@ -57,7 +62,7 @@ export function surveyModern(seed,busStops=[]){
         parcel('mewsHouse',-6,0,0);parcel('retail',7,0,6,0);continue;
       }
       if(region==='island'&&j===1){
-        for(const dx of [-6.4,6.4])parcel(pick(housing),dx);
+        for(const dx of [-6.4,6.4])parcel(pick(streetHomes(block)),dx);
         continue;
       }
       if(region==='south'&&(j===2||j===3)&&i>0&&i<6){
@@ -71,7 +76,7 @@ export function surveyModern(seed,busStops=[]){
       }else if(random()<.43){
         parcel(pick(courtyardBuildings));
       }else{
-        for(const dx of [-6.4,6.4])parcel(pick(housing),dx);
+        for(const dx of [-6.4,6.4])parcel(pick(streetHomes(block)),dx);
       }
     }
   }
@@ -111,7 +116,10 @@ export function surveyModern(seed,busStops=[]){
   approaches??=[...approachSites()];
   for(const site of approaches.filter(s=>!s.treeOnly)){
     const i=site.road==='quay'?0:6,j=site.road==='garden'?5:3;
-    add(site.id,'临街住宅',95+site.i+random()*18,{site,variant:Math.floor(random()*9),access:['south',i,j]});
+    const rank=95+site.i+random()*18,variant=Math.floor(random()*9);
+    const styles=homeStyles[site.road==='quay'?'village':site.road==='garden'?'villas':'town'];
+    const kind=styles[(seed+site.i+variant+(site.side+1))%styles.length];
+    add(site.id,names.get(kind),rank,{site,kind,variant,access:['south',i,j]});
   }
   for(const [i,stop] of busStops.entries()){
     const region=stop.z>=152?'south':stop.x>180?'port':'island';
@@ -141,5 +149,6 @@ export function surveyModern(seed,busStops=[]){
   lots.sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
   const stage=new Map(lots.map((lot,index)=>[lot.id,index]));
   for(const block of blocks)block.step=Math.min(...lots.filter(l=>l.block===block).map(l=>stage.get(l.id)));
-  return {seed,family,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,routeLimit:family===2?491:Infinity};
+  const shoreWalk=planShoreWalk(blocks,shores[0]);
+  return {seed,family,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,routeLimit:family===2?491:Infinity};
 }

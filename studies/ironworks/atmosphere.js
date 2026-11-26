@@ -1,7 +1,8 @@
+import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
 import * as T from 'three';
-import {mainEngineX,shuntStackX} from './operations.js';
-import {mineralPose} from './region-traffic.js';
-import {commuterX} from './services.js';
+import {riverIslands} from './river-islands.js';
+import {activeShunter} from './operations.js';
+import {mainPose,passengerPose} from './rail-circuits.js';
 
 const noiseGLSL = `
 float hash(vec2 p) {return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -13,11 +14,11 @@ float fbm(vec2 p) {return .52*noise(p)+.27*noise(p*2.07+5.)+.14*noise(p*4.19+13.
 `;
 const colourOutput = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
-function makeSky(scene,shift) {
+function makeSky(scene,shift,cover) {
   const sky=new T.Mesh(new T.SphereGeometry(1850,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{shift},
+    side:T.BackSide,depthWrite:false,uniforms:{shift,cover},
     vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float shift;varying vec3 dir;${noiseGLSL}
+    fragmentShader:`uniform float shift,cover;varying vec3 dir;${noiseGLSL}
       void main(){
         vec3 d=normalize(dir);float h=clamp(d.y,0.,1.);
         vec3 c=mix(vec3(.53,.61,.64),vec3(.17,.29,.39),smoothstep(0.,.64,h));
@@ -27,6 +28,7 @@ function makeSky(scene,shift) {
         c=mix(c,vec3(.81,.82,.78),cloud*.65*smoothstep(.015,.25,h));
         c=mix(c,vec3(.57,.32,.18)+vec3(.19,.14,.09)*bank,clamp(1.-abs(shift-1.),0.,1.)*.73);
         c=mix(c,vec3(.017,.031,.063)+.018*bank,clamp(shift-1.,0.,1.));
+        c=mix(c,vec3(.29,.34,.37)*(.85+.38*bank)*(1.-.40*shift),cover*.83);
         gl_FragColor=vec4(c,1.);${colourOutput}
       }`
   }));
@@ -40,50 +42,82 @@ function makeSky(scene,shift) {
   return env;
 }
 
-function canal(scene,shift) {
+function canal(scene,shift,cover,plan,bridge,wet,mist) {
   const mat=new T.ShaderMaterial({
-    uniforms:{clock:{value:0},shift},
-    vertexShader:`varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader:`uniform float clock,shift;varying vec3 w;${noiseGLSL}
+    fog:true,uniforms:{...T.UniformsUtils.clone(T.UniformsLib.fog),clock:{value:0},shift,cover,bridge,wet,mist},
+    vertexShader:`#include <fog_pars_vertex>
+      attribute vec3 chart;varying vec3 w,section;
+      void main(){w=(modelMatrix*vec4(position,1.)).xyz;section=chart;vec4 mvPosition=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader:`#include <fog_pars_fragment>
+      uniform float clock,shift,cover,bridge,wet,mist;varying vec3 w,section;${noiseGLSL}
+      ${rainRingsGLSL}
       void main(){
         vec2 p=w.xz; float t=clock*.25;
         float drift=fbm(vec2(p.x*.62,p.y*.28-t*.25));
         float rip=sin(p.y*6.+p.x*.38+drift*10.+t*2.)*.5+.5;
         float spec=pow(rip,12.)*smoothstep(.41,.72,drift);
-        float bend=clamp((-p.y-32.)/102.,0.,1.);
-        float cx=48.+43.*bend*bend*(3.-2.*bend);
-        float bank=smoothstep(0.,3.,9.7-abs(p.x-cx));
-        float under=1.-smoothstep(3.4,5.4,abs(p.y-21.+drift*.4));
+        float bank=smoothstep(0.,3.,section.y*(1.-abs(section.x)));
+        float under=bridge*(1.-smoothstep(3.4,5.4,abs(section.z+21.+drift*.4)));
         vec3 c=mix(vec3(.047,.083,.084),vec3(.12,.21,.22),bank);
         c+=vec3(.043,.056,.059)*drift+vec3(.14,.145,.13)*spec*bank;
         c*=1.-under*.43;
         float dist=length(cameraPosition-w);
         c=mix(c,vec3(.12,.22,.24),smoothstep(150.,640.,dist)*.39);
+        c=mix(c,vec3(.20,.225,.23),mist*bank*(.18+.28*fbm(p*.039+vec2(t*.035,0.))));
+        c=mix(c,vec3(.112,.139,.145),cover*.61)+rainRings(p,clock,wet)*vec3(.062,.074,.081);
         c*=mix(vec3(1.),vec3(.10,.14,.21),smoothstep(.4,2.,shift));
         gl_FragColor=vec4(c,1.);${colourOutput}
+        #include <fog_fragment>
       }`
   });
-  const mesh=new T.Mesh(new T.PlaneGeometry(74,928),mat);
-  mesh.rotation.x=-Math.PI/2;mesh.position.set(70,-2.77,-4);scene.add(mesh);
+  const geometry=new T.PlaneGeometry(1,1,1,234),pos=geometry.attributes.position,chart=[];
+  for(let i=0;i<pos.count;i++){
+    const row=Math.floor(i/2),y=row===0?3200:row===234?-3200:472-4*row,t=T.MathUtils.smoothstep(y,32,134),x=48+43*t+pos.getX(i)*22;
+    const [px,py]=plan.map(x,y),cx=48+43*t;
+    const left=plan.map(cx-9.7,y)[0],right=plan.map(cx+9.7,y)[0],width=(right-left)/2;
+    pos.setXYZ(i,px,-2.77,-py);chart.push((px-(left+right)/2)/width,width,y);
+  }
+  geometry.setAttribute('chart',new T.Float32BufferAttribute(chart,3));geometry.computeBoundingSphere();
+  const mesh=new T.Mesh(geometry,mat);scene.add(mesh);
+  riverIslands(scene,plan);
   return t=>{mat.uniforms.clock.value=t;};
 }
 
-function smoke(scene) {
+function smoke(scene,plan,construction) {
+  const mineralPose=plan.rail.mineralPose;
   // Each puff remembers the funnel's position at emission, including for moving trains.
   const vents=[
-    {x:()=>-41,y:25.5,z:31.1,r:1.45,life:15,dx:1.15,lift:.93,dark:1},
-    {x:()=>-28,y:25.5,z:25.75,r:1.05,life:11.5,dx:1.15,lift:.91,dark:.75},
-    {x:()=>22,y:26,z:23.05,r:.87,life:12,dx:1.15,lift:.86,dark:.55},
-    {x:t=>mainEngineX(t)+2.62,y:-19,z:4.80,r:.46,life:6,dx:.86,lift:.70,dark:.85},
-    {x:shuntStackX,y:-10,z:4.80,r:.38,life:5.5,dx:.86,lift:.62,dark:.5},
-    {x:t=>commuterX(t)+2.62,y:-23,z:4.8,r:.39,life:6.4,dx:.86,lift:.68,dark:.72},
-    {funnel:t=>{const p=mineralPose(t);return [p.x+2.62*Math.cos(p.angle),p.y+2.62*Math.sin(p.angle),p.z+4.04];},
-      r:.39,life:6.1,dx:.87,lift:.70,dark:.81},
-    {x:()=>267,y:57,z:31.1,r:1.05,life:12,dx:1.1,lift:.94,dark:.73},
-    {x:()=>-296,y:91,z:24.6,r:.76,life:10,dx:1.05,lift:.89,dark:.70},
-    {x:()=>126,y:25,z:31.1,r:1.1,life:14,dx:1.15,lift:.94,dark:.72},
-    {x:()=>-139,y:41,z:24.6,r:.9,life:12.7,dx:1.15,lift:.84,dark:.63},
+    {key:'works_hall/0',x:-28,y:25.5,z:25.75,r:1.05,life:11.5,dx:1.15,lift:.91,dark:.75},
+    {key:'blast_furnace/0',x:22,y:26,z:23.05,r:.87,life:12,dx:1.15,lift:.86,dark:.55},
+    ...[[mainPose,'rail-bridge',.46,6,.85],[activeShunter,'rail-bridge',.38,5.5,.5],
+        [passengerPose,'rail-bridge',.39,6.4,.72],[mineralPose,'mineral-bridge',.39,6.1,.81]].map(
+      ([pose,key,r,life,dark])=>({key,funnel:t=>{
+        const p=pose(t);
+        return [p.x+2.62*Math.cos(p.angle),p.y+2.62*Math.sin(p.angle),p.z+4.04];
+      },r,life,dx:.86,lift:.70,dark})
+    ),
   ];
+  const stacks={boiler_stack:[31.1,1.35,.93],mill_stack:[24.6,.78,.68],chemical_chimney:[31.1,1.05,.72],
+    cupola:[15.8,.49,.62],cooling_tower:[23.6,1.28,.05],glass_cone:[29.4,.63,.52],coke_ovens:[22,.72,.85]};
+  for(const building of plan.items){
+    const spec=stacks[building.key];if(!spec)continue;
+    building.places.forEach(([x,y,,angle],i)=>{
+      const p=plan.pose({x,y,angle:angle*Math.PI/180}),c=Math.cos(p.angle),s=Math.sin(p.angle);
+      const coke=building.key==='coke_ovens',v=coke?1.2:0;
+      for(const u of coke?[-11,11]:[0]){
+        vents.push({key:building.key+'/'+i,mapped:true,x:p.x+u*c-v*s,y:p.y+u*s+v*c,z:spec[0],
+          r:spec[1],life:12,dx:1.05,lift:.94,dark:spec[2]});
+      }
+    });
+  }
+  for(const vent of vents){
+    if(!vent.funnel){
+      const [x,y]=vent.mapped?[vent.x,vent.y]:plan.map(vent.x,vent.y);vent.origin=[x,y,vent.z];
+    }
+    vent.stage=construction.stage.get(vent.key);
+  }
   const per=21,n=per*vents.length,geometry=new T.InstancedBufferGeometry();
   const quad=new T.PlaneGeometry(1,1);
   geometry.index=quad.index;geometry.setAttribute('position',quad.attributes.position);geometry.setAttribute('uv',quad.attributes.uv);
@@ -92,7 +126,7 @@ function smoke(scene) {
   geometry.setAttribute('centre',centres);geometry.setAttribute('puff',data);geometry.instanceCount=n;
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,
     vertexShader:`attribute vec3 centre;attribute vec4 puff;varying vec2 tex;varying vec4 v;
-      void main(){tex=uv;v=puff;vec4 mv=viewMatrix*vec4(centre,1.);
+      void main(){tex=uv;v=puff;vec4 mv=modelViewMatrix*vec4(centre,1.);
         float a=puff.y;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));
         mv.xy+=rot*position.xy*puff.x;gl_Position=projectionMatrix*mv;}`,
     fragmentShader:`varying vec2 tex;varying vec4 v;${noiseGLSL}
@@ -104,12 +138,16 @@ function smoke(scene) {
       }`
   });
   const mesh=new T.Mesh(geometry,mat);mesh.frustumCulled=false;mesh.renderOrder=4;scene.add(mesh);
-  return t=>{
+  return (t,step)=>{
     vents.forEach((vent,i)=>{
+      if(vent.stage>step){
+        for(let j=0;j<per;j++)data.setZ(i*per+j,0);
+        return;
+      }
       for(let j=0;j<per;j++){
         const f=T.MathUtils.euclideanModulo(t/vent.life+j/per+i*.123,1),age=f*vent.life;
         const k=i*per+j,phase=j*2.4+i;
-        const [vx,vy,vz]=vent.funnel?vent.funnel(t-age):[vent.x(t-age),vent.y,vent.z];
+        const [vx,vy,vz]=vent.funnel?vent.funnel(t-age):vent.origin;
         const x=vx+age*vent.dx+Math.sin(phase+f*4.3)*f*.91;
         centres.setXYZ(k,x,vz+age*vent.lift+f*Math.sin(phase)*.7,-vy-age*.30+Math.cos(phase+f*3)*f*.78);
         data.setXYZW(k,vent.r*(1.4+f*6.8),phase+f*.95,
@@ -146,11 +184,15 @@ function furnaceSparks(scene) {
   };
 }
 
-export function atmosphere(scene,renderer) {
-  const shift={value:0};
-  const input=makeSky(scene,shift),pmrem=new T.PMREMGenerator(renderer);
+export function atmosphere(scene,renderer,world,effects,plan,construction) {
+  const shift={value:0},cover={value:0},bridge={value:0},wet={value:0},mist={value:0};
+  const input=makeSky(scene,shift,cover),pmrem=new T.PMREMGenerator(renderer);
   scene.environment=pmrem.fromEquirectangular(input).texture;
   scene.environmentIntensity=.57;input.dispose();pmrem.dispose();
-  const water=canal(scene,shift),plumes=smoke(scene),sparks=furnaceSparks(scene);
-  return (t,light)=>{shift.value=light;water(t);plumes(t);sparks(t);};
+  const forge=new T.Group();effects.add(forge);
+  const water=canal(world,shift,cover,plan,bridge,wet,mist),plumes=smoke(effects,plan,construction),sparks=furnaceSparks(forge);
+  let step=0;
+  const update=(t,light,cloud,rain,foggy)=>{shift.value=light;cover.value=cloud;wet.value=rain;mist.value=Number(foggy);water(t);plumes(t,step);if(forge.visible)sparks(t);};
+  update.stage=n=>{step=n;bridge.value=Number(n>=construction.stage.get('rail-bridge'));forge.visible=n>=construction.stage.get('blast_furnace/0');};
+  return update;
 }

@@ -20,12 +20,14 @@ def citizen(m,trade,cloth,hat,tool):
         m.lathe(-.018,0,[(1.64,.142),(1.72,.167),(1.8,.11)],'linen',12)
     else:m.lathe(0,0,[(1.665,.149),(1.78,.14),(1.87,.167),(1.93,.085)],'linen',12)
     for side in (-1,1):
-        def leg(q):
-            q.beam((0,0,0),(-.03,0,-.50 if skirt else -.71),.12,'slate' if not skirt else 'black')
-            q.box(.04,0,-.79,.26,.14,.105,'black')
-        m.joint('leftLeg' if side<0 else 'rightLeg',(0,side*.102,.80),leg)
-        def arm(q,s=side):
-            q.beam((0,0,0),(.01,s*.045,-.26),.133,cloth)
+        side_name='left' if side<0 else 'right'
+        hip=(0,side*.102,.80)
+        m.joint(side_name+'Leg',hip,lambda q:q.beam((0,0,0),(.012,0,-.39),.146,'slate'))
+        m.joint(side_name+'Shin',hip,lambda q:q.beam((.012,0,-.38),(-.018,0,-.72),.114,'black' if skirt else 'slate'))
+        m.joint(side_name+'Boot',hip,lambda q:q.box(.052,0,-.747,.27,.143,.11,'black'))
+        shoulder=(0,side*.205,1.34)
+        m.joint(side_name+'Arm',shoulder,lambda q:q.beam((0,0,0),(.01,side*.045,-.26),.133,cloth))
+        def forearm(q,s=side):
             q.beam((.01,s*.045,-.26),(.126,s*.033,-.43),.103,cloth)
             q.lathe(.125,s*.034,[(-.50,.055),(-.40,.064)],'skin',8)
             if s>0:return
@@ -43,7 +45,7 @@ def citizen(m,trade,cloth,hat,tool):
                 q.lathe(.14,-.03,[(-.81,.10),(-.75,.11),(-.62,.092)],'brass',10)
                 q.lathe(.14,-.03,[(-.62,.088),(-.51,.074)],'lit',10)
             elif tool in ('news','letter','bolt'):q.box(.13,-.05,-.62,.28,.06,.24,'linen')
-        m.joint('leftArm' if side<0 else 'rightArm',(0,side*.205,1.34),arm)
+        m.joint(side_name+'Forearm',shoulder,forearm)
     if trade=='postman':
         m.beam((.16,.15,1.36),(.18,-.20,.92),.056,'wood')
         m.box(0,-.23,.76,.31,.15,.24,'wood')

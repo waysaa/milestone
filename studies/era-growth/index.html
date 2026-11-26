@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f1e7"><link rel="icon" href="data:,"><title>远古 · 城镇生长预览</title><link rel="stylesheet" href="./style.css"></head>
+<body>
+<main>
+  <canvas id="valley" aria-label="可旋转的三维溪湾村"></canvas>
+  <div id="loading" role="status">正在生成溪谷…</div>
+  <button id="retry" hidden>重新载入</button>
+  <aside id="inspector" hidden><button id="close" aria-label="关闭详情">×</button><small id="kind"></small><strong id="item"></strong><span id="where"></span></aside>
+</main>
+<script src="../creek-hamlet/source/era-shell.js" data-scene="ancient" data-home="../creek-hamlet/index.html"></script>
+<script type="module">if(!window.townEraShell)import('./viewer.js');</script>
+</body></html>

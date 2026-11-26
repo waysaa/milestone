@@ -1,36 +1,18 @@
 :root{color-scheme:dark;font-family:"DIN Alternate","Arial","PingFang SC",sans-serif;background:#20262a;color:#edece5}
 *{box-sizing:border-box}
-body{display:grid;grid-template-rows:62px minmax(0,1fr) auto;height:100dvh;min-height:310px;margin:0;overflow:hidden}
-header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#20262a;padding:0 clamp(14px,2.1vw,34px);z-index:1}
-header{border-bottom:1px solid #555851}
-.identity,.eras,.tools,#views,.stage-caption{display:flex;align-items:center}
-.identity{gap:12px;white-space:nowrap}
-h1{font-family:"Songti SC","STSong",Georgia,serif;font-size:23px;font-weight:700;letter-spacing:.08em;line-height:1;margin:0}
-.works-mark{width:27px;height:26px;background:#d8ac72;clip-path:polygon(0 65%,25% 43%,25% 63%,52% 41%,52% 62%,72% 49%,76% 9%,87% 9%,92% 57%,100% 57%,100% 90%,0 90%)}
-.name-en{font:normal 16px Georgia,serif;letter-spacing:.01em;color:#b4b6ad;border-left:1px solid #64665f;padding-left:14px}
-.eras{gap:clamp(10px,1.5vw,24px);height:100%;font-size:12px;white-space:nowrap}
-.eras a{color:#b2b7b5;text-decoration:none}.eras a:hover{color:#fff}
-.eras span{color:#efc48b;border-bottom:2px solid #d3aa74;display:grid;align-content:center;height:100%}
-main{position:relative;min-width:0;min-height:0;background:#a7b4b2}
+body{height:100dvh;margin:0;overflow:hidden}
+.stage-caption{display:flex;align-items:center}
+main{height:100dvh;position:relative;min-width:0;min-height:0;background:#a7b4b2}
 canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
 #status{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#283030e8;padding:13px 22px;color:#e3e7df;font-size:13px;letter-spacing:.08em;text-align:center}
 #status[hidden]{display:none}
 .stage-caption{position:absolute;bottom:0;left:0;right:0;pointer-events:none;gap:10px;padding:32px clamp(14px,2.1vw,34px) 12px;background:linear-gradient(transparent,#141d2296);color:#fff8eb;font-size:12px;letter-spacing:.075em;text-shadow:0 1px 3px #152026}
 .caption-rule{height:2px;background:#e3b57b;width:22px}
-footer{min-height:55px;border-top:1px solid #545955;padding-block:8px}
-#views{gap:3px;overflow-x:auto;scrollbar-width:thin}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0}
-#views button{font-size:13px;letter-spacing:.06em;white-space:nowrap;background:transparent;color:#bdc2c0;padding:7px 12px;border:1px solid transparent;border-radius:2px}
-#views button:hover,.tools button:hover{background:#394144;color:white}
-#views button[aria-pressed="true"]{border-color:#9c815e;background:#403d35;color:#f1d3a7}
 button:focus-visible,a:focus-visible{outline:2px solid #ecc587;outline-offset:2px}
-.tools{gap:3px;flex-shrink:0}.tools button{background:transparent;width:31px;height:31px;font:19px Arial,sans-serif;border-radius:2px}
-.divider{height:16px;width:1px;background:#57605f;margin-inline:4px}
-.map-tools{position:absolute;right:18px;top:14px;display:flex;gap:5px}
-.map-tools button,select,.record button,.route-actions button{font-family:inherit;font-size:12px;color:#eee9db;background:#283035f2;border:1px solid #666b64;border-radius:2px;padding:6px 9px}
-.tools select{max-width:116px;margin:0 2px;padding:5px 4px}
+select,.record button,.route-actions button{font-family:inherit;font-size:12px;color:#eee9db;background:#283035f2;border:1px solid #666b64;border-radius:2px;padding:6px 9px}
 #guide[hidden]{display:none}
-#guide{position:absolute;right:18px;top:54px;bottom:30px;width:min(305px,calc(100% - 36px));max-height:610px;background:#20292bf5;border:1px solid #68716a;box-shadow:0 7px 25px #13202255;display:flex;flex-direction:column;padding:13px;z-index:2}
+#guide{position:absolute;right:18px;top:12px;bottom:30px;width:min(305px,calc(100% - 36px));max-height:610px;background:#20292bf5;border:1px solid #68716a;box-shadow:0 7px 25px #13202255;display:flex;flex-direction:column;padding:13px;z-index:2}
 .drawer-title,.lookup,.record div{display:flex;align-items:center;gap:7px}.drawer-title{justify-content:space-between}
 .drawer-title h2,.record h3{font:600 19px "Songti SC",Georgia,serif;margin:0}.drawer-title button{font-size:22px;background:transparent}
 .lookup{margin:12px 0 5px}.lookup input{min-width:0;width:100%;padding:7px;background:#161d1e;border:1px solid #66706b;color:#eee}
@@ -38,9 +20,8 @@ button:focus-visible,a:focus-visible{outline:2px solid #ecc587;outline-offset:2p
 #inventory{margin-top:7px;overflow:auto;flex:1;min-height:62px}#inventory button{display:flex;text-align:left;justify-content:space-between;gap:8px;width:100%;padding:9px 6px;border-bottom:1px solid #46504e;color:#ece8dc;background:none;font-size:13px}
 #inventory button:hover,#inventory button[aria-pressed=true]{background:#44453b;color:#ffe0a9}
 .record{border-top:1px solid #74776a;padding-top:10px}.record h3{margin:5px 0}.record p{font-size:12px;line-height:1.55;color:#cccec2;margin:5px 0 9px}
-#network[hidden]{display:none}#network{position:absolute;right:18px;top:54px;width:min(360px,calc(100% - 36px));background:#20292bf5;border:1px solid #68716a;padding:12px;box-shadow:0 7px 25px #13202255;z-index:2;max-height:calc(100% - 65px);overflow:auto}
+#network[hidden]{display:none}#network{position:absolute;right:18px;top:12px;width:min(360px,calc(100% - 36px));background:#20292bf5;border:1px solid #68716a;padding:12px;box-shadow:0 7px 25px #13202255;z-index:2;max-height:calc(100% - 65px);overflow:auto}
 #routeMap{width:100%;height:auto;aspect-ratio:720/446;margin:9px 0;cursor:pointer}
 #network select{max-width:100%;margin-bottom:5px}#stopsText,#nextCall{font-size:12px;color:#d6dbcf;line-height:1.55}#stopsText{margin:5px 0}#nextCall{color:#f2c28a}
 .route-actions{display:flex;gap:7px;margin-top:7px}
-@media(max-width:800px){.name-en{display:none}#views button{padding:7px 8px}}
-@media(max-width:580px){body{grid-template-rows:49px minmax(0,1fr) auto}.identity{gap:6px}h1{font-size:18px}.works-mark{width:21px}.eras{gap:9px;font-size:11px}header,footer{padding-inline:10px}footer{gap:5px;flex-wrap:wrap;min-height:48px}.tools{margin-left:auto}#views{flex:1}.stage-caption{font-size:11px}.tools button{width:25px}#views button{font-size:12px}}
+@media(max-width:580px){.stage-caption{font-size:11px}}

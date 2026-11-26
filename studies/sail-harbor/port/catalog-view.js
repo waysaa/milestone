@@ -65,7 +65,8 @@ export function mountPortCatalog({data, renderer, geometry, materials, onSelect,
   const search = document.getElementById('search'), count = document.getElementById('count');
   const portraits = makePortraitObserver(renderer, geometry, materials);
   let activeGroup = '全部';
-  const entries = data.items.map(item => {
+  const catalog=[...data.items,...data.upperStreet,...data.terminals.buildings];
+  const entries = catalog.map(item => {
     const button = document.createElement('button');
     button.dataset.id = item.id;
     button.setAttribute('aria-pressed', 'false');
@@ -84,7 +85,8 @@ export function mountPortCatalog({data, renderer, geometry, materials, onSelect,
     };
     list.append(button);
     portraits.observe(canvas);
-    const keywords = [code, item.name, item.group, ...data.wards[item.ward].slice(0,2), item.rig, item.fit, item.tool, item.clothes].filter(Boolean);
+    const terminal=item.mooring?.terminal??item.terminal;
+    const keywords = [code, item.name, item.group, data.terminals.basins[terminal]?.name, ...data.wards[item.ward].slice(0,2), item.rig, item.fit, item.tool, item.clothes].filter(Boolean);
     return {item, button, keywords};
   });
   function filter() {
@@ -97,7 +99,7 @@ export function mountPortCatalog({data, renderer, geometry, materials, onSelect,
     }
     count.textContent = matches ? matches + ' 类' : '没有匹配的元素';
   }
-  for (const name of ['全部', ...new Set(data.items.map(item => item.group))]) {
+  for (const name of ['全部', ...new Set(catalog.map(item => item.group))]) {
     const button = document.createElement('button');
     button.textContent = name;
     button.setAttribute('aria-pressed', String(name === activeGroup));

@@ -1,0 +1,338 @@
+[
+ {
+  "id": "hearth-round",
+  "name": "烟孔围炉屋",
+  "group": "home",
+  "site": "land",
+  "model": "hearth-round.glb",
+  "collection": "new",
+  "bounds": [
+   -1.923,
+   0,
+   -1.803,
+   1.923,
+   3.059,
+   2.71
+  ]
+ },
+ {
+  "id": "granite-ring",
+  "name": "环石草庐",
+  "group": "home",
+  "site": "land",
+  "model": "granite-ring.glb",
+  "collection": "new",
+  "bounds": [
+   -2.123,
+   0,
+   -1.953,
+   2.123,
+   2.971,
+   2.86
+  ]
+ },
+ {
+  "id": "reed-bell",
+  "name": "苇束钟顶屋",
+  "group": "home",
+  "site": "land",
+  "model": "reed-bell.glb",
+  "collection": "new",
+  "bounds": [
+   -1.723,
+   0.02,
+   -1.653,
+   1.723,
+   2.547,
+   2.368
+  ]
+ },
+ {
+  "id": "clay-beehive",
+  "name": "泥砌蜂巢居",
+  "group": "home",
+  "site": "land",
+  "model": "clay-beehive.glb",
+  "collection": "new",
+  "bounds": [
+   -1.79,
+   0,
+   -1.72,
+   1.79,
+   2.303,
+   3.02
+  ]
+ },
+ {
+  "id": "hide-drum",
+  "name": "鼓壁皮顶帐屋",
+  "group": "home",
+  "site": "land",
+  "model": "hide-drum.glb",
+  "collection": "new",
+  "bounds": [
+   -1.903,
+   0.02,
+   -1.723,
+   1.903,
+   3.346,
+   2.418
+  ]
+ },
+ {
+  "id": "fork-pole",
+  "name": "叉木人字草舍",
+  "group": "home",
+  "site": "land",
+  "model": "fork-pole.glb",
+  "collection": "new",
+  "bounds": [
+   -1.753,
+   0,
+   -2.175,
+   1.753,
+   2.405,
+   3.06
+  ]
+ },
+ {
+  "id": "split-log",
+  "name": "劈木山墙屋",
+  "group": "home",
+  "site": "land",
+  "model": "split-log.glb",
+  "collection": "new",
+  "bounds": [
+   -1.953,
+   0,
+   -1.925,
+   1.953,
+   3.193,
+   2.81
+  ]
+ },
+ {
+  "id": "loft-eaves",
+  "name": "高阁悬檐屋",
+  "group": "home",
+  "site": "land",
+  "model": "loft-eaves.glb",
+  "collection": "new",
+  "bounds": [
+   -1.803,
+   0,
+   -1.825,
+   1.803,
+   3.452,
+   2.71
+  ]
+ },
+ {
+  "id": "stepped-sod",
+  "name": "阶壁草皮屋",
+  "group": "home",
+  "site": "land",
+  "model": "stepped-sod.glb",
+  "collection": "new",
+  "bounds": [
+   -2.083,
+   0,
+   -1.874,
+   2.754,
+   3.004,
+   1.874
+  ]
+ },
+ {
+  "id": "bank-vault",
+  "name": "岸丘券顶居",
+  "group": "home",
+  "site": "land",
+  "model": "bank-vault.glb",
+  "collection": "new",
+  "bounds": [
+   -1.546,
+   0,
+   -2.125,
+   1.546,
+   2.054,
+   3.37
+  ]
+ },
+ {
+  "id": "reed-tunnel",
+  "name": "拱肋苇席长屋",
+  "group": "home",
+  "site": "land",
+  "model": "reed-tunnel.glb",
+  "collection": "new",
+  "bounds": [
+   -1.763,
+   0.02,
+   -2.575,
+   1.763,
+   2.252,
+   3.268
+  ]
+ },
+ {
+  "id": "twin-gables",
+  "name": "双脊合院",
+  "group": "home",
+  "site": "land",
+  "model": "twin-gables.glb",
+  "collection": "new",
+  "bounds": [
+   -2.599,
+   0,
+   -2.025,
+   2.599,
+   2.554,
+   2.66
+  ]
+ },
+ {
+  "id": "kin-court",
+  "name": "曲廊双室屋",
+  "group": "home",
+  "site": "land",
+  "model": "kin-court.glb",
+  "collection": "new",
+  "bounds": [
+   -2.568,
+   0,
+   -1.853,
+   2.568,
+   2.329,
+   2.51
+  ]
+ },
+ {
+  "id": "ridge-porch",
+  "name": "偏厦廊居",
+  "group": "home",
+  "site": "land",
+  "model": "ridge-porch.glb",
+  "collection": "new",
+  "bounds": [
+   -2.053,
+   0,
+   -1.975,
+   2.702,
+   3.477,
+   1.974
+  ]
+ },
+ {
+  "id": "willow-bower",
+  "name": "柳编穹居",
+  "group": "home",
+  "site": "land",
+  "model": "willow-bower.glb",
+  "collection": "new",
+  "bounds": [
+   -1.723,
+   0.02,
+   -1.753,
+   1.723,
+   2.317,
+   2.468
+  ]
+ },
+ {
+  "id": "winter-lodge",
+  "name": "厚苫冬居",
+  "group": "home",
+  "site": "land",
+  "model": "winter-lodge.glb",
+  "collection": "new",
+  "bounds": [
+   -2.028,
+   0,
+   -2.123,
+   2.028,
+   2.813,
+   3.37
+  ]
+ },
+ {
+  "id": "raised-walk",
+  "name": "木桩沿廊水屋",
+  "group": "home",
+  "site": "shore",
+  "model": "raised-walk.glb",
+  "collection": "new",
+  "bounds": [
+   -1.953,
+   0,
+   -1.823,
+   1.953,
+   3.793,
+   2.729
+  ]
+ },
+ {
+  "id": "bark-stilt",
+  "name": "树皮高台居",
+  "group": "home",
+  "site": "shore",
+  "model": "bark-stilt.glb",
+  "collection": "new",
+  "bounds": [
+   -1.653,
+   0,
+   -2.025,
+   1.653,
+   3.341,
+   2.953
+  ]
+ },
+ {
+  "id": "ridge-fork",
+  "name": "分叉长脊屋",
+  "group": "home",
+  "site": "land",
+  "model": "ridge-fork.glb",
+  "collection": "new",
+  "bounds": [
+   -2.003,
+   0.06,
+   -2.959,
+   2.598,
+   3.15,
+   2.37
+  ]
+ },
+ {
+  "id": "brush-pocket",
+  "name": "围篱半坡居",
+  "group": "home",
+  "site": "land",
+  "model": "brush-pocket.glb",
+  "collection": "new",
+  "bounds": [
+   -1.903,
+   0.02,
+   -1.675,
+   1.903,
+   3.136,
+   2.368
+  ]
+ },
+ {
+  "id": "moss-cap",
+  "name": "青苔石脚居",
+  "group": "home",
+  "site": "land",
+  "model": "moss-cap.glb",
+  "collection": "new",
+  "bounds": [
+   -1.833,
+   0,
+   -1.674,
+   1.831,
+   2.989,
+   2.56
+  ]
+ }
+]

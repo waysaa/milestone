@@ -1,0 +1,30 @@
+// Entries point to the scene builder that currently owns each shape.
+export const modernSources = [
+  ['districts.js','home','house:独立小屋 tiledVilla:瓦顶别墅 midrise:临街公寓 shorelineApartments:岸线公寓'],
+  ['city-architecture.js','home','mewsHouse:里巷排屋 brickCourt:砖砌院宅 oceanFlats:海景公寓 workshopLofts:工坊公寓'],
+  ['districts.js','trade','terraceHotel:梯台旅馆 pavilionHotel:庭阁酒店'],
+  ['districts.js','landmark','skyGate:空廊双塔 gardenTower:退台花园塔'],
+  ['districts.js','industry','skyline:办公高层'],
+  ['harbor-blocks.js','industry','warehouseWedge:楔形仓库 dockWorks:港区工场 exchangeTower:交易塔楼'],
+  ['harbor-blocks.js','trade','boulevardArcade:大道骑楼'],
+  ['city-architecture.js','civic','postHall:邮政钟楼'],
+  ['civic.js','civic','gallery:海岬美术馆 science:星海科学馆 library:城市图书馆 greenhouse:植物温室 hospital:社区医院 school:南湾学园 athletics:运动场 plaza:市民广场'],
+  ['civic.js','access','terminal:南湾渡轮站'],
+  ['civic.js','trade','market:中央市场 retail.0:面包房 retail.1:花房 retail.2:海角书店 retail.3:咖啡社 retail.4:唱片行 retail.5:单车铺 retail.6:鲜果市集 retail.7:面馆 retail.8:海湾影院'],
+  ['districts.js','civic','aquaticCenter:水上中心 court:球场 park:街心公园 lakePark:湖滨公园'],
+  ['mainland.js','access','airport:机场 passengerStation:中央客站 railYard:铁路编组场'],
+  ['road-vehicles.js','transport','sedan:轿车 hatch:两厢车 wagon:旅行车 suv:运动型车 mpv:多用途车 pickup:皮卡'],
+  ['mobile-models.js','transport','bikeModel:自行车 ferryModel:渡轮 trainModel:地铁 feederModel:支线船 intercityModel:城际列车'],
+  ['landmarks.py','landmark','waterfront.1:潮汐塔 waterfront.2:电视塔 waterfront.3:滨海音乐厅 harbor-light:岬角灯站'],
+  ['planting.js','scenery','tree:街树 palm:棕榈'],
+  ['mobile-models.js','resident','commuter:通勤者 shopper:购物居民 student:学生 jogger:慢跑者 worker:工人'],
+  ['mobile-models.js','transport','scooter:小型摩托车'],
+  ['airliner.js','transport','airlinerModel:干线客机'],
+  ['streetlights.js','furniture','lamp:单臂街灯'],
+  ['civic.js','furniture','bench:广场长椅'],
+  ['south-bay.js','furniture','signalPosts:交叉口信号灯 busShelters:候车雨棚'],
+  ['south-bay.js','access','cyclePromenade:滨水骑行道 containerQuay:集装箱码头'],
+].flatMap(([source,group,entries])=>entries.split(' ').map(pair=>{
+  const [id,name]=pair.split(':');
+  return {id,name,group,source};
+}));

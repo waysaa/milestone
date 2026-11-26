@@ -9,14 +9,10 @@
   <title>灰湾工业城 · 工业时代</title>
 </head>
 <body>
-  <header>
-    <div class="identity"><span class="works-mark" aria-hidden="true"></span><h1>灰湾工业城</h1><span class="name-en" lang="en">Greywick Industrial Borough</span></div>
-    <nav class="eras" aria-label="切换时代"><a data-era="ancient" href="../creek-hamlet/index.html?era=ancient">远古</a><a data-era="medieval" href="../creek-hamlet/index.html?era=medieval">中世纪</a><a data-era="sailing" href="../creek-hamlet/index.html?era=sailing">大航海</a><span aria-current="page">工业时代</span><a data-era="modern" href="../creek-hamlet/index.html?era=modern">现代时代</a></nav>
-  </header>
+
   <main>
     <canvas id="scene" aria-label="灰湾工业城可旋转三维场景"></canvas>
     <div id="status" role="status">正在装配厂区模型…</div>
-    <div class="map-tools"><button id="netToggle" aria-controls="network" aria-expanded="false">河谷线路图</button><button id="guideToggle" aria-controls="guide" aria-expanded="false">城镇图鉴</button><select id="shift" aria-label="光照班次"><option value="day">白班</option><option value="late">傍晚交班</option><option value="night">夜班</option></select></div>
     <aside id="network" hidden aria-label="河谷交通线路图"><div class="drawer-title"><h2>河谷线路图</h2><button id="closeNet" aria-label="关闭线路图">×</button></div>
       <canvas id="routeMap" aria-label="实际道路、地区车站与运行车辆"></canvas>
       <select id="stopSelect" aria-label="前往地区"><option value="">前往地区…</option></select>
@@ -30,9 +26,6 @@
     </aside>
     <div class="stage-caption"><span class="caption-rule"></span><span id="description"></span></div>
   </main>
-  <footer>
-    <nav id="views" aria-label="主要机位"></nav>
-    <div class="tools"><select id="allViews" aria-label="全部机位"></select><select id="pace" aria-label="作业速度"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option></select><button id="pause" aria-label="暂停作业" aria-pressed="false" title="暂停作业">Ⅱ</button><span class="divider"></span><button id="minus" aria-label="缩小" title="缩小">−</button><button id="plus" aria-label="放大" title="放大">＋</button></div>
-  </footer>
-  <script type="module" src="./viewer.js"></script>
+  <script src="../creek-hamlet/source/era-shell.js" data-scene="industrial" data-home="../creek-hamlet/index.html"></script>
+<script type="module">if(!window.townEraShell)import('./viewer.js');</script>
 </body></html>

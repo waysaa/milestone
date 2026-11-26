@@ -1,0 +1,174 @@
+import * as T from 'three';
+import {CityMeshes,generator} from './mesh.js';
+import {contains} from './coastal-survey.js';
+import {coastalLandscape} from './coastal-relief.js';
+import {towerNames} from './metropolitan-districts.js';
+import {buildTower} from './tower-families.js';
+import * as civic from './civic.js';
+import * as district from './districts.js';
+import {blockMeshes,transformedMeshes} from './survey.js';
+import {promenadeWheel,resortShore,landingHouse,westernStreets} from './bay.js';
+import {metro,artery,stops} from './transit.js';
+import {containerQuay,busShelters,signalPosts,southConnections} from './south-bay.js';
+import {streetlights} from './streetlights.js';
+import {tree,withPlantSeed} from './planting.js';
+import {mewsHouse,brickCourt,oceanFlats,workshopLofts,postHall} from './city-architecture.js';
+import {boulevardArcade,warehouseWedge,exchangeTower,dockWorks} from './harbor-blocks.js';
+import {civicBlock,civicSites,retail} from './civic.js';
+import {roads,tunnelPortals,countryside,airport,airportPavement,passengerStation,railYard,tracks,airfieldEquipment} from './mainland.js';
+import {highwayHeight,highway,railway} from './regional-routes.js';
+import {constructionStreets,paveStreets} from './construction-streets.js';
+
+function building(mesh,mats,lot){
+  const {block:b,kind,dx,dz,variant:v}=lot;let m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
+  const railSide=b.region==='island'&&b.j===1;
+  const x=b.x+dx,z=b.z+dz+(railSide?4.7:0),w=b.w-7,d=b.d-7;
+  if(b.region==='south'&&civicSites.has(b.i+','+b.j)){civicBlock(m,mats,b);return;}
+  if(b.region==='borough'&&lot.fit){
+    const scale=Math.min(1,lot.w/26,lot.d/26);
+    m=transformedMeshes(m,new T.Matrix4().makeScale(scale,scale,scale).setPosition(x*(1-scale),0,z*(1-scale)));
+  }
+  if(Object.hasOwn(towerNames,kind)){buildTower(m,mats,x,z,kind,v);return;}
+  if(['gallery','science','library','greenhouse','school','market'].includes(kind)){civic[kind](m,mats,x,z);return;}
+  if(kind==='postHall'){postHall(m,x,z);return;}
+  switch(kind){
+    case 'mewsHouse':mewsHouse(m,x,z,8,9,4.1+v%3,v);break;
+    case 'tiledVilla':district.tiledVilla(m,mats,x,z,9,9,4+v%4,v);break;
+    case 'midrise':district.midrise(m,mats,x,z,9,12,8+v%10,v);break;
+    case 'terraceHotel':district.terraceHotel(m,mats,x,z,9.3,12,9+v%8,v);break;
+    case 'skyline':district.skyline(m,mats,x,z,15,14,38+v,v%4,v);break;
+    case 'exchangeTower':exchangeTower(m,mats,x,z,12,13,37+v%17);break;
+    case 'gardenTower':district.gardenTower(m,mats,x,z);break;
+    case 'skyGate':district.skyGate(m,mats,x,z);break;
+    case 'retail':retail(m,mats,x,z,v%9);break;
+    case 'brickCourt':brickCourt(m,x,z,w,d);break;
+    case 'oceanFlats':oceanFlats(m,mats,x,z,w,d);break;
+    case 'workshopLofts':workshopLofts(m,x,z,w,d);break;
+    case 'pavilionHotel':district.pavilionHotel(m,mats,x,z);break;
+    case 'boulevardArcade':boulevardArcade(m,mats,x,z,w,d,v);break;
+    case 'warehouseWedge':warehouseWedge(m,mats,x,z,w,d);break;
+    case 'aquaticCenter':district.aquaticCenter(m,x,z);break;
+    case 'park':district.park(m,x,z,w,d);break;
+    case 'court':district.court(m,x,z);break;
+    case 'dockWorks':dockWorks(m,mats,x,z+(b.j===2?3:0),20,b.j===2?10:14,b.i,b.j);break;
+    // The imported landmark or wheel supplies the superstructure.
+    case 'tidal':m.box(-66,.37,44,19.3,.74,16,'#d5cfb6');break;
+    case 'broadcast':m.column(x,.38,z,11.7,.72,'#ccbf9d');break;
+    case 'concert':case 'wheel':break;
+    default:throw new Error('Unknown modern building '+kind);
+  }
+}
+
+// Store every physical part in construction order within its usual material
+// batch. Viewing another stage only changes draw counts and ranges.
+function bindStages(scene,buckets){
+  const city=new CityMeshes(),when=new WeakMap(),changes=[];
+  for(const [step,source] of buckets.entries()){
+    if(!source)continue;
+    for(const [from,to] of [[source.batches,city.batches],[source.surfaces,city.surfaces]]){
+      for(const [key,list] of from){
+        if(!to.has(key))to.set(key,[]);
+        const dest=to.get(key);
+        for(const item of list){when.set(item,step);dest.push(item);}
+      }
+      from.clear();
+    }
+  }
+  city.finish(scene,(mesh,chunk)=>{
+    const ranges=[];let count=0;
+    for(const item of chunk){
+      count+=mesh.isInstancedMesh?1:(item.index?.count??item.attributes.position.count);
+      const step=when.get(item);
+      if(ranges.at(-1)?.step===step)ranges.at(-1).count=count;
+      else ranges.push({step,count});
+    }
+    if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
+    changes.push({mesh,ranges});
+  });
+  return step=>{
+    for(const {mesh,ranges} of changes){
+      let lo=0,hi=ranges.length;
+      while(lo<hi){const mid=(lo+hi)>>>1;if(ranges[mid].step<=step)lo=mid+1;else hi=mid;}
+      const count=lo?ranges[lo-1].count:0;
+      mesh.visible=count>0;
+      if(mesh.isInstancedMesh)mesh.count=count;
+      else mesh.geometry.setDrawRange(0,count);
+    }
+  };
+}
+
+export function constructModern(scene,mats,plan,traffic){
+  const streets=constructionStreets(plan),buckets=[],at=step=>{
+    if(!Number.isInteger(step))throw new Error('Missing construction step');
+    return buckets[step]??=new CityMeshes();
+  };
+  const stage=id=>plan.stage.get(id),part=id=>at(stage(id)),nature=at(0);
+  const random=generator(plan.seed^0x3645);
+  coastalLandscape(nature,plan,random);
+  countryside(nature,mats,x=>part('farm-'+x),random,(x,z)=>contains(plan.shores[0],x,z));
+  district.lakePark(nature,part('lake-bridge'),part('lake-pier'));
+  resortShore(nature,(id,i)=>id==='boardwalk'?part('kiosk-1'):part(id==='kayaks'?id:id+'-'+i));
+  westernStreets(part('bridge-west'));
+  for(let i=0;i<8;i++)landingHouse(part('west-house-'+i),i);
+  for(const b of plan.blocks){
+    if(b.region==='port'||b.region==='south'&&civicSites.has(b.i+','+b.j))continue;
+    const mesh=at(b.step),m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
+    // Keep the northern metro platforms clear of adjoining building forecourts.
+    const railSide=b.region==='island'&&b.j===1,depth=b.d-6.8-(railSide?6:0),z=b.z+(railSide?3:0);
+    m.ground(b.x,.15,z,b.w-5.6,.30,depth+.9,'#d5cbb6');
+    m.ground(b.x,.33,z,b.w-6.7,.09,depth,'#a9b78b');
+    if(!railSide)tree(m,b.x+b.w*.34,z+depth*.41,.60,.35);
+  }
+  for(const [step,lot] of plan.lots.entries()){
+    if(lot.block)building(at(step),mats,lot);
+    if(lot.islet){
+      const {x,z,rz}=lot.islet,mesh=at(step);
+      if(lot.id.startsWith('islet-pier')){
+        mesh.box(x,.20,z+rz,2.2,.45,rz*.65,'#ad9373');
+        for(const side of [-1,1])mesh.column(x+side*.82,-.42,z+rz*1.23,.13,1.62,'#826f5f');
+      }else if(rz>25){
+        mesh.column(x,1.7,z+rz*.55,3,3.4,'#e2e0ce');mesh.oval(x,3.45,z+rz*.55,3.05,2.3,3.05,'#c8d6d4');
+      }else district.tiledVilla(mesh,mats,x,z+rz*.55,4.5,4.5,3,2);
+    }
+    if(lot.site)district.approachHouse(at(step),mats,lot.site,lot.variant);
+  }
+  for(const site of plan.approaches)if(site.treeOnly)tree(nature,site.x,site.z,.63);
+  paveStreets(streets,at);
+  roads(nature,path=>at(streets.regional.get(path)),x=>{
+    if(highwayHeight(x)>.36)return part(x<0?'overpass-west':'overpass-east');
+    return part('station');
+  },plan.routeLimit);
+  artery(nature,key=>key==='island'?null:part('bridge-'+key));
+  const cycleStep=stage('pier-south');
+  southConnections(nature,(type,x)=>{
+    if(type==='bridge')return part(x===-82?'bridge-south':'bridge-south-east');
+    if(type==='cycle')return at(cycleStep);
+    return part(x===36?'pier-south':'pier-north');
+  });
+  if(plan.passages.length){
+    const m=part('islet-terminal');m.box(285,.28,-62,16,.60,3.7,'#c3ab88');
+    for(const x of [280,286,292])for(const side of [-1,1])m.column(x,-.35,-62+side*1.45,.19,1.52,'#91816c');
+    m.box(274.5,.14,-62,8.5,.28,3.5,'#b7ae99');
+  }
+  metro(part('metro'),s=>part('metro-'+stops.indexOf(s)));
+  containerQuay(part('quay'),i=>part('crane-'+i));tracks(part('station'),plan.routeLimit);passengerStation(part('station'),mats);railYard(part('yard'));
+  if(Number.isFinite(plan.routeLimit)){
+    tunnelPortals(part('station'),railway,plan.routeLimit,7);tunnelPortals(part('station'),highway,plan.routeLimit,10);
+  }
+  airportPavement(part('runway'));airport(part('airport'),mats,false);airfieldEquipment(part('fuel'));
+  for(const [i,s] of traffic.busStops.entries())busShelters(part('bus-'+i),[s]);
+  const signalStep=n=>Math.max(...n.out.map(streets.edgeStep));
+  traffic.signals.sort((a,b)=>signalStep(a)-signalStep(b));
+  for(const node of traffic.signals)signalPosts(at(signalStep(node)),[node]);
+  const wheel=new T.Group();scene.add(wheel);
+  const turnWheel=promenadeWheel(part('wheel'),wheel);
+  const lightStreets=streetlights(nature,scene,null,{at,stage,...streets});
+  const show=bindStages(scene,buckets);
+  return {streets,signalStep,cycleStep,turnWheel,lightStreets,show(step){
+    show(step);wheel.visible=step>=stage('wheel');lightStreets.stage(step);
+  }};
+}
+
+export function seededCity(scene,mats,plan,traffic){
+  return district.withCitySeed(plan.seed,()=>withPlantSeed(plan.seed,()=>constructModern(scene,mats,plan,traffic)));
+}

@@ -87,9 +87,14 @@ def surveyed_roads(path):
     m=Mesh('District roads and intersections');edges=[]
     for a,b,way in EDGES:
         endpoints=[STOPS[a][1:],*way,STOPS[b][1:]]
-        pts=rounded(endpoints)
+        curve=rounded(endpoints)
+        pts=[]
+        for u,v in zip(curve,curve[1:]):
+            segments=max(1,math.ceil(math.dist(u,v)/3))
+            pts.extend([[u[k]+(v[k]-u[k])*j/segments for k in range(2)] for j in range(segments)])
+        pts.append(curve[-1])
         main=a in ('westend','southfork','station','bridge') and b in ('southfork','station','bridge','junction')
-        edges.append({'a':a,'b':b,'points':[[round(x,3),round(y,3)] for x,y in pts],'main':main})
+        edges.append({'a':a,'b':b,'points':[[round(x,3),round(y,3)] for x,y in curve],'main':main})
         for i,(u,v) in enumerate(zip(pts,pts[1:])):
             if main and max(u[0],v[0])<=135:continue
             if main and min(u[0],v[0])<135:
@@ -113,6 +118,8 @@ def surveyed_roads(path):
     data={'bounds':BOUNDS,'stops':{k:{'name':v[0],'xy':v[1:]} for k,v in STOPS.items()},'edges':edges,'lines':LINES}
     from mineral_line import build_mineral
     build_mineral(data)
+    from return_tracks import add_return_tracks
+    add_return_tracks(data)
     (Path(path)/'region.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')
 
 

@@ -94,34 +94,7 @@ export function regionPose(key,time,index){
 export {region};
 
 
-const railPoints=region.rail.points;
-let railLength=0;
-const railDistances=railPoints.map((p,i)=>{
-  if(i)railLength+=Math.hypot(p[0]-railPoints[i-1][0],p[1]-railPoints[i-1][1]);
-  return railLength;
-});
-const railStops=region.rail.stops;
-let railPeriod=0;
-const mineralLegs=[railStops[0],railStops[1],railStops[2],railStops[1]].map((stop,i,list)=>{
-  const next=list[(i+1)%list.length],length=Math.abs(next.distance-stop.distance);
-  const speed=7.4,accel=2.9,run=length/speed+accel,start=railPeriod;
-  railPeriod+=6+run;
-  return {stop,next,length,speed,accel,run,start,end:railPeriod};
-});
-export const mineralPeriod=railPeriod;
-export function mineralPose(time,behind=0){
-  const clock=wrap(time,railPeriod),leg=mineralLegs.find(s=>clock<s.end);
-  const t=Math.max(0,clock-leg.start-6),rem=leg.run-t;
-  let travel=leg.speed*(t-leg.accel/2);
-  if(t<leg.accel)travel=leg.speed*t*t/(2*leg.accel);
-  else if(rem<leg.accel)travel=leg.length-leg.speed*rem*rem/(2*leg.accel);
-  const s=leg.stop.distance+Math.sign(leg.next.distance-leg.stop.distance)*travel-behind;
-  let lo=0,hi=railPoints.length-1;
-  while(lo+1<hi){const mid=(lo+hi)>>1;if(railDistances[mid]<=s)lo=mid;else hi=mid;}
-  const a=railPoints[lo],b=railPoints[lo+1],f=(s-railDistances[lo])/(railDistances[lo+1]-railDistances[lo]);
-  return {x:mix(a[0],b[0],f),y:mix(a[1],b[1],f),z:mix(a[2],b[2],f),angle:Math.atan2(b[1]-a[1],b[0]-a[0]),
-    stopped:t===0,from:leg.stop.node,to:leg.next.node,eta:Math.ceil(t===0?6-clock+leg.start:rem),distance:s};
-}
+export {mineralPose,mineralPeriod} from './rail-circuits.js';
 
 function offset(p,along,side,z){
   const c=Math.cos(p.angle),s=Math.sin(p.angle);

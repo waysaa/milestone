@@ -1,0 +1,36 @@
+import {climateChoices} from './simulation-clock.js';
+import {MOUSE,TOUCH} from 'three';
+
+export function setReviewDragMode(controls,mode){
+  if(!controls)return;
+  controls.mouseButtons.LEFT=mode==='pan'?MOUSE.PAN:MOUSE.ROTATE;
+  controls.touches.ONE=mode==='pan'?TOUCH.PAN:TOUCH.ROTATE;
+}
+
+export function connectSceneControls(state,actions){
+  const origin=location.protocol==='file:'?'*':location.origin;
+  function sync(){parent.postMessage({type:'era-controls',...state()},origin);}
+  addEventListener('message',event=>{
+    if(event.source!==parent||event.origin!==(origin==='*'?'null':origin)||event.data?.type!=='era-command')return;
+    const action=event.data.action,current=state();
+    if(current.live===false)return;
+    if(action==='preferences'){
+      const prefs=event.data.value;
+      if(!prefs)return;
+      if(['pan','rotate'].includes(prefs.drag)&&prefs.drag!==current.drag)actions.drag(prefs.drag);
+      if(typeof prefs.paused==='boolean'&&prefs.paused!==current.paused)actions.pause();
+      for(const [field,allowed] of Object.entries(climateChoices)){
+        if(current.climate?.enabled&&allowed.includes(prefs[field])&&prefs[field]!==current.climate[field])actions.climate(field,prefs[field]);
+      }
+      sync();return;
+    }
+    if(action==='climate'){
+      const {field,value}=event.data;
+      if(state().climate?.enabled&&Object.hasOwn(climateChoices,field)&&climateChoices[field].includes(value))actions.climate(field,value);
+    }else if(action==='pan'||action==='rotate')actions.drag(action);
+    else if(action==='pause')actions.pause();
+    else if(action==='in'||action==='out')actions.zoom(action==='in');
+    sync();
+  });
+  sync();return sync;
+}

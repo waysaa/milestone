@@ -21,7 +21,7 @@ export function schedule(path,time,speed,rest){
     distance,hold:-1,working:0,local:t};
 }
 
-function footPlacement(phase,stride){
+export function footPlacement(phase,stride){
   const p=phase-Math.floor(phase),support=.59,reach=stride*support*.5;
   if(p<support)return {z:reach-p*stride,lift:0,pitch:.12*smoothstep(p,.43,.59)-.08*(1-smoothstep(p,0,.09))};
   const u=(p-support)/(1-support),arc=sin(PI*u);
@@ -53,7 +53,7 @@ function reach(cycle){
 export function poseWorker(actor,t,state,ground){
   const b=actor.b,job=actor.job,pace=job.pace,scale=actor.root.scale.x;
   const w=state.walk,work=state.working,seed=actor.index*.71;
-  const stride=Math.min(.77,.64+(pace-.40)*.34+(actor.index%3)*.016);
+  const stride=Math.min(.77,.64+(pace-.40)*.34+(actor.index%3)*.016)*(actor.cargo ? .82:1);
   const phase=state.distance/(stride*scale)+.12+(actor.index%2)*.5;
   const swing=sin(turn*phase),shift=sin(turn*phase+.14)*w;
   const breath=sin(t*(1.57+.06*(actor.index%4))+seed),task=job.task;
@@ -81,7 +81,7 @@ export function poseWorker(actor,t,state,ground){
     const strideSwing=side*cos(turn*phase+.09)*w;
     let shoulder=.53*strideSwing-.045,flex=-.17-.14*Math.max(0,-strideSwing);
     let spread=side*(.062+.017*breath),twist=0,wristPitch=.045*breath;
-    if(task==='carry'){
+    if(task==='carry'&&(actor.cargo||actor.goods||work>0)){
       shoulder=-.65+.065*breath-.15*contact;flex=-.82-.14*contact;
       spread=-side*.14;wristPitch=.18+.04*breath;
     }else if(job.finish==='hang'&&state.hold===1){

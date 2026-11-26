@@ -9,31 +9,12 @@
 </head>
 <body data-era="sailing" data-tab="village" data-mode="orbit">
 <main>
-  <header>
-    <div class="heading"><h1>晴帆港</h1>
-      <nav class="era-nav" aria-label="切换时代">
-        <a data-era="ancient" href="../index.html?era=ancient">远古</a>
-        <a data-era="medieval" href="../index.html?era=medieval">中世纪</a>
-        <a aria-current="page" href="?era=sailing">大航海时代</a>
-        <a data-era="industrial" href="../index.html?era=industrial">工业时代</a>
-        <a data-era="modern" href="../index.html?era=modern">现代时代</a>
-      </nav>
-    </div>
-    <nav class="topnav" aria-label="查看范围"><button id="town" aria-pressed="true">港城全景</button><button id="book" aria-pressed="false">200 种元素</button></nav>
-  </header>
-  <div class="toolbar"><div><h2 id="title">领航台与内港</h2><p id="subtitle" class="view-subtitle"></p></div><div class="view-tools"></div></div>
-  <div class="climate" aria-label="港城模拟">
-    <label>跟随 <select id="follow"><option value="">自由视角</option></select></label>
-    <label>时刻 <select id="light"><option value="">选择时刻</option><option value="dawn">06:00 日出</option><option value="day">13:00 午后</option><option value="gold">18:00 日落</option><option value="blue">19:30 薄暮</option><option value="night">23:00 深夜</option><option value="custom">自定时刻…</option></select></label>
-    <span id="customClock" hidden><input type="time" id="chosenTime" aria-label="指定时刻" required><button id="applyTime">应用</button></span>
-  </div>
-  <nav class="presets view-strip" id="locations" aria-label="港城视角"></nav>
+
   <div class="visual">
     <section>
       <div class="stage" id="stage"><canvas id="view" aria-label="晴帆港三维场景"></canvas><div class="stage-status" id="status" role="status"><span>正在打开港湾…</span></div></div>
-      <div class="foot"><span id="caption"></span><div class="camera-controls"></div></div>
     </section>
-    <aside aria-label="元素详情"><p id="meta"></p><p id="detail" class="asset-details"></p>
+    <aside aria-label="元素详情"><p id="meta"></p><p id="activity"></p><p id="detail" class="asset-details"></p>
       <div class="actions"><button id="locate">在港中查看</button><button id="isolate">单件检视</button><button id="download" class="download-link" aria-label="下载所选元素的 GLB 模型">GLB ↓</button></div>
     </aside>
   </div>
@@ -42,6 +23,7 @@
   <output class="catalog-count" id="count"></output>
   <nav class="catalog" id="list" aria-label="选择港城元素"></nav>
 </main>
-<script type="module" src="./viewer.js"></script>
+<script src="../../creek-hamlet/source/era-shell.js" data-scene="sailing" data-home="../../creek-hamlet/index.html"></script>
+<script type="module">if(!window.townEraShell)import('./viewer.js');</script>
 </body>
 </html>

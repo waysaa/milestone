@@ -4,15 +4,9 @@
 <body>
 <main>
   <canvas id="city" aria-label="可旋转的海岬市三维实景"></canvas>
-  <header>
-    <div class="identity"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 23h26M3 27h26M5 21V12h4v9m3 0V6l5-3v18m3 0V10h5v11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><div><h1>海岬市</h1><span lang="en">CAPE HARBOR</span></div></div>
-    <div class="settings"><label><span class="sr">切换时代</span><select id="era"><option value="ancient">远古时代</option><option value="medieval">中世纪</option><option value="sailing">大航海时代</option><option value="industrial">工业时代</option><option value="modern" selected>现代时代</option></select></label><label><span class="sr">城市光照</span><select id="light"><option value="day">晴日</option><option value="dusk">蓝调时刻</option></select></label></div>
-  </header>
+
   <div id="status" role="status">正在载入海岬市…</div>
-  <footer><div class="views" role="group" aria-label="街区视角">
-    <button data-view="overview" aria-pressed="true">全城鸟瞰</button><button data-view="center" aria-pressed="false">市中心</button><button data-view="homes" aria-pressed="false">居民区</button><button data-view="port" aria-pressed="false">工业区</button><button data-view="transit" aria-pressed="false">跨海交通</button></div>
-    <div class="camera" role="group" aria-label="场景控制"><button id="pause" title="暂停交通" aria-label="暂停交通" aria-pressed="false">Ⅱ</button><button id="minus" title="缩小" aria-label="缩小">−</button><button id="plus" title="放大" aria-label="放大">＋</button></div>
-  </footer>
 </main>
-<script type="module" src="./viewer.js"></script>
+<script src="../creek-hamlet/source/era-shell.js" data-scene="modern" data-home="../creek-hamlet/index.html"></script>
+<script type="module">if(!window.townEraShell)import('./viewer.js');</script>
 </body></html>

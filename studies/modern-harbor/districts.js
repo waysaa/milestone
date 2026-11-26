@@ -1,20 +1,31 @@
+import {exchangeTower,boulevardArcade,dockWorks,warehouseWedge} from './harbor-blocks.js';
+import {elevation} from './elevations.js';
 import * as T from 'three';
 import {cap,facade,ring,vec,generator} from './mesh.js';
 
-import {avenues,streets,portAvenues,portStreets,lakeBlock} from './island-plan.js';
+import {avenues,streets,portAvenues,portStreets,lakeBlock,southBlocks} from './island-plan.js';
 import {tree,palm} from './planting.js';
+import {parcelClear} from './street-clearance.js';
+import {airportRoad,quayRoad,gardenRoad} from './regional-routes.js';
+import {blockMeshes,transformedMeshes} from './survey.js';
+import {mewsHouse,brickCourt,oceanFlats,workshopLofts} from './city-architecture.js';
+import {civicBlock} from './civic.js';
 import {roofColors} from './materials.js';
 
-const rand=generator(381);
+let rand=generator(381);
+export function withCitySeed(seed,build){
+  const previous=rand;rand=generator(seed);
+  try{return build();}finally{rand=previous;}
+}
 const sample=a=>a[Math.floor(rand()*a.length)];
 function lawn(m,x,z,w,d){
-  m.box(x,.27,z,w,.36,d,'#e0d59e');m.box(x,.49,z,w-.8,.12,d-.8,sample(['#a1cf59','#a9d35c','#9acb53']));
+  m.ground(x,.27,z,w,.36,d,'#e0d59e');m.ground(x,.49,z,w-.8,.12,d-.8,sample(['#a2b583','#aeba90','#99af79']));
 }
 function hvac(m,x,y,z,s){
   m.box(x,y+.38,z,s*1.4,.75,s,'#9ba6a8');m.column(x,y+.8,z,s*.34,.13,'#637e82');
 }
 function body(m,mat,x,z,w,d,b,h,clip=.07){
-  const outline=ring(x,z,w,d,clip);facade(m,mat,outline,outline,b,b+h);return outline;
+  const outline=ring(x,z,w,d,clip);elevation(m,mat,outline,outline,b,b+h);return outline;
 }
 function skyline(m,mats,x,z,w,d,h,kind,index){
   const mat=mats.glass[index%6],trim=['#e4dfcb','#b0c5c7','#c3cace','#dfb28e'][index%4];
@@ -31,7 +42,7 @@ function skyline(m,mats,x,z,w,d,h,kind,index){
     if(kind===3){factor=1-.09*(i-1);dx=(i-1)*w*.043;}
     const next=initial.map(([px,pz])=>[x+(px-x)*factor+dx,z+(pz-z)*factor+dz]);
     const start=kind===3?next:prev;
-    facade(m,mat,start,next,bottom,level);
+    elevation(m,mat,start,next,bottom,level);
     const rim=next.map(([px,pz])=>[x+(px-x)*1.024,z+(pz-z)*1.024]);
     facade(m,mats.roofs[index%4],rim,rim,level-.33,level);cap(m,rim,level+.015,mats.roofs[index%4]);
     prev=next;bottom=level;
@@ -69,7 +80,7 @@ function skyGate(m,mats,x,z){
   for(let i=0;i<2;i++){
     const cx=centers[i],h=i===0?54:66;
     const bottom=ring(cx,z,w,d,.11),top=ring(cx+(i?1.2:-.8),z-1,w*.77,d*.76,.12);
-    facade(m,mats.glass[5],bottom,top,2.6,h);cap(m,top,h+.02,mats.roofs[0]);
+    elevation(m,mats.glass[5],bottom,top,2.6,h);cap(m,top,h+.02,mats.roofs[0]);
     for(const j of [0,1,3,4,5,7]){
       m.beam(vec(bottom[j][0],2.6,bottom[j][1]),vec(top[j][0],h,top[j][1]),.42,'#e3dfcb');
     }
@@ -84,10 +95,17 @@ function gardenTower(m,mats,x,z){
     const outline=body(m,mats.glass[4],cx,cz,w,d,.4+y,11.45,.17);cap(m,outline,y+11.88,mats.roofs[1]);
     m.box(cx,y+11.92,cz,w+.36,.48,d*.84,'#b7c9be');
     for(const sign of [-1,1]){
+      // Cast bronze rails and a planted ledge occupy the exposed setback.
+      const outer=cx+w*.50-.20,rz=cz+sign*d*.28;
+      m.box(outer,y+12.9,rz,.12,.105,d*.32,'#827b60');
+      for(const dz of [-.14,0,.14])m.column(outer,y+12.51,rz+dz*d,.056,.76,'#827b60');
       m.box(cx+w*.5-.45,y+12.27,cz+sign*d*.17,1.15,.50,d*.34,'#728e66');
       tree(m,cx+w*.46,cz+sign*d*.25,.36,y+12.4);
     }
   }
+  const top=.4+5*11.5;
+  m.box(x-3.40,top+.47,z-1.76,4.5,.72,4.05,'#78958f');
+  for(let j=-2;j<=2;j++)m.box(x-3.40+j*.84,top+.91,z-1.76,.09,.19,4.36,'#d3c9a9');
 }
 function midrise(m,mats,x,z,w,d,h,index){
   const style=index%4,wall=mats.home[style],roof=mats.roofs[style];
@@ -147,7 +165,7 @@ function levelRing(m,x,z,w,d,y,h,color,segments=48){
   const mat=new T.MeshStandardMaterial({color,roughness:.62});
   facade(m,mat,loop,loop,y,y+h);cap(m,loop,y+h+.01,mat);
 }
-function lakePark(m){
+function lakePark(m,bridge=m,landing=m){
   const pts=[[-42,-14],[-38,-23],[-29,-28],[-18,-27],[-8,-20],[1,-23],[12,-29],[28,-28],[42,-22],[46,-13],[39,-7],[24,-5],[8,-8],[-3,-11],[-16,-6],[-32,-6]];
   const curve=new T.CatmullRomCurve3(pts.map(([x,z])=>vec(x,0,z)),true);
   const ring=curve.getSpacedPoints(112).slice(0,-1);
@@ -172,17 +190,17 @@ function lakePark(m){
   }
   for(let i=0;i<19;i++){
     const z=-24+i*.88,y=.47+1.25*Math.sin(i*Math.PI/18);
-    m.box(-4,y,z,2.45,.24,1,'#e6bb78');
-    if(i%3===0)for(const side of [-1,1])m.column(-4+side*1.17,y+.57,z,.07,1.1,'#a9784b');
-    if(i<18)for(const side of [-1,1])m.beam(vec(-4+side*1.17,y+1.1,z),vec(-4+side*1.17,1.57+1.25*Math.sin((i+1)*Math.PI/18),z+.88),.085,'#a87646');
+    bridge.box(-4,y,z,2.45,.24,1,'#e6bb78');
+    if(i%3===0)for(const side of [-1,1])bridge.column(-4+side*1.17,y+.57,z,.07,1.1,'#a9784b');
+    if(i<18)for(const side of [-1,1])bridge.beam(vec(-4+side*1.17,y+1.1,z),vec(-4+side*1.17,1.57+1.25*Math.sin((i+1)*Math.PI/18),z+.88),.085,'#a87646');
   }
   for(let j=0;j<10;j++){
-    const x=12+j*.65;m.box(x,.43,-7.65,.60,.34,2.53,'#c89d64');
+    const x=12+j*.65;landing.box(x,.43,-7.65,.60,.34,2.53,'#c89d64');
   }
-  m.column(15.2,1.52,-7.85,.13,2.10,'#ad8056');m.instance(cone,15.2,2.84,-7.85,1.66,.78,1.66,'#e8a55e');
+  landing.column(15.2,1.52,-7.85,.13,2.10,'#ad8056');landing.instance(cone,15.2,2.84,-7.85,1.66,.78,1.66,'#e8a55e');
   m.oval(26,.38,-18,2.6,.4,1.50,'#a8cf58');palm(m,26,-18,.6,.34,.5);
   for(const [x,z] of [[-24,-15],[-32,-20],[19,-13],[31,-21],[9,-23]]){
-    m.oval(x,.36,z,1.22,.27,.55,'#ffdd84',.5);m.oval(x,.52,z,.78,.14,.36,'#f17c55',.5);
+    landing.oval(x,.36,z,1.22,.27,.55,'#ffdd84',.5);landing.oval(x,.52,z,.78,.14,.36,'#f17c55',.5);
   }
 }
 const canopy=new T.BoxGeometry(1,1,1);
@@ -261,8 +279,8 @@ function shorelineApartments(m,mats,x,z){
 }
 function promenadeTrees(m,x,z,w,d,id){
   // Street gardens, paving and entrances join each residential parcel to the pavement.
-  m.box(x,.592,z+d*.46,w-.85,.09,1.13,'#e7cea2');
-  m.box(x+w*.10,.58,z+d*.34,1.16,.095,d*.26,'#e9d8af');
+  m.ground(x,.592,z+d*.46,w-.85,.09,1.13,'#e7cea2');
+  m.ground(x+w*.10,.58,z+d*.34,1.16,.095,d*.26,'#e9d8af');
   for(const side of [-1,1]){
     const px=x+side*w*.37,pz=z+d*.42;
     if((id+side)%3===0){
@@ -324,12 +342,18 @@ function resortBlock(m,mats,x,z,w,d,ix,iz){
   const id=ix*13+iz*3,kind=(ix*3+iz*5)%7;
   const baseZ=z+((iz===1)?2.7:0),depth=d-((iz===1)?5.4:0);
   lawn(m,x,baseZ,w,depth);
-  if(kind===0||kind===4){
+  if(kind===4){
+    brickCourt(m,x,baseZ,w,depth);
+  }else if(kind===6){
+    oceanFlats(m,mats,x,baseZ,w,depth);
+  }else if(kind===0){
     const bh=iz===0?12+rand()*8:9+rand()*9;
     terraceHotel(m,mats,x-w*.18,baseZ-1,w*.48,depth*.59,bh,id);
     tiledVilla(m,mats,x+w*.26,baseZ+depth*.16,w*.29,depth*.33,4+rand()*3,id+2);
     flowerBed(m,x-w*.14,baseZ+depth*.38,6.2,id);
-  }else if(kind===1||kind===6){
+  }else if(kind===1&&iz%2===0){
+    boulevardArcade(m,mats,x,baseZ,w,depth,id);
+  }else if(kind===1){
     const h=iz===0?11:8;
     for(const sign of [-1,1]){
       tiledVilla(m,mats,x+sign*w*.23,baseZ+sign*depth*.14,w*.38,depth*.49,h+(sign+1)*1.6,id+(sign+1));
@@ -340,9 +364,9 @@ function resortBlock(m,mats,x,z,w,d,ix,iz){
     m.box(x-2,.66,baseZ+depth*.30,7.9,.26,3.3,'#fcde9a');m.box(x-2,.82,baseZ+depth*.30,7.25,.12,2.85,'#3dbfce');
     palm(m,x+4,baseZ+depth*.33,.72,0,id);
   }else if(kind===3){
-    for(const dx of [-1,0,1])for(const sign of [-1,1]){
-      house(m,mats,x+dx*w*.28,baseZ+sign*depth*.21,id+dx+sign+4);
-      tree(m,x+dx*w*.28+2.35,baseZ+sign*depth*.21+2.2,.57);
+    for(const dx of [-1,0,1]){
+      mewsHouse(m,x+dx*w*.27,baseZ+dx*.72,w*.246,depth*.54,5.2+dx*.36,id+dx+1);
+      tree(m,x+dx*w*.27,baseZ+depth*.39,.56);
     }
   }else{
     midrise(m,mats,x-w*.20,baseZ,w*.40,depth*.66,9+rand()*7,id);
@@ -358,10 +382,12 @@ export function neighborhoods(m,mats){
     if(lakeBlock(x,z))continue;
     if(ix<2&&iz>=3&&iz<=4){
       lawn(m,x,z,w,d);
+      m.box(x,.57,z,w-.65,.10,d-1.18,'#c5bfae');
+      for(let n=-2;n<=2;n++)m.box(x+n*w*.175,.632,z,.084,.022,d-1.24,'#aba596');
       if(ix===0&&iz===3)skyGate(m,mats,x,z);
       if(ix===0&&iz===4){
         skyline(m,mats,x-5.4,z+2,10.2,11.1,50,2,0);
-        skyline(m,mats,x+6.4,z-2,8.6,9.7,37,3,2);
+        exchangeTower(m,mats,x+6.4,z-2,8.6,9.7,37);
       }
       if(ix===1&&iz===3)gardenTower(m,mats,x,z);
       if(ix===1&&iz===4){
@@ -378,7 +404,17 @@ export function neighborhoods(m,mats){
       continue;
     }
     if(ix===0&&iz===2){skyline(m,mats,x-3,z,12,11,38,1,1);midrise(m,mats,x+8,z+3,6,12,11,0);continue;}
-    if(ix===1&&iz===5){m.box(x,.22,z+3,w+.3,.42,d-1,'#e9d2a7');continue;}
+    if(ix===1&&iz===5){m.ground(x,.22,z,w,.42,d,'#e9d2a7');continue;}
+    if(ix===6&&iz===3){
+      m.ground(x,.25,z,w,.47,d,'#d3c8b1');
+      m.column(x,.56,z,12.0,.15,'#c3b49a');m.column(x,.68,z,9.6,.13,'#ded5ba');
+      for(const side of [-1,1]){tree(m,x+side*11.3,z-9,.89,.45);tree(m,x+side*11.3,z+9,.77,.45);}
+      continue;
+    }
+    if(ix===3&&iz===4){lawn(m,x,z,w,d);warehouseWedge(m,mats,x,z,w,d);continue;}
+    if(ix===4&&iz===4){lawn(m,x,z,w,d);boulevardArcade(m,mats,x,z,w,d,ix);continue;}
+    if(ix===4&&iz===3){lawn(m,x,z,w,d);oceanFlats(m,mats,x,z,w,d);continue;}
+    if(ix===3&&iz===3){lawn(m,x,z,w,d);workshopLofts(m,x,z,w,d);continue;}
     if(ix===5&&iz===2){aquaticCenter(m,x,z);continue;}
     if((ix===2&&iz===3)||(ix===4&&iz===0)){
       lawn(m,x,z,w,d);pavilionHotel(m,mats,x,z);promenadeTrees(m,x,z,w,d,ix+iz);continue;
@@ -401,26 +437,87 @@ export function industry(m,mats){
   // Compact assembly and cold-chain workshops share an island with the rail terminus.
   for(let ix=0;ix<2;ix++)for(let iz=0;iz<3;iz++){
     const x=(portAvenues[ix]+portAvenues[ix+1])/2,z=(portStreets[iz]+portStreets[iz+1])/2+(iz===2?3:0);
-    const w=20,d=iz===2?10:14,h=4.4+ix;
-    lawn(m,x,z,w+2,d+3);
-    m.box(x,h/2+.27,z,w,h,d,'#f4e8cd');
-    m.box(x,h*.62,z,w+.13,1.15,d+.15,ix?'#68b9b4':'#61a6c7');
-    m.box(x,h+.41,z,w+.53,.34,d+.55,'#f2dfb8');
-    if(iz===0){
-      for(let j=-2;j<=2;j++)m.box(x+j*3.4,h+.73,z,2.85,.25,d*.75,'#609ab5');
-    }else if(iz===1){
-      for(let j=-1;j<=1;j++){m.box(x,h+.90,z+j*3.9,w*.82,.88,2.1,'#8cc1c1');m.box(x,h+1.43,z+j*3.9,w*.86,.22,2.65,'#fff1c9');}
-    }else{
-      for(const s of [-1,1])m.column(x+s*4.1,h+1.35,z,2.25,1.7,'#c6d9ca');
-    }
-    for(const dx of [-5.5,0,5.5]){
-      m.box(x+dx,1.72,z+d*.50+.08,3.40,2.80,.20,'#52818d');
-      m.box(x+dx,3.38,z+d*.50+.32,3.8,.28,1.1,'#e7a157');
-    }
-    tree(m,x+w*.50,z-d*.40,.72);
+    dockWorks(m,mats,x,z,20,iz===2?10:14,ix,iz);
   }
   for(let i=0;i<6;i++){
     const x=210+i*7.0;m.box(x,.38,-31,5.8,.40,4.4,'#d9cba7');
     m.box(x,1.24,-31.4,1.85,1.55,4.15,i%2?'#f0bf7a':'#a0cec3');m.box(x,1.1,-28.85,1.76,1.45,1.3,'#4b9fb0');
   }
 }
+
+export function southDistrict(mesh,mats){
+  for(const b of southBlocks){
+    const m=blockMeshes(mesh,b.x,b.z);
+    if(civicBlock(m,mats,b))continue;
+    const {i,j,x,z}=b,w=b.w-6.8,d=b.d-6.8,index=i*7+j;
+    if((i===0&&j===2)||(i===5&&j===4)||(i===3&&j===0)){
+      park(m,x,z,w,d);
+      if(i===0)court(m,x-3,z);
+    }else if((i<2&&j<2)||(i===6&&j>=2&&j<=4)){
+      lawn(m,x,z,w,d);
+      skyline(m,mats,x-4,z-2,11+i%3,12,24+(index*11)%26,index%4,index);
+      midrise(m,mats,x+8,z+3,6.2,10,9+index%6,index);
+    }else if(j===5 && i%2===1){
+      lawn(m,x,z,w,d);workshopLofts(m,x,z,w,d);
+    }else if(j===5 && i%2===0){
+      lawn(m,x,z,w,d);shorelineApartments(m,mats,x,z);
+    }else if((i+j)%3===0){
+      lawn(m,x,z,w,d);
+      midrise(m,mats,x-6,z-2,10,14,11+index%9,index);
+      terraceHotel(m,mats,x+6,z+2,9.4,12,10+index%6,index+1);
+    }else{
+      resortBlock(m,mats,x,z,w,d,i+7,j+6);
+    }
+  }
+}
+
+// The airport approach has its own street frontage between the older blocks and the airfield.
+export function* approachSites(){
+  for(const [road,path,start,spacing,width,depth] of [
+    ['quay',quayRoad,16,11.8,10.5,10.2],['garden',gardenRoad,18,14,12.9,11.1],
+    ['airport',airportRoad,16,12.4,11.4,14.1]
+  ]){
+    const limit=road==='airport'?start+11*spacing:path.length-(road==='quay'?14:17);
+    for(let i=0;start+i*spacing<limit;i++)for(const side of [-1,1]){
+      const offset=road==='quay'?8.35:road==='garden'?9.65:10.5+(i%4===0?1.8:0);
+      const p=path.sample(start+i*spacing,side*offset);
+      if(!parcelClear(p,width,depth))continue;
+      if(road==='airport'&&p.x>235&&p.z<316)continue;
+      if(road==='garden'){
+        const near=airportRoad.sample(airportRoad.distanceAt(p.x,p.z));
+        if(Math.hypot(near.x-p.x,near.z-p.z)<24)continue;
+      }
+      yield {id:road+'-'+i+'-'+side,road,i,side,...p,width,depth,treeOnly:road==='quay'&&side===1&&p.x< -147};
+    }
+  }
+}
+export function approachHouse(mesh,mats,site,variant=0){
+  const {x,z,width,depth,road,side,yaw}=site,i=site.i+variant;
+  if(site.treeOnly){tree(mesh,x,z,.63);return;}
+  const frame=new T.Matrix4().makeRotationY(yaw-Math.PI/2+(side>0?Math.PI:0)).setPosition(x,0,z);
+  const m=transformedMeshes(mesh,frame);
+  lawn(m,0,0,width,depth);
+  if(road==='quay'){
+    if(i%3===1)mewsHouse(m,0,-.4,6.6,7.2,4.4,i);
+    else if((i+side)%3===0)tiledVilla(m,mats,0,-.4,7.9,6.5,4.1,i+3);
+    else midrise(m,mats,0,-.45,8.3,6.9,4.8+i%3*1.8,i+2);
+    m.box(0,.31,4.12,1.42,.13,2.75,'#d7c9ad');tree(m,3.85,3.61,.53,.32);
+  }else if(road==='garden'){
+    if(i%3===2)mewsHouse(m,0,-.5,7.8,7.2,4.6,i);
+    else if(i%4===0)house(m,mats,0,-.3,i);
+    else if(i%3===1)midrise(m,mats,0,-.55,8.7,7.2,6.4,i+3);
+    else tiledVilla(m,mats,0,-.5,8.8,6.4,3.5+(i%2)*.6,i+2);
+    m.box(0,.32,5.01,1.37,.14,3.89,'#d7c9ad');tree(m,5.2,2.04,.67,.3);
+  }else{
+    if(i%5===2)terraceHotel(m,mats,0,-1,8.7,9.3,9.8,i);
+    else if(i%4===0)tiledVilla(m,mats,0,-.8,8.9,8.3,3.45,i);
+    else midrise(m,mats,0,-1,8.9,8.6,5.2+(i*3)%7,i);
+    m.box(0,.26,6.57,1.65,.16,1.45,'#cfc7aa');
+    tree(m,-4.15,4.94,.66,.32);m.box(3.47,.60,4.83,2.25,.55,.85,'#859d70');
+  }
+}
+export function approachDistrict(mesh,mats){
+  for(const site of approachSites())approachHouse(mesh,mats,site);
+}
+
+export {house,tiledVilla,midrise,shorelineApartments,terraceHotel,pavilionHotel,skyGate,gardenTower,skyline,park,lakePark,aquaticCenter,court};

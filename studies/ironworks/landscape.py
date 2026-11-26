@@ -11,24 +11,46 @@ def channel(y):
     return 48+43*t*t*(3-2*t)
 
 
+def valley_height(x,y):
+    # The slopes and the canal floor meet in one continuous ground surface.
+    shoulder=abs(y)-8*math.sin(x*.019)-5*math.sin(x*.041)
+    shoulder=max(0,shoulder-230)
+    saddle=min(1,max(0,(abs(x-channel(y))-12)/62))
+    return saddle*saddle*(3-2*saddle)*(17*(1-math.exp(-shoulder*.013)) +         (7+3*math.cos(x*.018))*math.sin(shoulder*.032)**2*min(1,shoulder/32))
+
+
 def land(m):
     # Two continuous banks. Keep the water surface below the working levels.
     rng=random.Random(5831)
     for side in (-1,1):
-        for a in range(-460,468,4):
-            b=a+4;xa=channel(a)+side*9.7;xb=channel(b)+side*9.7
-            pts=[(xa,a,-.01),(side*720,a,-.01),(side*720,b,-.01),(xb,b,-.01)]
-            m.face(pts if side==1 else list(reversed(pts)),'valley')
-            def bank(x,y):
-                spread=min(1,max(0,(y-39)/24))*1.9
-                return (x-side*spread,y,-4.5)
-            p=[(xa,a,-.01),(xb,b,-.01),bank(xb,b),bank(xa,a)]
-            m.face(p if side==1 else list(reversed(p)),'stone' if a<52 else 'earth')
+        slices=[-3200,*range(-460,469,4),3200]
+        for a,b in zip(slices,slices[1:]):
+            xa=channel(a)+side*9.7;xb=channel(b)+side*9.7
+            steps=[0,*range(12,920,12),3400]
+            for u,v in zip(steps,steps[1:]):
+                xy=[(xa+u*side,a),(xa+v*side,a),(xb+v*side,b),(xb+u*side,b)]
+                pts=[(x,y,valley_height(x,y)-.01) for x,y in xy]
+                m.face(pts if side==1 else list(reversed(pts)),'valley')
+            def bank_profile(x,y):
+                # Keep the working lock vertical and carry the meadow down
+                # to a gravel toe in both unengineered reaches of the valley.
+                t=min(1,max(0,(y-86)/27,(-179-y)/26))
+                t=t*t*(3-2*t)
+                old=min(1,max(0,(y-39)/24))*1.9
+                spread=old*(1-t)+t*(2.05+.40*math.sin(y*.09+side))
+                return [(x-side*spread*f,y,h) for f,h in [(0,-.01),(.18,-.59),(.69,-2.68),(1,-4.5)]]
+            left,right=bank_profile(xa,a),bank_profile(xb,b)
+            colors=['valley','earth','ballast'] if b<-179 or a>86 else ['stone' if a<52 else 'earth']*3
+            for j,color in enumerate(colors):
+                p=[left[j],right[j],right[j+1],left[j+1]]
+                m.face(p if side==1 else list(reversed(p)),color)
         x=48+side*9.65
         m.box(x,-3,-.24,1.12,76,.32,'stone')
     for y in range(-39,35,4):
         for x in (38.9,57.1):
             m.box(x,y,-3.48,.34,.4,2.99,'wood')
+    m.finish()
+    m=Mesh('Works paving and terrace')
     m.box(-14,-4.00,.006,91,4.2,.065,'pave')
     m.box(31,8,.005,9.5,53,.06,'pave')
     m.box(-20,32.7,.004,109,4.8,.065,'pave')
@@ -49,8 +71,8 @@ def land(m):
     m.box(-23,54,-.02,78,30,2.3,'stone')
     m.box(-23,54,2.27,78.2,30.15,.18,'earth')
     for y in (46.5,57.8):
-        for x,n in [(-48,5),(-26,6),(-3,6)]:
-            housing(m,x,y,n,2.46)
+        x,n = (-48,5) if y==46.5 else (-3,6)
+        housing(m,x,y,n,2.46)
         m.box(-24,y-3.8,2.46,73.8,2.65,.08,'pave')
     for i in range(11): m.box(6,36+i*.32,i*.22,3.1,.4,.23,'stone')
     for x in (-61,-40,-16,11): m.box(x,39.1,.1,.6,.68,2.65,'stone')
@@ -60,6 +82,9 @@ def land(m):
         for j in range(rng.randrange(4,9)):
             px=x+rng.uniform(-2.2,2.2);py=y+rng.uniform(-1.5,1.5)
             m.beam((px,py,0),(px+rng.uniform(-.19,.19),py,.32+rng.random()*.48),.065,'grass')
+
+
+    m.finish()
 
 
 def tree(m,x,y,h,rng):
@@ -89,25 +114,15 @@ def backland(m):
     for i in range(18):
         x=rng.uniform(-66,15);y=rng.uniform(35,38)
         tree(m,x,y,rng.uniform(2.8,5.1),rng)
-    # Overlapping ridge meshes close the horizon when the camera orbits.
-    for side in (-1,1):
-        for j in range(2):
-            edges=[[] for _ in range(3)]
-            for i in range(131):
-                x=-455+i*7; drift=7*math.sin(x*.041+j)+4*math.sin(x*.073)
-                h=10+j*7+4*math.sin(x*.022+j)+3*math.cos(x*.055)+1.1*math.cos(x*.091+j)
-                y=side*(248+j*87+drift+(12 if side<0 else 0))
-                for k,(dy,z) in enumerate(((-19,0),(9,h),(43,h*.39))):
-                    yy=y+dy*side; dist=abs(x-channel(yy))
-                    saddle=min(1,max(0,(dist-14)/42))
-                    edges[k].append((x,yy,z*saddle-4*(1-saddle)))
-            count=len(edges[0]);faces=[]
-            for k in range(2):
-                for i in range(count-1):
-                    a=k*count+i
-                    face=(a,a+1,a+1+count,a+count)
-                    faces.append(face if side==1 else tuple(reversed(face)))
-            m.solid([p for row in edges for p in row],faces,'ridge')
+    for i in range(580):
+        x=rng.uniform(-590,610);side=rng.choice((-1,1))
+        edge=239+8*math.sin(x*.041)+9*math.sin(x*.018)
+        y=side*(edge+rng.uniform(-9,27))
+        if abs(x-channel(y))>19 and math.sin(x*.064+side)+math.cos(x*.028)>.12:
+            start=len(m.vertices);tree(m,x,y,rng.uniform(3.7,8.6),rng)
+            h=valley_height(x,y)
+            for j in range(start,len(m.vertices)):
+                vx,vy,vz=m.vertices[j];m.vertices[j]=(vx,vy,vz+h)
 
 
 def telegraph(m):
@@ -229,5 +244,7 @@ def freight_depot(m):
 
 
 def build_landscape():
-    m=Mesh('Canal banks and workers terrace'); land(m); wharf(m); yard_details(m); freight_depot(m); m.finish()
+    land(Mesh('Canal banks'))
+    for name,draw in [('Lock and quay',wharf),('Works service yard',yard_details),('Freight depot',freight_depot)]:
+        m=Mesh(name);draw(m);m.finish()
     m=Mesh('Greywick valley and tree line'); backland(m); m.finish()

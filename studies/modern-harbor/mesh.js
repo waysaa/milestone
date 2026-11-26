@@ -11,6 +11,7 @@ const sphere=new T.IcosahedronGeometry(1,1);
 const up=vec(0,1,0);
 const rotation=new T.Quaternion(), euler=new T.Euler(), matrix=new T.Matrix4();
 export const stone=new T.MeshStandardMaterial({color:0xffffff,roughness:.86});
+export const canopyMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.92});
 export class CityMeshes {
   constructor(){this.batches=new Map();this.surfaces=new Map();}
   instance(geo,x,y,z,w,h,d,color,angle=0,quat=null) {
@@ -19,6 +20,7 @@ export class CityMeshes {
     this.batches.get(geo).push([matrix.clone(),new T.Color(color)]);
   }
   box(x,y,z,w,h,d,c,angle=0){this.instance(cube,x,y,z,w,h,d,c,angle);}
+  ground(x,y,z,w,h,d,color){this.box(x,y,z,w,h,d,color);}
   column(x,y,z,r,h,c){this.instance(cylinder,x,y,z,r,h,r,c);}
   oval(x,y,z,w,h,d,c,angle=0){this.instance(sphere,x,y,z,w,h,d,c,angle);}
   beam(a,b,width,color,depth=width){
@@ -26,17 +28,37 @@ export class CityMeshes {
     this.instance(cube,mid.x,mid.y,mid.z,width,length,depth,color,0,new T.Quaternion().setFromUnitVectors(up,dir.normalize()));
   }
   surface(geo,mat){if(!this.surfaces.has(mat))this.surfaces.set(mat,[]);this.surfaces.get(mat).push(geo);}
-  finish(scene){
+  finish(scene,track=null){
+    // Keep dense city geometry instanced or merged within districts so an apron
+    // or shop close-up can cull the other islands, including in the water pass.
+    function districts(items,position){
+      const groups=new Map();
+      for(const item of items){
+        const [x,z]=position(item),key=Math.floor(x/86)+','+Math.floor(z/86);
+        if(!groups.has(key))groups.set(key,[]);
+        groups.get(key).push(item);
+      }
+      return groups.values();
+    }
     for(const [geo,items] of this.batches){
-      const mesh=new T.InstancedMesh(geo,stone,items.length);
-      items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c);});
-      mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
+      const chunks=items.length>1600?districts(items,([m])=>[m.elements[12],m.elements[14]]):[items];
+      for(const chunk of chunks){
+        const mesh=new T.InstancedMesh(geo,geo.hasAttribute('color')?canopyMaterial:stone,chunk.length);
+        chunk.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c);});
+        mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
+        track?.(mesh,chunk);
+      }
     }
     for(const [mat,list] of this.surfaces){
-      const mesh=new T.Mesh(mergeGeometries(list),mat);
-      mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
+      const chunks=list.length>90?districts(list,g=>[g.attributes.position.getX(0),g.attributes.position.getZ(0)]):[list];
+      for(const chunk of chunks){
+        const mesh=new T.Mesh(mergeGeometries(chunk),mat);
+        mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
+        track?.(mesh,chunk);
+      }
       list.forEach(g=>g.dispose());
     }
+    this.batches.clear();this.surfaces.clear();
   }
 }
 // Four horizontal building corners clipped to an octagon. Each facade keeps its own

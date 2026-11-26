@@ -3,7 +3,7 @@ import random
 from designs import WARDS
 from craft import *
 from town import tower,portal,roof
-from streets import avenue,join_quay_edges
+from streets import avenue
 
 def at(w,u,v):
     _,_,x,y,degrees=WARDS[w];a=radians(degrees)
@@ -21,7 +21,7 @@ def grove(x,y,z,h,thin):
     rail((x,y,z),(x+.03,y,z+.69*h),h*.042,'76684b')
 TERRACES=[.68,1.27,2.37,1.11,1.62,2.12]
 def terrace(w,v):
-    return TERRACES[w] if 12.24<=v<=24.65 else 0
+    return TERRACES[w] if 12.24<=v<=32.1 else 0
 def landscape():
     section('Shore')
     front=[];rear=[]
@@ -33,7 +33,12 @@ def landscape():
             level=TERRACES[w]
             # The terrace is a retaining wall with one top and an open underside.
             # No buried face shares the height of the ward's ground receiver.
-            outline=[(-17.55,12.24),(17.55,12.24),(17.55,24.65),(-17.55,24.65)]
+            outline=[]
+            for cx,cy,start,r in [(15.95,13.84,-90,1.6),(14.55,29.1,0,3),
+                                  (-14.55,29.1,90,3),(-15.95,13.84,180,1.6)]:
+                for step in range(9):
+                    a=radians(start+90*step/8)
+                    outline.append((cx+r*cos(a),cy+r*sin(a)))
             for a,b in zip(outline,outline[1:]+outline[:1]):
                 face([(*a,GROUND-.05),(*b,GROUND-.05),(*b,GROUND+level+.06),(*a,GROUND+level+.06)],'b4a083')
             face([(*a,GROUND+level+.06) for a in outline],'d4c5a4')
@@ -52,20 +57,18 @@ def landscape():
                         pts=[(side,y0,bottom),(side,y1,bottom),(side,y1,top),(side,y0,top)]
                         face(pts if side==r else pts[::-1],'baa68b')
             avenue(w,GROUND,level)
+            paved=parts['walk_%d'%w][0]
+            for i,(u,v,h) in enumerate(paved):paved[i]=(*at(w,u,v),h)
             # Continuous waterfront promenade, cross lanes and a raised street inland.
-            vertices=parts[meshlib.group][0];lip_start=len(vertices)
-            for i in range(25):
-                u=-18+i*1.5
+            for i in range(24):
+                u=-17.25+i*1.5
                 for j in range(3):
                     z=GROUND-.06-j*.48
-                    box(u+(j%2)*.17,0,z,1.48,.44,.46,['b6a284','bfac8d','ab9980'][(i+j)%3],.035)
+                    box(u,0,z,1.48,.44,.46,['b6a284','bfac8d','ab9980'][(i+j)%3],.035)
                 box(u,0,GROUND+.032,1.49,.59,.12,'e0cda9',.03)
-            join_quay_edges(vertices,lip_start,w,18.75)
-            for j in range(3):
-                for k in range(6):
-                    u=-15+k*5.5+rng.uniform(-1.4,1.4);v=24+j*1.25+rng.uniform(-1.2,1.1)
-                    if w in (1,2) and v<26:continue
-                    if w!=3 or abs(u)>14:grove(u,v,GROUND,rng.uniform(2.85,6.15),k%4==1)
+            # Planted pockets between the three inland frontages, behind the coach road.
+            for k,u in enumerate([-15.9,-5.3,5.5,15.75]):
+                grove(u,28.8+.65*cos(w+k),GROUND+level+.08,2.5+.65*sin(2*w+k),k%3==0)
             for u,v in [(-10,8.6),(10,12.8),(-2.6,17.7)]:
                 h=GROUND+terrace(w,v)
                 box(u,v,h+.14,1.18,.92,.26,STONE,.14)
@@ -97,11 +100,13 @@ def landscape():
         intersections.append((a[0]+t*ux,a[1]+t*uy))
     intersections.append(front[-1])
     for w,(a,b) in enumerate(zip(intersections,intersections[1:])):
+        section('Shore')
         c,d=rear[2*w:2*w+2]
         face([(*a,GROUND),(*b,GROUND),(*d,GROUND),(*c,GROUND)],'b6b58a')
         if w:face([(*a,GROUND),(*c,GROUND),(*rear[2*w-1],GROUND)],'b6b58a')
         face([(*a,-1),(*b,-1),(*b,GROUND),(*a,GROUND)],'b6a284')
         if w<5:
+            section('Shore_link_%d'%w)
             # A short ramp stitches each raised street to the next terrace.
             ends=[at(i,side,v) for i,side in [(w,17.52),(w+1,-17.52)] for v in (18.02,23.98)]
             h=GROUND+TERRACES[w]+.122;hh=GROUND+TERRACES[w+1]+.122
@@ -110,10 +115,12 @@ def landscape():
                 face([(*a,GROUND-.06),(*b,GROUND-.06),(*b,hh),(*a,h)],'b19c7e')
                 rail((*a,h+.045),(*b,hh+.045),.095,'d6c7ad')
     from mainland import countryside
-    countryside(rear,GROUND,grove)
+    section('Shore')
     for i in (0,-1):
         a,b=front[i],rear[i]
         face([(*a,-.9),(*b,-.9),(*b,GROUND),(*a,GROUND)],STONE)
+    return countryside(rear,GROUND,grove)
+
 def plant(kind):
     if kind in ('orange','fig','pine','cypress','laurel'):
         if kind=='pine':
@@ -150,20 +157,34 @@ def quay_fittings(xs,front):
         round_stack(x,front+.61,0,[(0,.27),(.12,.28),(.15,.18),(.52,.17),(.56,.25),(.65,.24)],'736f61',10)
         for z in [-.96,-.24]:box(x,front-.11,z,.34,.35,.08,IRON)
 
+def berth_course(width, front, radius, left, right, back, bottom, top, color, band=None):
+    # Ashlar, coping and deck planks share the same rounded waterside corners.
+    half=width/2
+    arc=[half-radius+radius*sin(k*pi/20) for k in range(11)]
+    xs=sorted({left,right,*[x for u in arc for x in (-u,u) if left<x<right]})
+    def waterside(x):
+        dx=max(0,abs(x)-half+radius)
+        return front+radius-math.sqrt(max(0,radius**2-dx**2))
+    outer=[(x,waterside(x)) for x in xs]
+    inner=[(x,y+band) for x,y in reversed(outer)] if band else [(right,back),(left,back)]
+    loft([[(x,y,z) for x,y in outer+inner] for z in (bottom,top)],color)
+
 def cargo_quay(deep):
     width,depth=(32,7.75) if deep else (26,6)
-    front=-depth
-    box(0,front/2,-1.02,width,depth,1.84,'998b78',.13)
+    front=-depth;r=1.65
+    berth_course(width-.34,front+.13,r-.17,-width/2+.17,width/2-.17,-.035,-1.94,-.1,'998b78')
     for layer in range(3):
         count=16 if deep else 13
         for k in range(count+(layer%2)):
             left=max(-width/2,-width/2+k*2-layer%2)
             right=min(width/2,left+2 if not (k==0 and layer%2) else left+1)
-            box((left+right)/2,front-.035,-.40-layer*.48,right-left-.035,.18,.45,
-                ['b9a78c','b1a08a','bbac95'][(k+layer)%3],.04)
-    box(0,front/2,-.095,width+.08,depth+.08,.19,'c2b398',.05)
+            z=-.40-layer*.48
+            berth_course(width,front-.12,r,left+.0175,right-.0175,0,z-.225,z+.225,
+                         ['b9a78c','b1a08a','bbac95'][(k+layer)%3],.18)
+    berth_course(width,front-.04,r,-width/2,width/2,.04,-.19,0,'c2b398')
     for i in range(int(width)):
-        box(i-(width-1)/2,front+.16,.026,.97,.46,.059,'dac8a6',.03)
+        x=i-width/2
+        berth_course(width,front-.07,r,x+.015,x+.985,0,-.004,.055,'dac8a6',.46)
     quay_fittings([-width/2+1.2,-width/4,width/4,width/2-1.2],front)
     for x,y,kind,k in [(-width*.33,-1.3,'bales',1.7),(width*.30,-2.8,'barrels',1.65),
                          (width*.37,-1.7,'barrels',1.35),(width*.25,-1.15,'planks',1.35)]:
@@ -201,10 +222,11 @@ def cargo_quay(deep):
 def passenger_quay():
     width,front=23,-5.65
     # A continuous landing on piled bents, connected to the waterfront along its full back.
-    box(0,front/2,-.18,width,-front,.27,DARK,.05)
+    berth_course(width,front,1.2,-width/2,width/2,0,-.315,-.045,DARK)
     for k in range(58):
-        box((k-28.5)*width/58,front/2,-.044,width/58-.012,-front,.09,
-            ['aa835c','b59067','af8961','b99269'][k%4])
+        x=-width/2+k*width/58
+        berth_course(width,front,1.2,x+.006,x+width/58-.006,0,-.089,.001,
+                     ['aa835c','b59067','af8961','b99269'][k%4])
     for x in [-10.8,-7.2,-3.6,0,3.6,7.2,10.8]:
         for y in [front+.20,-.44]:box(x,y,-.90,.34,.34,1.85,DARK,.045)
         if x<10:rail((x,front+.20,-1.48),(x+3.6,front+.20,-.21),.11)

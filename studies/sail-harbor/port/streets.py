@@ -6,48 +6,48 @@ from designs import WARDS
 def slab(x0,y0,x1,y1,z,color):
     face([(x0,y0,z),(x1,y0,z),(x1,y1,z),(x0,y1,z)],color)
 
-def join_quay_edges(vertices,start,ward,extent):
-    # Two neighbouring quay meshes share the midpoint of their end sections.
-    # Bend only the last metres; doors, stairs and cargo stations keep their survey.
-    _,_,ox,oy,yaw=WARDS[ward];a=math.radians(yaw);c,s=cos(a),sin(a)
-    for j in range(start,len(vertices)):
-        u,v,z=vertices[j];side=1 if u>0 else -1
-        other=ward+side
-        if other<0 or other>=len(WARDS) or abs(u)<=extent-3.8:continue
-        _,_,xx,yy,deg=WARDS[other];theta=math.radians(deg)
-        bx=xx-side*extent*cos(theta)-v*sin(theta)
-        by=yy-side*extent*sin(theta)+v*cos(theta)
-        ax=ox+side*extent*c-v*s;ay=oy+side*extent*s+v*c
-        f=(abs(u)-extent+3.8)/7.6
-        dx=(bx-ax)*f;dy=(by-ay)*f
-        vertices[j]=(u+dx*c+dy*s,v-dx*s+dy*c,z)
-
 def avenue(w,ground,rise):
     # Each crossing owns one piece of paving. Longitudinal blocks never extend
     # below the gravel at a junction or through the side of a stair.
     for v,width,z in [(1.9,3.1,ground+.093),(8.8,1.85,ground+.084),(21,5.96,ground+rise+.104)]:
-        vertices=parts[meshlib.group][0];start=len(vertices)
-        slab(-17.52,v-width/2,17.52,v+width/2,z,'998a77')
+        end_u=18 if v<10 else 17.52
+        section('walk_%d'%w)
+        # Include the brick and mortar edges of BOTH bonds in every row.
+        # This is a conforming mesh even after its corners follow a curved quay.
+        pitch=1.36
+        xs={-end_u,end_u}
+        for k in range(110):
+            station=-end_u+k*pitch/4
+            for xx in (station,station+.032) if k%2==0 else (station,):
+                if -end_u<xx<end_u:xs.add(xx)
+        xs=sorted(xs)
         for j in range(5):
-            a=v-width/2+width*j/5
-            for k in range(-1,27):
-                u=max(-17.52,-17.52+(k+.5*(j%2))*1.36)
-                end=min(17.52,-17.52+(k+1+.5*(j%2))*1.36)
-                if end-u<.08:continue
-                colors=['b4a797','b8ac98','c2b5a2','afa393'] if j in (1,2,3) else ['cbbfa9','c1b59f','c7baa2','c9bca4']
-                slab(u+.018,a+.012,end-.016,a+width/5-.014,z+.017,colors[(3*k+j+w)%4])
+            bottom=v-width/2+width*j/5
+            top=v-width/2+width*(j+1)/5
+            colors=['b4a797','b8ac98','c2b5a2','afa393'] if j in (1,2,3) else ['cbbfa9','c1b59f','c7baa2','c9bca4']
+            for left,right in zip(xs,xs[1:]):
+                along=((left+right)/2+end_u)/pitch-.5*(j%2)
+                stone=colors[(3*math.floor(along)+j+w)%4]
+                slab(left,bottom,right,bottom+.025,z,'998a77')
+                slab(left,bottom+.025,right,top,z,'998a77' if (along%1)*pitch<.032 else stone)
+        section('quay_%d'%w)
         for s in (-1,1):
             y=v+s*(width/2+.10)
             for k in range(26):
                 x=-17.5+(k+.5)*35/26
                 if v<10 and any(abs(x-u)<1 for u in (-16.4,-10,-3.35,3.35,10,16.4)):continue
                 box(x,y,z+.042,35/26-.04,.18,.094,'d8cab0',.035)
-        if v<10:join_quay_edges(vertices,start,w,17.52)
+
     # Side passages occupy the gaps between frontages, with raised stepping stones.
     for u in (-16.45,-10.05,-3.35,3.35,10.05,16.45):
-        slab(u-.66,3.46,u+.66,7.84,ground+.057,'ae9d84')
+        section('walk_%d'%w)
         for k in range(6):
-            slab(u-.49,3.63+k*.71,u+.49,4.12+k*.71,ground+.079,'c6b69c')
+            y=3.46+4.38*k/6;end=y+4.38/6;z=ground+.075
+            cuts=[u-.66,u-.48,u,u+.48,u+.66]
+            for j,(left,right) in enumerate(zip(cuts,cuts[1:])):
+                slab(left,y,right,y+.17,z,'ae9d84')
+                slab(left,y+.17,right,end,z,'c6b69c' if j in (1,2) else 'ae9d84')
+        section('quay_%d'%w)
     for u in (-15.6,0,15.6):
         for j in range(3):
             for k in range(4):

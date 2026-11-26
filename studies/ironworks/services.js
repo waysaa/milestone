@@ -1,28 +1,9 @@
+import {timetable} from './timetable.js';
+import {passengerTrack,passengerSchedule,passengerPose} from './rail-circuits.js';
 import {regionPose,districtTransfer} from './region-traffic.js';
 const mod=(x,n)=>((x%n)+n)%n;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ramp=t=>t*t*(3-2*t);
-
-// Integrate a trapezoidal velocity profile between actual stops. Travel distance
-// and wheel phase share the same sample during acceleration and while stopped.
-function timetable(stops,speed,dwell) {
-  let duration=0;
-  const sections=stops.slice(0,-1).map((a,i)=>{
-    const b=stops[i+1],distance=Math.abs(b-a),accel=Math.min(1.45,distance/speed);
-    const run=distance/speed+accel, start=duration;
-    duration+=dwell+run;
-    return {a,b,accel,run,start,end:duration};
-  });
-  return {duration,sections,dwell,at(time){
-    const local=mod(time,duration),seg=sections.find(s=>local<s.end)??sections.at(-1);
-    const t=clamp(local-seg.start-dwell,0,seg.run);
-    let d;
-    if(t<seg.accel)d=speed*t*t/(2*seg.accel);
-    else if(t>seg.run-seg.accel)d=Math.abs(seg.b-seg.a)-speed*(seg.run-t)**2/(2*seg.accel);
-    else d=speed*(t-seg.accel*.5);
-    return {distance:seg.a+Math.sign(seg.b-seg.a)*d,stopped:t===0,stopTime:local-seg.start,station:seg.a,direction:Math.sign(seg.b-seg.a)};
-  }};
-}
 
 const half=129,r=2.9,straight=2*half,turn=Math.PI*r,loop=2*(straight+turn);
 const road=timetable([0,half-72,half-43,half-19,half+89,straight+turn,straight+turn+half-15,straight+turn+half+65,loop],4.3,3.2);
@@ -41,10 +22,8 @@ export function motorAt(key,t){
 }
 
 const tram=timetable([-116,-72,-20,12,89,118,89,12,-20,-72,-116],4.35,4.4);
-const rail=timetable([-113,-12,113,-12,-113],5.65,6.8);
+const rail=passengerSchedule;
 export const tramAt=t=>tram.at(t+30);
-export const railAt=t=>rail.at(t+23);
-export const commuterX=t=>railAt(t).distance;
 function postalService(t,index,clerk){
   const phase=32+road.duration*motorKeys.indexOf('mail_van')/motorKeys.length;
   const elapsed=mod(t+phase,road.duration*3),stopA=road.sections[2].start,stopB=road.sections[4].start;
@@ -93,7 +72,7 @@ function rider(key,t){
   }
   const stop=event?.stop??platform;
   const stationDistance=schedule.sections[stop].a;
-  const px=bus?stationDistance-half:electric?stationDistance+3.25:stationDistance-8.45;
+  const px=bus?stationDistance-half:electric?stationDistance+3.25:passengerTrack.sample(stationDistance).x;
   const street=bus?-42.22:electric?-46.37:-25.5;
   const door=bus?-44.18:electric?-46.99:-24.20;
   const height=bus?.20:electric?.26:1.025;
@@ -103,9 +82,8 @@ function rider(key,t){
       stride:Math.sin(k*11)*Math.sin(k*Math.PI),visible:true};
   }
   if(aboard){
-    const car=bus?motorAt('bus',t):null;
-    return {x:car?.x??(electric?tramAt(t).distance:commuterX(t)-8.45),y:car?.y??(electric?-48:-23),
-      z:1.5,angle:0,stride:0,visible:false};
+    const car=bus?motorAt('bus',t):electric?{x:tramAt(t).distance,y:-48,angle:0}:passengerPose(t,8.45);
+    return {x:car.x,y:car.y,z:1.5,angle:car.angle,stride:0,visible:false};
   }
   return {x:px,y:street,z:height,angle:-Math.PI/2,stride:0,visible:true};
 }
@@ -131,20 +109,21 @@ export function transportPose(item,t,index){
     const v=tramAt(t);return {x:v.distance,y:-48,z:.21,angle:0,wheel:-v.distance/.41};
   }
   if(item.service==='passenger'){
-    const x=commuterX(t)-8.45-index*9.25;
-    return {x,y:-23,z:.76,angle:0,wheel:-x/.46};
+    const p=passengerPose(t,8.45+index*9.25);
+    return {...p,wheel:-p.distance/.46};
   }
   if(item.service==='ride')return rider(item.key,t);
   if(item.service==='walk'){
-    const [a,b]=item.route,dx=b[0]-a[0],dy=b[1]-a[1];
+    const [a,b]=item.workRoutes?.[index]??item.route,dx=b[0]-a[0],dy=b[1]-a[1];
     const length=Math.hypot(dx,dy),run=length/.94,hold=1.6;
-    const at=mod(t+item.id*.71,2*(hold+run));
-    const reverse=at>=hold+run;
-    const leg=reverse?at-hold-run:at;
-    const f=clamp((leg-hold)/run,0,1),u=reverse?1-f:f;
-    const stride=leg<hold?0:Math.sin(f*length*8.2);
-    return {x:a[0]+dx*u,y:a[1]+dy*u,z:(a[2]??.15)+Math.abs(stride)*.026,
-      angle:Math.atan2(dy,dx)+(reverse?Math.PI:0),stride};
+    const at=mod(t+item.id*.71+index*3.19,2*(hold+run)),reverse=at>=hold+run;
+    const leg=reverse?at-hold-run:at,travel=clamp(leg-hold,0,run)*.94;
+    const u=reverse?1-travel/length:travel/length,phase=travel*5.8;
+    const weight=ramp(clamp(travel/.25,0,1))*ramp(clamp((length-travel)/.25,0,1));
+    const turning=leg<hold?1-ramp(clamp((leg-.27)/.92,0,1)):0;
+    const stride=weight*Math.sin(phase);
+    return {x:a[0]+dx*u,y:a[1]+dy*u,z:(a[2]??.15)+weight*.033*Math.sin(phase)**2,
+      angle:Math.atan2(dy,dx)+Math.PI*((reverse?1:0)+(reverse?-1:1)*turning),stride,phase,weight};
   }
   if(item.service==='tug'){
     const a=t*.048;const y=-31+50*Math.sin(a);

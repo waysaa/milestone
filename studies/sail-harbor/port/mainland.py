@@ -2,7 +2,7 @@
 from bisect import bisect_right
 from math import sin,cos,exp
 from random import Random
-from craft import section,face,rail,tint,box,place
+from craft import section,face,rail,tint,box,place,parts
 from town import roof
 
 def countryside(rear,ground,grove):
@@ -87,10 +87,17 @@ def countryside(rear,ground,grove):
         if -53<cx<-33 and 38<cy<54:continue
         grove(cx,cy,height(cx,cy),2.2+.6*sin(i),i%3==1)
     section('Mainland_groves')
+    vertices=parts.setdefault('Mainland_groves',([],[],[]))[0]
+    roots={}
     for i in range(67):
         cx=rng.uniform(-250,250);cy=seam(cx)+rng.uniform(8,206)
         for j in range(rng.randrange(4,12)):
             x=cx+rng.uniform(-7,7);y=cy+rng.uniform(-5,5)
             if y<seam(x)+3 or (43<y<120 and abs(x-road(y))<48):continue
             if abs(x-road(y))<3 or (3<x<31 and 38<y<56) or (-53<x<-33 and 38<y<54):continue
+            first=len(vertices)
             grove(x,y,height(x,y),rng.uniform(2.6,6.6),j%4==1)
+            # Match the welded vertex order in prep_mesh, before Blender casts to floats.
+            for point in vertices[first:]:
+                roots[tuple(round(c,6) for c in point)]=(x,-y)
+    return roots.values()

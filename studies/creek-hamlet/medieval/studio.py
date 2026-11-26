@@ -8,7 +8,7 @@ from riverfront import *
 
 HERE=Path(__file__).resolve().parent
 MODELS=HERE/'models';RENDERS=HERE/'renders';TEXTURES=HERE/'textures'
-for directory in (MODELS,RENDERS,TEXTURES):directory.mkdir(exist_ok=True)
+for directory in (MODELS,TEXTURES):directory.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=12;s.cycles.use_denoising=True;s.cycles.max_bounces=3
 s.world=bpy.data.worlds.new('Pearl sky');s.world.use_nodes=True

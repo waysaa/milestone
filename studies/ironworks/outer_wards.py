@@ -205,5 +205,6 @@ def districts():
             if near_transport(x,y):continue
             if min(abs(x-48),abs(x-90))<12:continue
             trees.append((round(x,2),round(y,2),0,rng.randrange(360),round(rng.uniform(.74,1.6),2)))
+    trees=[p for p in trees if not (-102<p[0]<-36 and 150<p[1]<201 or 189<p[0]<265 and 38<p[1]<65)]
     expand('tree','河谷林地',trees)
 

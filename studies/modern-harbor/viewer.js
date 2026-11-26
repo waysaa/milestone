@@ -1,99 +1,249 @@
+import {connectSceneMenu} from '../creek-hamlet/source/scene-menu.js';
+import {connectSceneControls,setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
+import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
+import {canopyMaterial} from './mesh.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {CityMeshes,vec} from './mesh.js';
+import {vec} from './mesh.js';
+import {setWindowEvening} from './elevations.js';
+import {airfieldSun} from './airfield.js';
 import {materials} from './materials.js';
-import {coast,sea,promenadeWheel} from './bay.js';
-import {neighborhoods,industry} from './districts.js';
-import {infrastructure,traffic} from './transit.js';
+import {sea} from './bay.js';
+import {constrainCityTarget,overviewTarget} from './camera-bounds.js';
+import {streetTraffic,surveyBusStops} from './road-network.js';
+import {surveyed} from './survey.js';
+import {cityLife} from './city-life.js';
+import {surveyModern,modernFamily} from './modern-plan.js';
+import {seededCity} from './modern-construction.js';
+import {personModel} from './mobile-models.js';
+import {landmarkStages} from './landmark-stages.js';
+import dogUrl from '../creek-hamlet/models/dog.glb?url';
 import landmarks from './waterfront.glb?url';
 
 const $=id=>document.getElementById(id);
 const presets={
-  overview:{at:[15,1,3],offset:[78,258,258]},
+  tower:{at:[104.5,41,16],offset:[84,41,148]},
+  post:{at:[-65,9.5,168],offset:[-19,23,-49]},
+  cycle:{at:[-29,1,146],offset:[-14,13,-24]},
+  airport:{at:[328,2,286],offset:[52,44,-83]},
+  apron:{at:[313,1.8,299.8],offset:[22,8,2.9]},
+  station:{at:[-5,2,387],offset:[35,24,44]},
+  highway:{at:[178,2,397],offset:[26,39,68]},
+  overview:{at:overviewTarget,offset:[349,316,114]},
+  culture:{at:[1,2,201],offset:[15,52,76]},
+  concert:{at:[-65,1,77],offset:[-16,24,24]},
+  market:{at:[2,1.5,273],offset:[19,13,16]},
+  park:{at:[70,2,268],offset:[-17,32,43]},
   center:{at:[-81,35,32],offset:[73,66,119]},
   homes:{at:[33,5,24],offset:[-22,62,67]},
-  port:{at:[228,3,-74],offset:[44,42,58]},
+  port:{at:[257,2,-82],offset:[47,55,82]},
   transit:{at:[158,4,-59],offset:[19,31,60]}
 };
 function sky(scene){
-  const uniform={dusk:{value:0}};
+  const uniform={dusk:{value:0},night:{value:0},cloud:{value:0},horizon:{value:new T.Color()}};
   const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:uniform,vertexShader:`varying vec3 dir;void main(){dir=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
-  varying vec3 dir; uniform float dusk;
+  varying vec3 dir; uniform float dusk,night,cloud;uniform vec3 horizon;
   void main(){vec3 n=normalize(dir);float h=smoothstep(-.07,.47,n.y);
   vec3 col=mix(mix(vec3(.50,.75,.88),vec3(.085,.36,.65),h),mix(vec3(.65,.47,.40),vec3(.081,.15,.32),h),dusk);
   float sun=pow(max(0.,dot(n,normalize(vec3(-.65,.25,.43)))),18.);
-  col+=vec3(.18,.13,.061)*sun;
+  col=mix(col,vec3(.015,.029,.060),night*.91);col=mix(col,vec3(.29,.34,.37)*(1.-night*.8),cloud*.78);col+=vec3(.18,.13,.061)*sun*(1.-cloud)*(1.-night);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  gl_FragColor.rgb=mix(linearToOutputTexel(vec4(horizon,1.)).rgb,gl_FragColor.rgb,smoothstep(0.,.15,n.y));
   }`});
   const mesh=new T.Mesh(new T.SphereGeometry(3200,30,18),mat);scene.add(mesh);return uniform;
 }
-function environment(renderer){
-  // An offscreen sky gradient and bright horizontal strips give glass its coastal reflections.
-  const c=document.createElement('canvas');c.width=384;c.height=192;const g=c.getContext('2d');
-  const v=g.createLinearGradient(0,0,0,192);for(const [a,b] of [[0,'#94bcd4'],[.40,'#cce5ef'],[.52,'#e9ece0'],[.55,'#78959a'],[.78,'#a4aba0'],[1,'#6a8276']])v.addColorStop(a,b);
-  g.fillStyle=v;g.fillRect(0,0,c.width,c.height);g.fillStyle='#fff3d5';g.fillRect(62,44,59,41);
-  const t=new T.CanvasTexture(c);t.mapping=T.EquirectangularReflectionMapping;t.colorSpace=T.SRGBColorSpace;
-  const pmrem=new T.PMREMGenerator(renderer),target=pmrem.fromEquirectangular(t);pmrem.dispose();t.dispose();return target.texture;
+// Capture the actual opposite street, headland and sky from the financial
+// district. Keep one current-weather probe per daylight preset.
+function cityReflections(renderer,scene,actors,water){
+  const probes=new Map(),shore=new T.Mesh(new T.PlaneGeometry(7000,7000),
+    new T.MeshBasicMaterial({color:'#477c91'}));
+  shore.rotation.x=-Math.PI/2;shore.position.y=-1.25;shore.visible=false;scene.add(shore);
+  return (mode,weather,step)=>{
+    const previous=probes.get(mode);
+    if(!previous||previous.weather!==weather||previous.step!==step){
+      const generator=new T.PMREMGenerator(renderer);
+      scene.environment=null;actors.visible=water.visible=false;shore.visible=true;
+      try{
+        const target=generator.fromScene(scene,.014,.5,4200,{size:128,position:vec(-82,23,36)});
+        probes.set(mode,{weather,step,target});previous?.target.dispose();
+      }finally{
+        shore.visible=false;actors.visible=water.visible=true;generator.dispose();
+      }
+    }
+    scene.environment=probes.get(mode).target.texture;
+  };
 }
 async function start(){
   const canvas=$('city'),renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.toneMapping=T.NeutralToneMapping;
-  const scene=new T.Scene();scene.environment=environment(renderer);scene.fog=new T.FogExp2('#bed4d3',.00132);
-  const camera=new T.PerspectiveCamera(37,1,.6,4800),controls=new OrbitControls(camera,canvas);
+  const scene=new T.Scene();scene.fog=new T.Fog('#bed4d3',400,990);
+  const camera=new T.PerspectiveCamera(32,1,.8,4800),controls=new OrbitControls(camera,canvas);
   controls.enableDamping=true;controls.dampingFactor=.12;controls.enableZoom=false;
   controls.minPolarAngle=.13;controls.maxPolarAngle=Math.PI*.465;controls.screenSpacePanning=false;
   const light=new T.HemisphereLight('#e2f4ff','#909575',1.5);scene.add(light);
-  const sun=new T.DirectionalLight('#ffedce',2.3);sun.target.position.set(22,0,-20);scene.add(sun,sun.target);
-  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-290,right:290,top:200,bottom:-200,near:5,far:1100});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.095;sun.shadow.bias=-.00016;
-  const skyUniform=sky(scene),mesh=new CityMeshes(),mats=materials();
-  coast(mesh);neighborhoods(mesh,mats);industry(mesh,mats);infrastructure(mesh);const turnWheel=promenadeWheel(mesh,scene);mesh.finish(scene);
-  const water=sea(scene),move=traffic(scene);
-  const {scene:icons}=await new GLTFLoader().loadAsync(landmarks);
-  icons.traverse(obj=>{if(!obj.isMesh)return;
-    if(obj.material.name==='Tidal glazing')obj.material=mats.glass[0].clone();
-    obj.material.side=T.DoubleSide;obj.castShadow=obj.receiveShadow=true;
-    if(obj.material.map && !mats.lights.includes(obj.material))mats.lights.push(obj.material);
-  });scene.add(icons);
-  function lighting(){
-    const dusk=$('light').value==='dusk';document.body.dataset.light=dusk?'dusk':'day';
-    skyUniform.dusk.value=water.night.value=dusk?1:0;
-    sun.position.set(dusk?-274:-130,dusk?83:266,dusk?70:142);sun.intensity=dusk?.91:2.02;
-    sun.color.set(dusk?'#ffbe89':'#fff0db');light.intensity=dusk?.85:1.38;light.color.set(dusk?'#acc8fc':'#ecf8ff');
-    scene.fog.color.set(dusk?'#a899a2':'#c2d7d6');scene.environmentIntensity=dusk?.24:.36;scene.fog.density=dusk?.00118:.00033;renderer.toneMappingExposure=dusk?.91:1.04;
-    mats.lights.forEach(mat=>mat.emissiveIntensity=dusk?.80:0);renderer.shadowMap.needsUpdate=true;
+  const sun=new T.DirectionalLight('#ffedce',2.3);sun.target.position.set(22,0,102);scene.add(sun,sun.target);
+  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-520,right:520,top:440,bottom:-440,near:5,far:1400});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.095;sun.shadow.bias=-.00016;
+  const query=new URLSearchParams(location.search),rawSeed=query.get('seed');
+  const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+  const explicit=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff;
+  const seed=explicit?Number(rawSeed):randomSeed(),plan=surveyModern(seed,surveyBusStops()),
+    roads=streetTraffic(null,plan.blocks.filter(b=>b.region==='borough'));
+  const max=plan.lots.length-1,requested=query.get('view'),initial=query.get('step');
+  const fullView=initial===null&&Object.hasOwn(presets,requested)&&requested!=='founder';
+  let progress=0,step=initial==='full'||fullView?max:/^\d+$/.test(initial??'')?Math.min(max,Number(initial)):0;
+  const skyUniform=sky(scene),mats=materials(),city=seededCity(scene,mats,plan,roads);
+  const ocean=sea(scene,plan.shores),water=ocean.material.uniforms,actors=new T.Group();scene.add(actors);
+  const move=cityLife(actors,roads,plan,city),reflect=cityReflections(renderer,scene,actors,ocean);
+  const loader=new GLTFLoader();
+  const [{scene:icons},{scene:dog}]=await Promise.all([loader.loadAsync(landmarks),loader.loadAsync(dogUrl)]);
+  const landmarksByStage=landmarkStages(icons,scene,plan),lantern=landmarksByStage.lens;
+  const resident=new T.Mesh(personModel('commuter',2),new T.MeshStandardMaterial({vertexColors:true}));
+  const [hx,hz]=plan.home;
+  resident.position.set(hx-1.4,0,hz+7.5);dog.position.set(hx-.2,0,hz+7.95);
+  resident.castShadow=true;scene.add(resident,dog);
+  presets.founder={at:[hx-1,1,hz+7.7],offset:[11,10,20]};
+  if(!plan.stage.has('broadcast'))delete presets.tower;
+  if(!plan.stage.has('concert'))delete presets.concert;
+  const center=plan.metro.centers[0];
+  presets.center={at:[center.x,31,center.z],offset:[104,81,143]};
+  const bounds=plan.family===2?[-720,652,-650,650]:[-630,plan.family===1?690:495,-570,465];
+  const [xmin,xmax,zmin,zmax]=bounds;
+  const focus=[(xmin+xmax)/2,1,(zmin+zmax)/2];
+  const boundary=[[xmin,zmin],[xmax,zmin],[xmax,zmax],[xmin,zmax]];
+  const bearing=[.81,1.30,.55][plan.family]+.19*Math.sin(plan.geography.phase);
+  presets.overview={at:focus,offset:[Math.cos(bearing),.99,Math.sin(bearing)]};
+  function drawStage(){
+    city.show(step);landmarksByStage.show(step);move(lifeTime,step);
+    const founded=step>=1;resident.position.y=dog.position.y=founded?.40:0;
+    renderer.shadowMap.needsUpdate=true;
+    if(skyMode!==null)reflect(skyMode,currentWeather,step);
   }
-  let goal=null,paused=false,elapsed=0,prev=0;
+  let lifeTime=0,skyMode=null,currentWeather;
+  drawStage();
+  let haze=0,foggy=false;
+  const climate=outdoorClimate(actors,null,({season,weather,hour,altitude,cloud,dusk,night,rainfall,foggy:mist})=>{
+    haze=cloud;foggy=mist;water.wet.value=rainfall;
+    document.body.dataset.light=dusk>.65?'dusk':'day';city.lightStreets(dusk>.65);
+    skyUniform.dusk.value=dusk;skyUniform.night.value=night;skyUniform.cloud.value=cloud;
+    water.night.value=dusk*.6+night*.4;water.cloud.value=cloud;
+    const phase=(hour-6)*Math.PI/12;
+    sun.position.set(-236*Math.cos(phase)+34,80+210*Math.max(0,altitude),sun.target.position.z+170);
+    sun.intensity=(2.05-dusk*1.05-night*.65)*(1-cloud*.76);
+    sun.color.set('#fff0db').lerp(new T.Color('#ffbb82'),dusk).lerp(new T.Color('#afc8ec'),night);
+    light.intensity=(1.22-dusk*.42-night*.29)*(1-cloud*.18);
+    light.color.set('#ecf8ff').lerp(new T.Color('#a9c1e5'),dusk);
+    scene.fog.color.set('#c2d7d6').lerp(new T.Color('#c0a19a'),dusk).lerp(new T.Color('#46566d'),night)
+      .lerp(new T.Color(night>.5?'#47505b':'#acb8bc'),cloud*.66);
+    skyUniform.horizon.value.copy(scene.fog.color);water.horizon.value.copy(scene.fog.color);
+    scene.environmentIntensity=(.66-dusk*.24-night*.12)*(1-cloud*.23);renderer.toneMappingExposure=1.04-dusk*.09-night*.08;
+    canopyMaterial.color.set(['#fff4da','#e5f1dc','#ffb668','#edbd7a'][season]);
+    if(lantern)lantern.emissiveIntensity=.12+dusk*2.3;
+    airfieldSun(sun);setWindowEvening(dusk*.90);renderer.shadowMap.needsUpdate=true;skyMode=dusk>.65;currentWeather=weather;reflect(skyMode,currentWeather,step);
+  });
+  let goal=null,framedView=null,prev=0;
+  let syncMenu=()=>{};
   function place(key,instant=false){
+    framedView=key;
     const p=presets[key],at=vec(...p.at),eye=vec(...p.offset);
-    const aspect=canvas.clientWidth/canvas.clientHeight;
-    eye.multiplyScalar(key==='overview'?Math.max(1,1.46/aspect):Math.max(1,Math.min(1.8,.92/aspect)));
+    if(['market','park','culture','post'].includes(key)){
+      const [x,z]=surveyed(at.x,at.z);at.x=x;at.z=z;
+    }
+    if(key==='overview')eye.setLength(controls.maxDistance);
+    else eye.multiplyScalar(1.15*Math.max(1,Math.min(1.8,.92/camera.aspect)));
     eye.add(at);goal={at,eye};
-    if(instant){controls.target.copy(at);camera.position.copy(eye);goal=null;}
-    document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)));
+    if(instant||controls.target.distanceTo(at)>75){
+      // Clear the previous drag's damping before framing a distant district.
+      const damping=controls.enableDamping;controls.enableDamping=false;controls.update();controls.enableDamping=damping;
+      controls.target.copy(at);camera.position.copy(eye);controls.update();goal=null;
+    }
+    syncMenu();
   }
-  function resize(){camera.aspect=canvas.clientWidth/canvas.clientHeight;camera.updateProjectionMatrix();renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);}
-  function zoom(factor){goal=null;const delta=camera.position.clone().sub(controls.target);delta.setLength(T.MathUtils.clamp(delta.length()*factor,24,Math.max(760,590/camera.aspect)));camera.position.copy(controls.target).add(delta);controls.update();}
-  controls.addEventListener('start',()=>{goal=null;});
-  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>place(b.dataset.view)));
-  $('plus').onclick=()=>zoom(.78);$('minus').onclick=()=>zoom(1/.78);
-  $('pause').onclick=()=>{paused=!paused;const btn=$('pause');btn.textContent=paused?'▷':'Ⅱ';btn.title=paused?'继续交通':'暂停交通';btn.setAttribute('aria-label',btn.title);btn.setAttribute('aria-pressed',String(paused));};
-  $('light').onchange=lighting;
-  $('era').onchange=e=>{if(e.target.value!=='modern'){const root=location.pathname.includes('/modern-harbor/')?'../creek-hamlet/index.html':'../index.html';location.href=root+'?era='+e.target.value;}};
-  try{localStorage.setItem('milestone.townReview.era','modern');}catch{}
+  const delta=vec(),priorTarget=vec();
+  controls.minDistance=24;
+  function resize(){
+    camera.aspect=canvas.clientWidth/canvas.clientHeight;camera.updateProjectionMatrix();
+    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+    const at=vec(...focus),axis=vec(...presets.overview.offset).normalize();
+    const right=vec(axis.z,0,-axis.x).normalize(),up=axis.clone().cross(right);
+    const slope=Math.tan(T.MathUtils.degToRad(camera.fov/2));
+    const anchors=plan.blocks.map(b=>[b.x,b.z]);
+    anchors.push([430,345],[-245,430],...plan.geography.islets.map(s=>[s.x,s.z]));
+    if(plan.family===2)anchors.push(...plan.shores[0].filter((p,i)=>i%4===0).map(p=>[p.x,p.z]));
+    controls.maxDistance=Math.max(...anchors.map(([x,z])=>{
+      const v=vec(x,0,z).sub(at);
+      return v.dot(axis)+Math.max(Math.abs(v.dot(right))/(slope*camera.aspect*.93),Math.abs(v.dot(up))/(slope*.84));
+    }));
+    controls.maxDistance=Math.min(controls.maxDistance,3800);
+    if(framedView==='overview')place('overview',true);
+  }
+  function manualView(){
+    goal=null;framedView=null;
+    syncMenu();
+  }
+  function zoom(factor){
+    manualView();delta.subVectors(camera.position,controls.target);
+    delta.setLength(T.MathUtils.clamp(delta.length()*factor,controls.minDistance,controls.maxDistance));
+    camera.position.copy(controls.target).add(delta);
+  }
+  controls.addEventListener('start',manualView);
   window.addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{prev=0;});
-  const query=new URLSearchParams(location.search);if(query.get('light')==='dusk')$('light').value='dusk';
-  const requested=query.get('view');resize();place(Object.hasOwn(presets,requested)?requested:'overview',true);lighting();
+  if(query.get('light')==='dusk')climate.jump(18.55);
+  resize();place(Object.hasOwn(presets,requested)?requested:'overview',true);
+  let drag=climate.state.dragMode,atNear=false,atFar=false;setReviewDragMode(controls,drag);
+  const syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,atNear,atFar,climate:climate.controls()}),{
+    drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
+    pause:climate.pause,climate:climate.set,
+    zoom(closer){zoom(closer?.78:1/.78);}
+  });
+  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['homes', '居民区'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
+    build:{seed,step,max,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
+  }),(action,value)=>{
+    if(action==='view'&&Object.hasOwn(presets,value))place(value);
+    if(action==='hour')climate.jump(value);
+    if(action==='step'||action==='stage')showStage(Number(value));
+    if(action==='master'||action==='resume'){
+      showStage(action==='master'?max:progress);place('overview',true);
+    }
+    if(action==='next'&&import.meta.env.DEV&&query.get('develop')==='1'&&progress<max)showStage(++progress);
+    if(action==='seed'||action==='changeSeed'){
+      let next=Number(value);
+      if(action==='changeSeed'){
+        do{next=randomSeed();}while(modernFamily(next)===plan.family);
+      }
+      if(!Number.isInteger(next)||next<0||next>0xffffffff||next===seed)return;
+      const url=new URL(location.href);url.searchParams.set('seed',String(next));
+      if(step!==progress)url.searchParams.set('step',step===max?'full':String(step));
+      else if(url.searchParams.has('view'))url.searchParams.set('step','0');
+      else url.searchParams.delete('step');
+      location.assign(url);
+    }
+  });
+  function showStage(value){
+    if(!Number.isFinite(value))return;
+    step=Math.max(0,Math.min(max,Math.floor(value)));drawStage();syncMenu();
+  }
+  parent.postMessage({type:'era-location',townName:plan.name,...(explicit?{seed}:{}),step:initial},location.origin);
   function frame(now){
     const dt=prev?Math.min(.15,(now-prev)/1000):0;prev=now;
-    if(!paused)elapsed+=dt;
+    climate.advance(dt);const elapsed=climate.state.time;
     if(goal){const t=1-Math.exp(-dt*6.1);camera.position.lerp(goal.eye,t);controls.target.lerp(goal.at,t);
       if(camera.position.distanceToSquared(goal.eye)<.001)goal=null;
     }
-    controls.update();move(elapsed);turnWheel(elapsed);water.time.value=elapsed;renderer.render(scene,camera);
+    controls.update();
+    const distance=camera.position.distanceTo(controls.target);
+    const nearLimit=distance<=controls.minDistance+.03,farLimit=distance>=controls.maxDistance-.03;
+    if(atNear!==nearLimit||atFar!==farLimit){atNear=nearLimit;atFar=farLimit;syncBar();}
+    priorTarget.copy(controls.target);
+    constrainCityTarget(controls.target,distance,controls.maxDistance,boundary,focus);
+    camera.position.add(delta.subVectors(controls.target,priorTarget));
+    const near=T.MathUtils.clamp(distance*.018,.30,12);
+    if(Math.abs(camera.near-near)>.01){camera.near=near;camera.updateProjectionMatrix();}
+    scene.fog.near=foggy?distance*.39:distance*.82+90-haze*55;scene.fog.far=distance+(foggy?155:720-haze*365);
+    lifeTime=elapsed;move(elapsed,step);city.turnWheel(elapsed);water.time.value=elapsed;renderer.render(scene,camera);
     if(!$('status').hidden)$('status').hidden=true;
   }
   renderer.setAnimationLoop(frame);

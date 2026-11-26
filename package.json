@@ -8,13 +8,13 @@
   "packageManager": "pnpm@11.25.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/prepare-sites-build.mjs",
+    "dev": "node studies/creek-hamlet/seed-bookmarks.mjs && vite",
+    "build": "node studies/creek-hamlet/seed-bookmarks.mjs && node scripts/build-era-site.mjs",
     "test": "node --experimental-strip-types --test src/*.test.ts",
+    "test:era-growth": "node --test studies/era-growth/check.test.mjs studies/era-growth/medieval/check.test.mjs studies/sail-harbor/port/check.test.mjs",
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:assets": "node --experimental-strip-types --test src/imageAssets.test.ts tests/image-server.test.mjs",
-    "build:release": "node scripts/build-release.mjs",
     "check:plugin": "node scripts/verify-town-plugin.mjs",
     "test:town": "node --test src/townCore.test.ts src/townTaskList.test.ts src/townRoute.test.ts tests/town-service.test.mjs tests/town-cli.test.mjs tests/town-codex.test.mjs tests/task-usage.test.mjs tests/task-title.test.mjs tests/release-security.test.mjs tests/desktop-install.test.mjs tests/era-limit-service.test.mjs tests/era-transition-service.test.mjs tests/image-server.test.mjs",
     "test:install": "node --test tests/town-npm.test.mjs tests/release-package.test.mjs"

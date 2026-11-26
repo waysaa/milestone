@@ -1,3 +1,4 @@
+import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
 import * as T from 'three';
 import {Water} from 'three/addons/objects/Water.js';
 
@@ -35,10 +36,10 @@ export function makeSea(coastDistance,extent=740){
   water.rotation.x=-Math.PI/2;
   water.receiveShadow=true;
   const m=water.material;
-  Object.assign(m.uniforms,{shallow:{value:new T.Color()},deep:{value:new T.Color()},glint:{value:1}});
+  Object.assign(m.uniforms,{shallow:{value:new T.Color()},deep:{value:new T.Color()},glint:{value:1},wet:{value:0}});
   m.fragmentShader=`
   uniform sampler2D mirrorSampler;
-  uniform float time,glint;
+  uniform float time,glint,wet;
   uniform vec3 eye,sunDirection,sunColor,shallow,deep;
   varying vec4 mirrorCoord,worldPosition;
   #include <common>
@@ -49,6 +50,7 @@ export function makeSea(coastDistance,extent=740){
   #include <shadowmask_pars_fragment>
   #include <fog_pars_fragment>
   ${noise}
+  ${rainRingsGLSL}
   vec2 slope(vec2 p,vec2 k,float amp,float freq,float speed,float bend){
     float phase=freq*dot(p,k)+time*speed+bend;
     // Fade waves smaller than one screen pixel when the camera looks out to sea.
@@ -67,6 +69,7 @@ export function makeSea(coastDistance,extent=740){
         +slope(p,vec2(-.55,.83),.049,7.7,-2.08,2.*crossWave+gust*3.)
         +slope(p,vec2(.15,.98),.034,13.5,-2.58,3.*swell+gust*5.);
     grad+=slope(p,vec2(.66,.75),.041,19.,-3.1,4.*crossWave+gust*8.);
+    grad*=1.+wet*.55;
     vec3 n=normalize(vec3(-grad.x,1.,-grad.y));
     ${coastDistance ?? `float x=clamp(p.x,-54.,18.);
     float shore=-1.8+.093*x+1.35*cos((x+4.)*.23)+.029*pow(max(0.,x+2.),2.);
@@ -89,6 +92,7 @@ export function makeSea(coastDistance,extent=740){
     float spec=max(0.,dot(n,normalize(v+sunDirection)));
     c+=sunColor*glint*shadow*(pow(spec,860.)*2.75+pow(spec,110.)*.22);
     c+=vec3(.028,.055,.054)*max(0.,grad.y+.03)*gust;
+    c+=rainRings(p,time,wet)*(.08*sunColor+.02);
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

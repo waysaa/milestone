@@ -101,3 +101,9 @@ body[data-mode=still] #view{pointer-events:none;cursor:default}
 .actions .download-link{padding:0;background:transparent;text-decoration:underline;text-underline-offset:4px}
 body[data-tab=village] .catalog-count{display:none}
 #customClock input{font:inherit;color:var(--ink);background:#faf9f2;border:1px solid var(--rule);border-radius:4px;padding:3px 4px}
+
+.scene-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+
+body[data-era=sailing] main{max-width:none;padding:0}
+body[data-era=sailing][data-tab=village] .stage{height:100dvh;min-height:0;border:0;border-radius:0;box-shadow:none}
+body[data-era=sailing][data-tab=asset] main{padding:12px}

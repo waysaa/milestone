@@ -1,10 +1,12 @@
 """Build the editable industrial scene and the compressed runtime model in Blender."""
 import gzip
+import json
 import sys
 import tempfile
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
@@ -25,19 +27,8 @@ from infrastructure import additions
 from outer_wards import districts
 from region_plan import surveyed_roads
 from valley import installations
-
-
-def worker():
-    m=Mesh('YardWorker')
-    for dx,dy in ((-.12,-.13),(.12,.12)):
-        m.beam((dx,dy,.14),(dx*.75,0,.79),.15,'slate')
-        m.box(dx,dy-.065,0,.19,.33,.16,'black')
-    m.lathe(0,0,[(.7,.19),(.84,.255),(1.27,.235),(1.38,.16)],'teal',9)
-    m.beam((-.205,0,1.28),(-.27,-.08,.88),.12,'teal')
-    m.beam((.20,0,1.28),(.31,-.14,.99),.12,'teal')
-    m.lathe(0,0,[(1.34,.08),(1.41,.15),(1.61,.15),(1.67,.1)],'skin',9)
-    m.lathe(0,-.025,[(1.59,.17),(1.64,.195),(1.72,.13)],'black',10)
-    m.finish()
+from expansion import build_extension
+from factory_landmarks import factory_templates
 
 
 bpy.ops.object.select_all(action='SELECT')
@@ -46,7 +37,6 @@ build_landscape()
 build_works()
 build_yard()
 rolling_stock()
-worker()
 structures()
 vehicles()
 machines()
@@ -57,7 +47,18 @@ residents()
 additions()
 districts()
 installations()
+build_extension()
+factory_templates()
 surveyed_roads(ROOT)
+# Local horizontal extents include satellite meshes and animation pivots.
+bpy.context.view_layer.update()
+footprints={}
+for obj in bpy.context.scene.objects:
+    if not obj.name.startswith('IW_') or obj.parent:continue
+    corners=[part.matrix_world @ Vector(corner) for part in [obj,*obj.children_recursive]
+             if part.type=='MESH' for corner in part.bound_box]
+    footprints[obj.name[3:]]=[round(f(p[axis] for p in corners),3) for f,axis in [(min,0),(min,1),(max,0),(max,1)]]
+(ROOT/'footprints.json').write_text(json.dumps(footprints,sort_keys=True,separators=(',',':'))+'\n')
 with tempfile.TemporaryDirectory() as folder:
     path=Path(folder)/'greywick.glb'
     bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',export_animations=False,

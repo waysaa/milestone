@@ -1,0 +1,244 @@
+[
+  {
+    "id": "garden-roses",
+    "name": "蔷薇藤廊",
+    "group": "garden",
+    "ward": "居民街",
+    "model": "garden-roses.glb",
+    "bounds": [
+      -1.5899,
+      -0.013,
+      -0.84,
+      1.6226,
+      2.3414,
+      0.8444
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-cloister",
+    "name": "十字药草园",
+    "group": "garden",
+    "ward": "修院",
+    "model": "garden-cloister.glb",
+    "bounds": [
+      -1.4111,
+      0.0,
+      -1.1435,
+      1.4552,
+      0.777,
+      1.1489
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-riverside",
+    "name": "河畔树荫花园",
+    "group": "garden",
+    "ward": "河岸",
+    "model": "garden-riverside.glb",
+    "bounds": [
+      -2.1419,
+      -0.013,
+      -1.7711,
+      1.5735,
+      2.7093,
+      0.945
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-door",
+    "name": "门廊陶盆小园",
+    "group": "garden",
+    "ward": "居民街",
+    "model": "garden-door.glb",
+    "bounds": [
+      -0.83,
+      -0.013,
+      -0.5105,
+      1.1706,
+      0.7773,
+      0.525
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-laundry",
+    "name": "篱边金盏花圃",
+    "group": "garden",
+    "ward": "作坊",
+    "model": "garden-laundry.glb",
+    "bounds": [
+      -1.11,
+      -0.013,
+      -0.617,
+      1.11,
+      0.88,
+      0.7301
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-orchard",
+    "name": "小院果树花池",
+    "group": "garden",
+    "ward": "居民街",
+    "model": "garden-orchard.glb",
+    "bounds": [
+      -1.3844,
+      -0.013,
+      -1.2907,
+      1.3429,
+      2.7085,
+      1.2946
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-seat",
+    "name": "石脚靠背长椅",
+    "group": "furniture",
+    "ward": "河岸",
+    "model": "garden-seat.glb",
+    "bounds": [
+      -0.91,
+      0.0,
+      -0.2898,
+      0.91,
+      0.944,
+      0.245
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-herbbench",
+    "name": "园丁分苗桌",
+    "group": "furniture",
+    "ward": "修院",
+    "model": "garden-herbbench.glb",
+    "bounds": [
+      -0.76,
+      0.0,
+      -0.329,
+      0.76,
+      1.22,
+      0.329
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-planter",
+    "name": "石砌街角花槽",
+    "group": "furniture",
+    "ward": "居民街",
+    "model": "garden-planter.glb",
+    "bounds": [
+      -0.8719,
+      0.0,
+      -0.4375,
+      0.815,
+      0.7735,
+      0.395
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-basket",
+    "name": "编篮果筐",
+    "group": "furniture",
+    "ward": "市集",
+    "model": "garden-basket.glb",
+    "bounds": [
+      -0.52,
+      0.0,
+      -0.3,
+      0.49,
+      0.475,
+      0.26
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-fountain",
+    "name": "双凳饮泉庭",
+    "group": "civic",
+    "ward": "市集",
+    "model": "garden-fountain.glb",
+    "bounds": [
+      -2.03,
+      0.0,
+      -0.6398,
+      2.03,
+      0.95,
+      0.98
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-gate",
+    "name": "葡萄园花门",
+    "group": "access",
+    "ward": "居民街",
+    "model": "garden-gate.glb",
+    "bounds": [
+      -1.915,
+      0.0,
+      -0.766,
+      1.3649,
+      2.3414,
+      0.8444
+    ],
+    "ornamental": true
+  },
+  {
+    "id": "garden-gallery",
+    "name": "外梯花廊宅",
+    "group": "home",
+    "ward": "居民街",
+    "model": "garden-gallery.glb",
+    "bounds": [
+      -1.6488,
+      -0.05,
+      -1.78,
+      2.163,
+      4.772,
+      2.19
+    ],
+    "extensionOnly": true
+  },
+  {
+    "id": "garden-fruitshop",
+    "name": "果农檐市",
+    "group": "trade",
+    "ward": "市集",
+    "model": "garden-fruitshop.glb",
+    "bounds": [
+      -1.8254,
+      -0.05,
+      -1.8,
+      1.65,
+      3.802,
+      1.997
+    ],
+    "extensionOnly": true,
+    "good": "fruit"
+  },
+  {
+    "id": "garden-dyeyard",
+    "name": "晾布染院",
+    "group": "industry",
+    "ward": "作坊",
+    "model": "garden-dyeyard.glb",
+    "bounds": [
+      -1.975,
+      0.0,
+      -1.7727,
+      1.975,
+      3.78,
+      1.54
+    ],
+    "extensionOnly": true,
+    "product": "cloth"
+  }
+]

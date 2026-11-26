@@ -1,3 +1,4 @@
+import {packEraScene} from '../../creek-hamlet/pack-shell.mjs';
 import {build} from 'vite';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -15,4 +16,4 @@ const css=await readFile(resolve(root,stylesheet),'utf8');
 const html=(await readFile(resolve(root,'index.html'),'utf8'))
   .replace('<link rel="stylesheet" href="'+stylesheet+'">',()=>'<style>'+css+'</style>');
 await mkdir(dest,{recursive:true});
-await writeFile(resolve(dest,'index.html'),html.replace('<script type="module" src="./viewer.js"></script>',()=>'<script>'+script.replaceAll('</script','<\\/script')+'</script>'));
+await writeFile(resolve(dest,'index.html'),packEraScene(html,script));

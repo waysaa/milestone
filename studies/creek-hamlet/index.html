@@ -1,39 +1,7 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小镇 · 时代还原</title>
-<link rel="stylesheet" href="source/review.css"><body data-tab="village" data-mode="still"><main><header><div class="heading"><h1 id="townTitle">溪湾村</h1><nav class="era-nav" aria-label="切换时代"><a id="ancientEra" href="?era=ancient">远古</a><a id="medievalEra" href="?era=medieval">中世纪</a><a id="sailingEra" href="?era=sailing">大航海时代</a><a id="industrialEra" href="?era=industrial">工业时代</a><a id="modernEra" href="?era=modern">现代时代</a></nav></div><nav class="topnav" aria-label="查看范围"><button id="villageTab">村落全景</button><button id="assetTab">200 种元素</button></nav></header>
-<div class="toolbar"><h2 id="name">全村</h2><div class="view-tools"></div></div>
-<div class="climate" aria-label="村落模拟"><label>跟随 <select id="follow"><option value="">自由视角</option><option value="villager:2">运粮人</option><option value="villager:1">织布人</option><option value="villager:0">炊事人</option><option value="villager:3">窑工</option><option value="villager:4">采收人</option><option value="villager:5">染工</option><option value="villager:6">补网人</option><option value="villager:7">谷物摊主</option><option value="villager:11">鲜鱼摊主</option><option value="50:0">林鹿</option><option value="85:0">浅滩鹤</option><option value="dog:0">村犬</option><option value="43:1">绵羊</option><option value="45:0">原鸡</option><option value="82:0">溪鸭</option></select></label></div>
-<div class="visual"><section><div id="stage" class="stage"><img id="hero" alt="溪湾村的 Blender 全景渲染图"></div><div class="foot"><span id="hint" role="status"></span><div class="camera-controls"></div></div></section>
-<aside><p id="assetDetails" class="asset-details" hidden></p><h3>原始设计稿</h3><img id="ref" alt=""><a id="fullRef" target="_blank" rel="noopener">打开原稿 ↗</a><div class="actions"><button id="studyPause" hidden>暂停动作</button><button id="locate">在村中查看</button><a id="native" download>Blender 模型 ↓</a><a id="localGlb" download>GLB ↓</a></div></aside></div>
-<div class="under"><nav class="presets view-strip" id="views" aria-label="村落视角"></nav><div class="actions"><a id="motionMovie" href="renders/溪湾村人物动作.mp4">人物动作短片 ↗</a><a id="sceneBlend" href="溪湾村.blend" download>静态 Blender 工程 ↓</a><a id="sceneGlb" href="hamlet.glb" download>静态场景 GLB ↓</a></div></div><nav class="presets filters" id="groups" aria-label="按用途筛选元素"></nav><input type="search" id="assetSearch" class="asset-search" placeholder="编号或名称" aria-label="按编号或名称查找元素"><nav class="catalog" id="assets" aria-label="选择村落元素"></nav></main><script>
-const requestedEra=new URLSearchParams(location.search).get('era');
-let selectedEra=requestedEra;
-try{
-  const key='milestone.townReview.era';
-  if(['ancient','medieval','sailing','industrial','modern'].includes(requestedEra))localStorage.setItem(key,requestedEra);
-  else selectedEra=localStorage.getItem(key);
-}catch{}
-if(['sailing','industrial','modern'].includes(selectedEra)){
-  const query=new URLSearchParams(location.search);query.delete('era');
-  location.replace(selectedEra+'/index.html'+(query.size?'?'+query:''));
-}else{
-const medieval=selectedEra==='medieval';
-document.body.dataset.era=medieval?'medieval':'ancient';
-document.getElementById(medieval?'medievalEra':'ancientEra').setAttribute('aria-current','page');
-const title=medieval?'河港镇':'溪湾村';
-document.title=title+' · 时代还原';
-document.getElementById('townTitle').textContent=title;
-document.getElementById('hero').src=medieval?'medieval/renders/city-river.jpg':'renders/village.png';
-if(medieval){
-  const visual=document.querySelector('.visual');
-  visual.before(document.getElementById('views'));
-  document.getElementById('assetTab').textContent='城镇元素';
-  document.getElementById('villageTab').textContent='城镇全景';
-  document.getElementById('locate').textContent='在镇中查看';
-}
-for(const path of [medieval?'medieval/scene-data.js':'source/scene-data.js','source/review.bundle.js']){
-  const script=document.createElement('script');script.async=false;script.src=path;
-  script.onerror=()=>{document.getElementById('hint').textContent='查看器文件缺失，请先运行本目录的预览构建。';};
-  document.body.appendChild(script);
-}
-}
-</script></body></html>
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,"><title>三维时代</title>
+</head><body>
+  <script src="source/era-shell.js"></script>
+</body></html>

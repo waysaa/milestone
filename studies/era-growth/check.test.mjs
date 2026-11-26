@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import test from 'node:test';
+import {budgets,eras} from './budgets.js';
+import {generateAncient,catalog,constructionLots,scheduleConstruction,walkingRoute,byId,footprint} from './ancient-plan.js';
+import {polygonsOverlap} from '../../src/footprints.ts';
+import {bankDistance} from './valley.js';
+import {villageWork,supportedGoods,supportsMarket} from './work.js';
+import {voyage} from './river-life.js';
+import {checkTownPlain} from './plain-check.mjs';
+
+test('each era has a separate mature-town budget and an indexed source for each existing model',()=>{
+  for(let i=0;i<eras.length;i++){
+    const totals=Object.values(budgets).map(row=>row[i]);
+    assert.equal(totals.reduce((sum,b)=>sum+(b[2]??0),0),[200,300][i]);
+    for(const [stock,selected,instances] of totals)assert.ok(stock>=selected&&selected<=(instances??Infinity));
+    const rows=JSON.parse(readFileSync(new URL('./catalogs/'+eras[i]+'.json',import.meta.url)));
+    assert.equal(rows.length,new Set(rows.map(a=>a.id)).size);
+    assert.equal(rows.length,[200,202][i]);
+  }
+  const homes=catalog.filter(a=>a.group==='home');
+  assert.equal(homes.length,28);
+  for(const [group,limits] of Object.entries(budgets))assert.equal(catalog.filter(a=>a.group===group).length,limits[0][0],group);
+  for(const a of catalog.filter(a=>a.model)){
+    assert.ok(existsSync(new URL((a.collection==='new'?'./models/':'../creek-hamlet/models/')+a.model,import.meta.url)),a.id);
+    assert.ok(a.bounds.length===6&&a.bounds[4]>a.bounds[1],a.id);
+  }
+});
+
+test('100 different valleys can grow from a single dog to 200 separate elements with all selected buildable styles',()=>{
+  const draws=new Set(),rivers=new Set(),centers=new Set(),landscapes=new Set();
+  for(let i=0;i<100;i++){
+    const plan=generateAncient(i),lots=constructionLots(plan);
+    checkTownPlain(plan,byId);
+    landscapes.add(plan.terrain.plain.water+'/'+Boolean(plan.terrain.plain.ridge));
+    const packed=JSON.stringify(plan.elements),alternate=scheduleConstruction(plan,i+747);
+    assert.notDeepEqual(alternate,plan.order);
+    assert.equal(JSON.stringify(plan.elements),packed);
+    const visible=new Map();
+    for(const lot of lots){
+      assert.ok(lot.requires.every(id=>visible.has(id)));
+      visible.set(lot.id,lot);
+    }
+    assert.deepEqual(plan.elements.map(e=>visible.get(e.id)),plan.elements);
+    assert.deepEqual(constructionLots(JSON.parse(JSON.stringify(plan))),lots);
+    const market=lots.filter(e=>e.group==='trade');
+    assert.ok(lots.indexOf(market[0])<=25,'early market '+i);
+    assert.equal(new Set(market.map(e=>e.street)).size,1,'market stalls must share a street');
+    assert.ok(lots.filter(e=>e.forecourt).every(e=>e.forecourt.length===4));
+    for(const e of lots.filter(e=>e.host)){
+      const host=visible.get(e.host);
+      assert.ok(host&&host.side===e.side&&Math.hypot(e.x-host.x,e.z-host.z)<e.radius+host.radius+4.3);
+    }
+    draws.add([...plan.kit.home].sort().join(':'));rivers.add(plan.terrain.phase);centers.add(lots[1].x);
+    assert.equal(lots.length,200);assert.equal(new Set(lots.map(e=>e.id)).size,200);
+    assert.equal(lots[0].asset,'dog');assert.equal(lots[1].group,'home');assert.equal(lots[11].asset,'logBridge');assert.ok(lots.every(e=>e.site!=='road'));
+    assert.equal(plan.kit.home.length,15);
+    assert.deepEqual(new Set(plan.scenery.map(e=>e.id)),new Set(plan.kit.scenery));
+    assert.equal(lots.filter(e=>e.group==='landmark').length,3);
+    for(const [group,ids] of Object.entries(plan.kit)){
+      assert.equal(ids.length,budgets[group][0][1]-(group==='access'?3:0),group+' selected');
+      if(group==='resident'||group==='scenery')continue;
+      assert.deepEqual(new Set(lots.filter(e=>e.group===group).map(e=>e.asset)),new Set(ids),group+' seed '+i);
+    }
+    const occupied=lots.filter(e=>!['road','crossing','water'].includes(e.site)&&e.asset!=='dog');
+    assert.ok(occupied.every(e=>plan.nodes[e.node]));
+    const outlines=[];
+    for(const e of occupied){
+      const poly=footprint(byId.get(e.asset),e,e.scale,e.yaw);
+      assert.ok(outlines.every(other=>!polygonsOverlap(poly,other,.15)),e.asset+' overlaps a neighbour');
+      outlines.push(poly);
+    }
+    for(const [index,e] of lots.entries()){
+      if(index<11)assert.equal(e.side,plan.terrain.bank);
+      const d=bankDistance(plan.terrain,e.x,e.z);
+      if(e.site==='water'||e.site==='crossing')assert.ok(d<0,e.asset);
+      else assert.ok(d>0,e.asset);
+      if(e.asset==='waterSteps')assert.ok(d<.5);
+    }
+    const landing=lots.findIndex(e=>e.asset==='canoeLanding'),boat=lots.findIndex(e=>e.asset==='cargoCanoe');assert.ok(landing<boat);
+    const kinds=new Set();
+    for(const e of lots){
+      if(e.group==='trade')assert.ok(supportsMarket(e.asset,supportedGoods([...kinds])),e.asset+' has a supplier before construction');
+      kinds.add(e.asset);
+    }
+    for(const e of [lots[1],lots[10],...occupied.filter(l=>l.side!==plan.terrain.bank).slice(-2)]){
+      const camp={node:plan.campKey,front:plan.camp},idx=plan.order.indexOf(e.id),route=walkingRoute(plan,camp,e,idx);
+      assert.ok(route.length>1&&route.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)));
+      assert.deepEqual(route.at(-1),e.front);
+      if(e.side!==plan.terrain.bank)assert.deepEqual(walkingRoute(plan,camp,e,0),[]);
+    }
+  }
+  assert.equal(draws.size,100);assert.equal(rivers.size,100);assert.equal(centers.size,100);assert.equal(landscapes.size,6);
+});
+test('stock is collected at a real harvest and carried once to a fireplace with an ingredient shortage',()=>{
+  const work=villageWork(),p=generateAncient(137),lots=constructionLots(p).slice(1,4),camp={id:'camp',...p.camp};
+  const worker={index:0,trip:0,here:camp},veg=lots[2],fire=lots[1];
+  assert.equal(work.next(worker,lots,camp).dest,veg);
+  work.finish(worker,{dest:veg,action:'make'});assert.equal(work.stock(veg).vegetables,1);
+  work.finish(worker,{dest:veg,action:'pick',good:'vegetables'});
+  work.finish({},{dest:veg,action:'pick',good:'vegetables'});
+  assert.equal(work.stock(veg).vegetables,0);
+  const delivery=work.next(worker,lots,camp);assert.equal(delivery.dest,fire);work.finish(worker,delivery);work.finish(worker,delivery);
+  assert.equal(work.stock(fire).vegetables,1);work.finish(worker,{action:'make',dest:fire});
+  assert.equal(work.stock(fire).meal,1);assert.equal(work.stock(fire).vegetables,0);
+});
+test('a supplier harvests for the first stall, delivers its own cargo and a visiting buyer takes a stocked good',()=>{
+  const p=generateAncient(137),lots=constructionLots(p),market=lots.find(e=>e.group==='trade');
+  const opened=lots.slice(0,lots.indexOf(market)+1),work=villageWork(),worker={index:0,trip:1,here:market};
+  const make=work.next(worker,opened,p.camp);
+  assert.equal(make.action,'make');work.finish(worker,make);
+  const collect=work.next(worker,opened,p.camp);
+  assert.equal(collect.action,'pick');assert.equal(collect.forStall,market.id);work.finish(worker,collect);
+  const delivery=work.next(worker,opened,p.camp);assert.equal(delivery.dest.id,market.id);
+  work.finish(worker,delivery);
+  const buyer={index:2,trip:2},purchase=work.next(buyer,opened,p.camp);
+  assert.equal(purchase.action,'sell');assert.equal(purchase.dest.id,market.id);
+  work.finish(buyer,purchase);assert.equal(work.stock(market)[purchase.good],0);
+});
+
+test('the first cargo canoe returns with fish to the built landing and follows the wet channel',()=>{
+  const p=generateAncient(894),boat=p.elements.find(e=>e.asset==='cargoCanoe'),landing=p.elements.find(e=>e.asset==='canoeLanding');
+  const sail=voyage(p,{...boat,bounds:byId.get(boat.asset).bounds}),work=villageWork(),o={position:{x:boat.x,y:0,z:boat.z},rotation:{}};
+  for(let n=0;n<9000;n++){sail(o,.1,n*.1,[landing],work);assert.ok(bankDistance(p.terrain,o.position.x,o.position.z)<0);}
+  assert.ok(work.stock(landing).fish>0);
+});
+test('same seed reproduces terrain, lanes, style selection and the full construction sequence',()=>{
+  const p=generateAncient(894);assert.deepEqual(p,generateAncient(894));assert.deepEqual(JSON.parse(JSON.stringify(p)),p);
+  assert.notEqual(byId.get(p.elements[1].asset).name,'');
+});
+
+test('the rendered bank mesh stays level under the nearest dry eaves',async()=>{
+  const {landscape}=await import('./landscape.js'),{Raycaster,Vector3}=await import('three');
+  const ray=new Raycaster(),down=new Vector3(0,-1,0);
+  for(const [seed,asset] of [[4,'ridge-fork'],[20,'loft-eaves'],[21,'fork-pole'],[79,'winter-lodge']]){
+    const plan=generateAncient(seed),{root,land}=landscape(plan);
+    for(const e of plan.elements.filter(e=>e.asset===asset)){
+      const edges=footprint(byId.get(asset),e,e.scale,e.yaw);
+      for(const [i,a] of edges.entries()){
+        const b=edges[(i+1)%edges.length];
+        for(const u of [0,.5]){
+          ray.set(new Vector3(a.x+u*(b.x-a.x),8,a.z+u*(b.z-a.z)),down);
+          const hit=ray.intersectObject(land,false)[0];
+          assert.ok(hit&&Math.abs(hit.point.y-.43)<.0001,seed+' '+e.id);
+        }
+      }
+    }
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+  }
+});
+
+test('each village has one continuous cut edge shared by meadow, river mouths and soil',async()=>{
+  const {landscape}=await import('./landscape.js');
+  for(const seed of [137,894,2701]){
+    const {root}=landscape(generateAncient(seed));
+    const [land,water]=root.children;
+    const outline=new Map(),top=new Set(),wet=new Set();
+    let length=0,diagonal=0;
+    const key=(p,i)=>p.getX(i)+','+p.getZ(i);
+    const waterPos=water.geometry.attributes.position;
+    for(let i=0;i<waterPos.count;i++)wet.add(key(waterPos,i));
+    const p=land.geometry.attributes.position,idx=land.geometry.index.array,sea=Math.fround(.008);
+    for(let i=0;i<idx.length;i+=3){
+      const a=idx[i],b=idx[i+1],c=idx[i+2],ka=key(p,a),kb=key(p,b),kc=key(p,c);
+      if(ka!==kb&&ka!==kc&&kb!==kc){
+        top.add(ka);top.add(kb);top.add(kc);
+      }else if(p.getY(a)===Math.fround(-1.13)&&p.getY(b)===p.getY(a)){
+        assert.ok(!outline.has(ka),'overlapping soil faces');
+        outline.set(ka,kb);
+        const dx=Math.abs(p.getX(a)-p.getX(b)),dz=Math.abs(p.getZ(a)-p.getZ(b)),segment=Math.hypot(dx,dz);
+        length+=segment;if(Math.min(dx,dz)>.0001)diagonal+=segment;
+      }else if(p.getY(c)===sea){
+        assert.ok(wet.has(kc),'river mouth must end at the same vertex as the soil');
+      }
+    }
+    const [start]=outline.keys();let cursor=start,visited=0;
+    do{
+      assert.ok(top.has(cursor),'the ground must reach the soil edge');
+      cursor=outline.get(cursor);assert.ok(cursor&&++visited<=outline.size,'open or repeated edge');
+    }while(cursor!==start);
+    assert.equal(visited,outline.size,'the rim must form a single loop');
+    assert.ok(diagonal>length*.75,'a square-grid staircase cannot follow the survey outline');
+  }
+});

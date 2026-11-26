@@ -1,16 +1,38 @@
 import * as T from 'three';
 import {vec,generator} from './mesh.js';
-const foliage=['#569642','#79ab39','#82b94a','#418e51','#70ad52','#5a9d44','#a3bb41'];
-const rand=generator(381);
-const sample=a=>a[Math.floor(rand()*a.length)];
+const foliage=['#608454','#799554','#769c63','#528565','#95a260','#639267','#8f9b55'];
+let rand=generator(381);
+export function withPlantSeed(seed,build){
+  const previous=rand;rand=generator(seed);
+  try{return build();}finally{rand=previous;}
+}
+function crown(seed){
+  const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position,colors=[];
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const clusters=Math.sin(x*6.4+seed)*Math.cos(z*7.3-y*3.4)+Math.sin(y*8.7+z*3.4+seed)*.6;
+    const r=1+.105*clusters,shade=.80+.16*y+.14*clusters;
+    p.setXYZ(i,x*r,y*r,z*r);colors.push(shade*(1+.05*y),shade,shade*(1-.06*y));
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g;
+}
+const crowns=[crown(1.7),crown(4.6),crown(8.2)];
 export function tree(m,x,z,size=1,y=0){
-  m.column(x,y+1.5*size,z,.25*size,3*size,'#756f56');
-  const c=sample(foliage),wide=.81+rand()*.44,top=2.9+rand()*.8;
-  const leaf=new T.Color(c),angle=rand()*6;
+  const variety=rand(),angle=rand()*Math.PI*2,wide=.88+.25*rand();
+  const c=foliage[Math.floor(rand()*foliage.length)],s=size;
+  m.column(x,y+1.36*s,z,.155*s,2.72*s,'#776d59');
+  if(variety<.19){
+    // Narrow upright crowns leave light between the buildings on smaller lots.
+    m.instance(crowns[0],x,y+3.12*s,z,1.00*s,2.17*s,.92*s,'#547861',angle);
+    m.instance(crowns[1],x+.14*s,y+4.56*s,z,.68*s,1.29*s,.65*s,'#688664',angle+.7);
+    return;
+  }
+  const umbrella=variety>.74,top=umbrella?3.75:3.12,lift=umbrella?.81:1.26;
   for(let i=0;i<4;i++){
-    const a=angle+i*1.57,r=size*(i===3?.28:.83);
-    const color=leaf.clone().offsetHSL((rand()-.5)*.022,0,(rand()-.45)*.046);
-    m.oval(x+Math.cos(a)*r,y+(top+(i===3?.92:rand()*.37))*size,z+Math.sin(a)*r,1.44*size*wide,(1.36+rand()*.42)*size,1.52*size*wide,color,a);
+    const theta=angle+i*2.39,r=(i===3?.19:.92)*s*wide;
+    const px=x+Math.cos(theta)*r,pz=z+Math.sin(theta)*r,py=y+(top+(i===3?.87:rand()*.41))*s;
+    if(i!==3)m.beam(vec(x,y+1.81*s,z),vec(px,py-.43*s,pz),.135*s,'#776d59');
+    m.instance(crowns[i%3],px,py,pz,(1.29+rand()*.27)*s*wide,lift*s,(1.27+rand()*.30)*s*wide,c,theta);
   }
 }
 const palmTrunk=new T.CylinderGeometry(.82,1,1,8);
@@ -22,7 +44,7 @@ export function palm(m,x,z,size=1,y=0,angle=0){
   const p=[],uv=[],colors=[];
   for(let leaf=0;leaf<10;leaf++){
     const a=angle+leaf*2.40,len=(2.55+(leaf%3)*.38)*size;
-    const color=new T.Color(['#68ad40','#40934a','#8abc41','#51a24f'][leaf%4]);
+    const color=new T.Color(['#759753','#59845a','#8d9d58','#659361'][leaf%4]);
     const point=(t,side,raised)=>{
       const w=Math.sin(t*Math.PI)**.8*.47*size*side;
       return [top.x+Math.cos(a)*len*t-Math.sin(a)*w,top.y+size*(1.75*Math.sin(t*Math.PI)-1.20*t+.14*raised),top.z+Math.sin(a)*len*t+Math.cos(a)*w];

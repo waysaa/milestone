@@ -25,7 +25,23 @@ export function mooringLines(row,boat){
   }
   boat.add(group);return group;
 }
-export function berthService(row,boat,world,model,curve,period,grid,wardPoint,items){
+export function pierGangway(row,boat){
+  const {side,gap,posts}=row.mooring,hemp=new T.MeshStandardMaterial({color:0x866c44});
+  const deck=row.crew.at(-1)[1];
+  for(const [i,along] of posts.entries()){
+    const ship=vec((i?1:-1)*row.length*.33,Math.min(deck,row.beam*.46),side*row.beam*.37);
+    const post=vec(along,1.7,side*(gap+.52));
+    const middle=ship.clone().lerp(post,.5);middle.y-=.28;
+    const c=new T.QuadraticBezierCurve3(ship,middle,post);
+    boat.add(new T.Mesh(new T.TubeGeometry(c,10,.046,5,false),hemp));
+  }
+  const start=vec(.5,deck,side*row.beam*.33),end=vec(.5,1.44,side*(gap+.61));
+  const plank=new T.Mesh(new T.BoxGeometry(.75,.11,1),new T.MeshStandardMaterial({color:0xa27d51}));
+  plank.position.copy(start).lerp(end,.5);plank.scale.z=start.distanceTo(end);
+  plank.quaternion.setFromUnitVectors(vec(0,0,1),end.sub(start).normalize());
+  plank.castShadow=true;boat.add(plank);
+}
+export function berthService(row,boat,world,model,curve,period,grid,wardPoint,items,grids){
   if(![11,13,25].includes(row.id))return ()=>{};
   const passenger=row.id===25,ward=row.berthWard;
   const clone=id=>model.getObjectByName('port_'+String(id).padStart(3,'0')).clone(false);
@@ -49,7 +65,12 @@ export function berthService(row,boat,world,model,curve,period,grid,wardPoint,it
   const berth=curve.getPointAt(0),yaw=T.MathUtils.degToRad(row.berthHeading);
   const landing=end.clone().applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).add(berth);
   landing.y=pier;
-  const street=grid.path([0,2.75],passenger?[6.8,3.45]:[-10.5,3.25]);
+  const destination=items.find(r=>r.id===(passenger?72:row.id===13?54:55));
+  const receiving=grids?.[destination.ward]??grid;
+  const pointAtDoor=receiving.toLocal?.(destination.position[0],destination.position[2]);
+  const door=pointAtDoor?[pointAtDoor[0],pointAtDoor[1]-destination.size[2]/2-.42]:passenger?[6.8,3.45]:[-10.5,3.25];
+  const street=receiving===grid?grid.path([0,2.75],door):
+    [...grid.path([0,2.75],[-16,2.0]),...receiving.path([16,2.0],door)];
   const path=[landing,wardPoint(ward,0,-.9,pier),wardPoint(ward,0,.65,1.493),...street];
   const road=new T.CurvePath();
   for(let i=1;i<path.length;i++)if(path[i-1].distanceTo(path[i])>.01)road.add(new T.LineCurve3(path[i-1],path[i]));
@@ -81,8 +102,13 @@ export function berthService(row,boat,world,model,curve,period,grid,wardPoint,it
     }else{
       traveler.position.copy(point);traveler.position.y+=crateHeight;traveler.rotation.y=face;
     }
+    if(porter&&!aboard&&local>=3.8)traveler.position.y-=crateHeight*ease(along,.93,1);
     const walking=outward>0&&outward<1||inward>0&&inward<1;
     stride.set(local<3.8&&passenger?gangway*9:along*distance*5.7,
       (walking&&(!passenger||!aboard))||passenger&&local>.35&&local<3.8?1:0,local*2,1);
+    if(local<3.8)return passenger?(unloading?'旅客下船':'旅客登船'):(unloading?'甲板卸货':'货物装船');
+    if(aboard)return passenger?'旅客在船上':'货物在船上';
+    if(outward===1&&inward===0)return passenger?'抵达客船票亭':'已送达'+destination.name;
+    return passenger?'往返客埠':'手推车运货';
   };
 }

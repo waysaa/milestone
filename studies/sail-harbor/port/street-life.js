@@ -17,7 +17,7 @@ const duties=[
  ['翻检染布','投梭织布','抻整帆布','检看铜器'],
  ['举旗示意','检查航灯','分发药物','交接港令']
 ];
-const pitch=.50,nx=65,nz=43;
+const pitch=.50,nx=65,nz=53;
 function floorAt(w,u,v){
   const rise=terraces[w];
   if(v>=12.24)return 1.493+rise;
@@ -179,23 +179,29 @@ export function portResidents(model,world,data){
     return o;
   };
   for(let w=0;w<data.wards.length;w++){
-    const rows=data.items.filter(r=>r.ward===w);
+    const shops=data.upperStreet.filter(r=>r.ward===w);
+    const rows=[...data.items.filter(r=>r.ward===w),...shops];
     const people=rows.filter(r=>r.clothes);
     const grid=streetGrid({i:w,data:data.wards[w]},rows,model);
     grids[w]=grid;
     for(let n=0;n<12;n++){
       const r=people[n%4],extra=Math.floor(n/4),o=body(r,extra),i=r.slot;
       const pose=articulate(o,actionType[r.id-101]);
-      const prop=rows.find(p=>p.name===trades[w][i])??rows.find(p=>p.plan&&p.slot===i);
+      const prop=(extra===2?shops[i]:null)??rows.find(p=>p.name===trades[w][i])??rows.find(p=>p.plan&&p.slot===i);
+      o.userData.workplace=prop.id;
       const place=grid.toLocal(prop.position[0],prop.position[2]);
-      const dest=extra===1?[[-13,1.0],[-2,2.0],[7,2.8],[13,2.4]][i]:[place[0]+(extra?1.1:-.7),place[1]-(prop.plan?2.62:.88)];
+      const dest=extra===1?[[-13,1.0],[-2,2.0],[7,2.8],[13,2.4]][i]:[place[0]+(extra?1.1:-.7),place[1]-(prop.sourceId?prop.size[2]/2+.6:prop.plan?2.62:.88)];
       const start=[-14+(i*8+extra*4+w*2)%29,extra===2?10.55:2.75];
       let path=grid.path(start,dest);
       if(path.length<2)path=grid.path([start[0]>0?-12:12,2.75],dest);
       const phase=n*4.37+w*2.13,job=duties[w][i];
       const sample=itinerary(path,1.3+(n%4),extra===1?2.4:4.7+(i%3),.74+.081*((n+w)%5),phase);
       let yaw;
-      bodies.push((t,dt)=>{
+      bodies.push((t,dt,built)=>{
+        if(built){
+          o.visible=built.has(prop.id)&&(extra===0||built.size>45+extra*35);
+          if(!o.visible)return;
+        }
         const p=sample(t);o.position.copy(p.pos);
         const go=p.walking?Math.atan2(p.dir.x,p.dir.z):!p.returning&&extra!==1?Math.atan2(prop.position[0]-p.pos.x,prop.position[2]-p.pos.z):o.rotation.y;
         const turn=Math.atan2(Math.sin(go-(yaw??go)),Math.cos(go-(yaw??go)));
@@ -204,6 +210,27 @@ export function portResidents(model,world,data){
         pose.y=T.MathUtils.lerp(pose.y,p.walking?1:0,1-Math.exp(-dt*10));
         pose.z=t*(2.3+.22*i)+phase;
         o.userData.activity=p.walking?(p.returning?'沿街返回':'前往'+(extra===1?'码头':prop.name)):p.returning?'整理随身物品':extra===1?'交接货件':job;
+      });
+    }
+  }
+  for(const dock of data.terminals.docks){
+    const jobs=dock.naval?['向舰上递送给养','检查系缆','整备桅索']:['转运到港货物','清点货箱','接收货单'];
+    for(let k=0;k<6;k++){
+      const arm=k%2,u=arm?8.9:-8.9;
+      // Keep a clear strip along one edge of the pier past the cranes and stores.
+      const lane=u+(arm?1.55:-1.55),origin=dock.at(lane,4.9);
+      const dest=dock.at(lane,8+dock.armLength*(.52+.18*Math.floor(k/2)));
+      const station=([x,z])=>new T.Vector3(x,dock.quayHeight,z);
+      const route=itinerary([station(origin),station(dest)],2.5+k,3.7+k,.84+k*.042,k*5.3);
+      const r=data.items[(dock.naval?120:104)+k%4],o=body(r,1),act=articulate(o,k%3);
+      o.userData.workplace=dock.arms[arm].id;
+      bodies.push((time,dt,built)=>{
+        if(built)o.visible=built.has(o.userData.workplace);
+        if(!o.visible)return;
+        const p=route(time);o.position.copy(p.pos);
+        o.rotation.y=p.walking?Math.atan2(p.dir.x,p.dir.z):dock.heading*Math.PI/180;
+        act.set(p.distance*(p.returning?-5.6:5.6),p.walking?1:0,time*2.2+k,act.w);
+        o.userData.activity=p.walking?'沿栈桥往返':jobs[Math.floor(k/2)];
       });
     }
   }

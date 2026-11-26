@@ -1,3 +1,6 @@
+import {connectSceneMenu} from '../../creek-hamlet/source/scene-menu.js';
+import {climateControls} from '../../creek-hamlet/source/simulation-clock.js';
+import {connectSceneControls,setReviewDragMode} from '../../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -10,44 +13,71 @@ import {makeSea,makeSky} from '../sea.js';
 import {portResidents} from './street-life.js';
 import {crewedFleet} from './sea-traffic.js';
 import {readClock,saveClock,jumpTo,portCalendar,portClimate} from './climate.js';
-import data from './catalog.json';
+import source from './catalog.json';
+import {surveyHarbor,harborConstruction,nextHarborSeed} from './harbor-plan.js';
+import {sampleShore} from './shoreline.js';
+import {dockModel,workingHoist} from './dock-models.js';
+import {dressShore,openQuays,fitShipyard} from './seed-shore.js';
+import dogUrl from '../../creek-hamlet/models/dog.glb?url';
+import '../../creek-hamlet/source/clear-preview-seeds.js';
+const params=new URLSearchParams(location.search);
+const rawSeed=params.get('seed');
+const seed=rawSeed!==null&&/^\d{1,10}$/.test(rawSeed)&&Number(rawSeed)<=0xffffffff?Number(rawSeed):crypto.getRandomValues(new Uint32Array(1))[0];
+const data=surveyHarbor(source,seed),lots=harborConstruction(data,seed);
+const planned=new Set(lots.flatMap(lot=>lot.members));
+
 import {mountPortCatalog} from './catalog-view.js';
-import {mountReviewControls,setReviewDragMode,reviewDragHint} from '../../creek-hamlet/source/review-controls.js';
 import {carriageService} from './carriages.js';
 import carriageUrl from '../../creek-hamlet/medieval/models/09-cart.glb?url';
 import modelUrl from './port.glb.gz?url';
 
-mountReviewControls();
+
 const $=id=>document.getElementById(id);
-const items=data.items;
+const items=[...data.items,...data.upperStreet,...data.terminals.buildings];
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
 const fmt=n=>String(n).padStart(3,'0');
 const wardPoint=(index,u,v,height)=>{
   const [,,x,y,deg]=data.wards[index],a=T.MathUtils.degToRad(deg);
   return vec(x+u*Math.cos(a)-v*Math.sin(a),height,-y-u*Math.sin(a)-v*Math.cos(a));
 };
-const presetText=['龙骨放样、修船与制绳','衡量货物、报关与入栈','领航、制图与报时','客渡、投宿与驿递','染布、织帆与手工制造','巡港、瞭望与航标'];
 const planNames={arcade:'临街石拱廊',beacon:'石砌收分塔与灯室',cellar:'低檐酒窖',chapel:'山墙礼拜室与侧塔',chimney:'高烟囱工场',court:'三面围合的内院',dome:'铜绿穹顶与高窗',flat:'平顶女儿墙',gable:'面街山墙',gate:'双塔拱门',hall:'有柱门廊的大厅',kiln:'圆腹砖窑',loggia:'上下两层敞廊',shed:'开敞木构作业棚',stepped:'阶梯形砖山墙',timber:'外露斜撑木骨架',tower:'侧楼与瞭望塔',warehouse:'高山墙与吊货门'};
 const hullNames={galleon:'高艉楼',race:'修长低艉',galley:'狭长桨座',carrack:'饱满高舷',cutter:'尖首窄身',barge:'宽底浅舷',xebec:'细长上翘船首',fluyt:'腰宽舷收',hoy:'宽腹浅底',junk:'宽艉平底',dhow:'尖首斜艏',gondola:'两端上翘',caravel:'轻巧尖首'};
 function description(r){
+  if(r.detail)return r.detail;
   if(r.hull)return `船身长 ${r.length} 米，宽 ${r.beam} 米。采用${hullNames[r.hull]}船体，${r.masts?r.masts+' 桅'+r.rig:'以桨行船'}，甲板设有${r.fit}。`;
   if(r.plan)return planNames[r.plan]+'。临街入口连接'+data.wards[r.ward][1]+'。';
   if(r.clothes)return '身穿'+r.clothes+'，携带'+r.tool+'。';
   return data.wards[r.ward][0]+' · '+data.wards[r.ward][1];
 }
-const params=new URLSearchParams(location.search);
-if(location.pathname.includes('/sail-harbor/port/')){
-  for(const a of document.querySelectorAll('.era-nav a[data-era]'))a.href='../../creek-hamlet/index.html?era='+a.dataset.era;
-}
-try{localStorage.setItem('milestone.townReview.era','sailing')}catch{}
 function coastShader(){
-  const pts=data.wards.flatMap((_,i)=>[-18,18].map(u=>wardPoint(i,u,0,0)));
-  let code='float dist=500.;';
-  for(let i=1;i<pts.length;i++){
-    const a=pts[i-1],d=pts[i].clone().sub(a);
-    code+=`{vec2 off=p-vec2(${a.x.toFixed(4)},${a.z.toFixed(4)}),axis=vec2(${d.x.toFixed(4)},${d.z.toFixed(4)});dist=min(dist,length(off-axis*clamp(dot(off,axis)/dot(axis,axis),0.,1.)));}`;
+  const paths=data.shore.front.map(s=>sampleShore(s,2));
+  for(const span of data.shore.returns)if(span)paths.push(sampleShore(span,2));
+  for(const branch of data.shore.outside)paths.push(Array.from({length:65},(_,i)=>branch(i*4)));
+  for(const branch of data.shore.river)if(branch)paths.push(Array.from({length:81},(_,i)=>branch(i*3)));
+  const size=1024,extent=256,canvas=document.createElement('canvas');
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='black';ctx.fillRect(0,0,size,size);
+  ctx.setTransform(size/(2*extent),0,0,size/(2*extent),size/2,size/2);
+  ctx.lineCap=ctx.lineJoin='round';
+  for(let band=25;band>=.5;band-=.5){
+    const shade=Math.round(255*(1-band/25));
+    ctx.strokeStyle='rgb('+shade+','+shade+','+shade+')';ctx.lineWidth=2*band;
+    ctx.beginPath();
+    for(const path of paths){ctx.moveTo(...path[0]);for(const p of path.slice(1))ctx.lineTo(...p);}
+    ctx.stroke();
   }
-  return code;
+  const texture=new T.CanvasTexture(canvas);texture.flipY=false;
+  const gl=n=>n.toFixed(4),pair=(a,b)=>`vec2(${gl(a)},${gl(b)})`;
+  let code='vec2 chart=p/512.+.5;float dist=25.*(1.-texture2D(portChart,chart).r);';
+  for(const i of data.islands){
+    code+=`{vec2 off=p-${pair(i.x,i.z)};vec2 q=vec2(dot(off,${pair(i.c,i.s)}),dot(off,${pair(-i.s,i.c)}))/${pair(i.rx,i.rz)};float u=clamp(q.x,-.999,.999),oval=sqrt(1.-u*u);
+       float bend=${i.kind==='skerry'?`.045*sin(5.*u+${gl(i.phase)})`:`${gl(Math.sin(i.phase)>0?1:-1)}*(.15+.21*u+.105*sin(3.8*u+${gl(i.phase)}))`};
+       float width=${i.kind==='skerry'?`.85+.046*sin(8.*u+${gl(i.phase)})`:`.66-.26*u+.055*cos(6.*u+${gl(i.phase)})`};
+       vec2 gap=max(vec2(abs(q.x)-1.,abs(q.y-oval*oval*bend)-oval*width),vec2(0.));
+       dist=min(dist,length(gap*${pair(i.rx,i.rz)})*.72);}`;
+  }
+  return {code,texture};
 }
 async function start(){
   const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,powerPreference:'high-performance'});
@@ -55,7 +85,9 @@ async function start(){
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   const scene=new T.Scene(),world=new T.Group(),studio=new T.Group();
   scene.add(world,studio);studio.visible=false;
-  const sky=makeSky(),sea=makeSea(coastShader(),1800);world.add(sky,sea);
+  const chart=coastShader(),sky=makeSky(),sea=makeSea(chart.code,1800);
+  sea.material.uniforms.portChart={value:chart.texture};
+  sea.material.fragmentShader='uniform sampler2D portChart;\n'+sea.material.fragmentShader;world.add(sky,sea);
   scene.background=new T.Color(0xd9e6dd);scene.fog=new T.Fog(0xd9e6dd,118,396);
   const fill=new T.HemisphereLight(0xfff3df,0x9c987f,1.6),sun=new T.DirectionalLight();
   sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.00018;sun.shadow.normalBias=.034;
@@ -64,6 +96,7 @@ async function start(){
   const controls=new OrbitControls(camera,$('view'));controls.enableDamping=true;controls.enableZoom=false;
   controls.maxPolarAngle=Math.PI*.48;controls.minPolarAngle=.085;controls.enablePan=true;
   const direction=vec(-.45,.78,.52).normalize(),size=vec(),center=vec(),clock=readClock();
+  let step=0,progress=0,visible=new Set(),districtUse,overviewDistance=320;
   let model,selected,solo,focus,locationKey='inner',previous,climate,orbit=true;
   let stillFrame;
   function redrawStill(){
@@ -75,18 +108,18 @@ async function start(){
   const rays=new T.Raycaster(),byId=new Map(),motions=[],boats=[];
   const localCenters=new Map();
   const geometry=new Map(),paint=new Map(),lightX=vec(),lightY=vec();
-  function light(){climate?.(clock,controls.target,Boolean(solo),camera);}
+  let climateText='',syncBar,syncMenu=()=>{};
+  function light(){
+    const text=climate?.(clock,Boolean(solo))||'';
+    if(climateText!==text){climateText=text;syncBar?.();}
+  }
   function syncCameraTools(){
     controls.enableZoom=Boolean(solo);
     controls.minDistance=solo?1.15:0;
     controls.maxDistance=solo?320:Infinity;
-    const hints=[reviewDragHint(clock.dragMode,controls.enableZoom)];
-    if(!solo)hints.push('点选船只与城镇元素');
-    $('caption').textContent=orbit?hints.join(' · '):'';
   }
   function settings(){
-    for(const k of ['season','weather','speed','climateSpeed'])$(k).value=clock[k];
-    $('pause').textContent=clock.paused?'继续':'暂停';$('pause').setAttribute('aria-pressed',String(clock.paused));
+    syncBar?.();
   }
   settings();
   function aim(at,dir,dist){
@@ -95,30 +128,58 @@ async function start(){
   }
   function fromWorld(){
     if(solo){studio.remove(solo);solo=null;}
-    studio.visible=false;world.visible=true;controls.screenSpacePanning=false;light();focus=null;$('follow').value='';
+    studio.visible=false;world.visible=true;controls.screenSpacePanning=false;light();focus=null;
   }
   const viewpoints=[
-    ['inner','领航台与内港'],['post','驿车大道'],['garden','领航员公园'],['beacon','岬角灯塔'],['signal-court','山脊信旗院'],['seaward','港口望海'],['all','港城全景'],...data.wards.map(([name],i)=>[String(i),name]),['outer','外海锚地']
+    ['inner','领航台与内港'],['post','驿车大道'],['garden','领航员公园'],['beacon','岬角灯塔'],['signal-court','山脊信旗院'],['seaward','港口望海'],['all','港城全景'],...data.wards.map(([name],i)=>[String(i),name]),['outer','外海锚地'],['naval','舰队泊地'],['merchant','西岬商港'],...(data.terminals.workyard?[['repair','帆索修缮埠']]:[])
   ];
+  function landPoint(x,y,z){const [u,v]=data.map(x,z);return vec(u,y+data.geography.relief(x,z),v);}
   function view(key){
+    if(/^trade-[0-5]$/.test(key))key=['0','merchant','2','3',data.terminals.workyard?'repair':'4','naval'][Number(key.slice(6))];
     if(!viewpoints.some(p=>p[0]===key))key='inner';
     locationKey=key;fromWorld();syncCameraTools();
     const narrow=camera.aspect<1.15;
     if(key==='inner')aim(vec(-8,4,-17),vec(.37,.67,1),narrow?99:77);
     else if(key==='post')aim(wardPoint(2,0,21,5.1),vec(.92,.72,-.46),narrow?38:31);
-    else if(key==='garden')aim(vec(17,3.15,-47),vec(.34,.87,.91),narrow?43:33);
-    else if(key==='signal-court')aim(vec(-43,6,-47),vec(.58,.67,1),narrow?48:36);
+    else if(key==='garden')aim(landPoint(17,3.15,-47),vec(.34,.87,.91),narrow?43:33);
+    else if(key==='signal-court')aim(landPoint(-43,6,-47),vec(.58,.67,1),narrow?48:36);
     else if(key==='beacon')aim(wardPoint(5,-12.4,6.4,9.3),vec(.91,.57,.67),narrow?59:48);
     else if(key==='seaward')aim(vec(-8,3.0,38),vec(.61,.29,-1),narrow?75:61);
-    else if(key==='all')aim(vec(0,1,16),vec(.13,.98,1),Math.max(152,284/camera.aspect));
+    else if(key==='all'){
+      // Frame the working water and both cape terminals at any stage. A ship
+      // out on passage never pulls the overview away from the harbor.
+      const objects=[...data.items.filter(r=>r.plan||r.mooring),...data.terminals.buildings];
+      const points=objects.map(r=>vec(...r.position));
+      const patrol=data.items[1].route[0];points.push(vec(patrol[0],4,patrol[1]+8));
+      for(const d of data.terminals.docks){
+        for(const u of [-17,17])for(const v of [2,9+d.armLength]){
+          const [x,z]=d.at(u,v);points.push(vec(x,8,z));
+        }
+      }
+      const bounds=new T.Box3().setFromPoints(points),at=bounds.getCenter(vec());
+      const dir=vec(.055,.79,1).normalize(),right=vec(dir.z,0,-dir.x).normalize(),up=dir.clone().cross(right);
+      const tan=Math.tan(T.MathUtils.degToRad(camera.fov*.5));
+      let distance=108;
+      for(const point of points){
+        const p=point.clone().sub(at);
+        distance=Math.max(distance,dir.dot(p)+Math.max((Math.abs(up.dot(p))+9)/tan,(Math.abs(right.dot(p))+8)/(camera.aspect*tan)));
+      }
+      overviewDistance=distance;aim(at,dir,distance);
+    }
+    else if(key==='repair'){
+      const [x,z]=data.terminals.workyard.at(0,5);aim(vec(x,1.8,z),vec(.23,.8,1),narrow?49:38);
+    }
+    else if(key==='naval'||key==='merchant'){
+      const d=data.terminals.docks[key==='naval'?1:0],[x,z]=d.at(0,14);
+      const [px,pz]=d.at(key==='naval'?16:-18,43);
+      aim(vec(x,2.5,z),vec(px-x,25,pz-z),narrow?85:74);
+    }
     else if(key==='outer')aim(vec(32,3,82),vec(.52,.44,1),narrow?86:65);
     else{
       const i=Number(key),p=wardPoint(i,0,6,2.25),dir=wardPoint(i,5,-21,11).sub(p);
       aim(p,dir,narrow?52:41);
     }
-    const name=viewpoints.find(v=>v[0]===key)[1];$('title').textContent=name;
-    $('subtitle').textContent=Number.isInteger(Number(key))?data.wards[Number(key)][1]+' · '+presetText[Number(key)]:'';
-    for(const b of $('locations').children)b.setAttribute('aria-pressed',String(b.dataset.key===key));
+    syncMenu();
   }
   function sizeCanvas(){
     const w=$('stage').clientWidth,h=$('stage').clientHeight;
@@ -126,7 +187,7 @@ async function start(){
   }
   function setBook(on){
     document.body.dataset.tab=on?'asset':'village';
-    $('town').setAttribute('aria-pressed',String(!on));$('book').setAttribute('aria-pressed',String(on));
+    syncMenu();
     sizeCanvas();
   }
   const getCenter=(r,obj)=>{obj.updateWorldMatrix(true,false);return obj.localToWorld(center.copy(localCenters.get(r.id)));};
@@ -142,7 +203,7 @@ async function start(){
     return p;
   }
   function inspect(r,isolated,instance){
-    selected=r;fromWorld();
+    selected=r;fromWorld();$('activity').textContent='';
     const object=instance??byId.get(r.id);let subject=object;
     const offshore=!isolated&&r.route&&(!object.visible||object.position.z>120);
     if(isolated){
@@ -150,7 +211,7 @@ async function start(){
       studio.add(solo);studio.visible=true;world.visible=false;controls.screenSpacePanning=true;subject=solo;light();
     }else {
       focus=object;
-      if(r.route||r.clothes)$('follow').value=String(r.id);
+
     }
     syncCameraTools();
     const extent=Math.max(...r.size),at=isolated?getCenter(r,subject):trackingPoint(r,subject);
@@ -159,67 +220,121 @@ async function start(){
     const distance=Math.max(2.7,extent*(r.hull?1.36:2.04)*Math.max(1,1.26/camera.aspect));
     if(offshore)aim(at,vec(.94,.63,.19),Math.max(46,distance*1.45));
     else aim(at,dir,distance);
-    $('title').textContent=r.name;$('subtitle').textContent=isolated?'':data.wards[r.ward][0];
-    $('meta').textContent=fmt(r.id)+' / '+r.group+' · '+data.wards[r.ward][1];
+    const modelId=r.id;
+    const terminal=r.mooring?.terminal??r.terminal;
+    const address=terminal==null?data.wards[r.ward][1]:data.terminals.basins[terminal].name;
+    $('meta').textContent=fmt(modelId)+' / '+r.group+' · '+address;
+    const available=planned.has(r.clothes?byId.get(r.id).userData.workplace:r.id);
+    $('locate').disabled=!available;$('locate').textContent=available?'在港中查看':'本港未采用';
     $('detail').textContent=description(r);$('isolate').hidden=isolated;
-    for(const b of $('list').children)if(b.dataset.id)b.setAttribute('aria-pressed',String(+b.dataset.id===r.id));
-    for(const b of $('locations').children)b.setAttribute('aria-pressed','false');
-  }
-  for(const [key,name] of viewpoints){
-    const b=document.createElement('button');b.textContent=name;b.dataset.key=key;b.onclick=()=>view(key);$('locations').append(b);
+    for(const b of $('list').children)if(b.dataset.id)b.setAttribute('aria-pressed',String(+b.dataset.id===modelId));
+    syncMenu();
   }
   sizeCanvas();light();view('inner');
   const bytes=await readModelBytes(modelUrl);
   const manager=new T.LoadingManager();
   manager.setURLModifier(url=>url.endsWith('draco_decoder.wasm')?wasmURL:wrapperURL);
   const decoder=new DRACOLoader(manager).setWorkerLimit(3);
-  let carriage;
+  let carriage,dog;
   try{
     const loader=new GLTFLoader().setDRACOLoader(decoder);
-    const [port,cart]=await Promise.all([loader.parseAsync(bytes.buffer,''),fetch(carriageUrl).then(async response=>{
+    const [port,cart,companion]=await Promise.all([loader.parseAsync(bytes.buffer,''),fetch(carriageUrl).then(async response=>{
       if(!response.ok)throw Error('驿车模型读取失败 '+response.status);
       return loader.parseAsync(await response.arrayBuffer(),'');
-    })]);
-    model=port.scene;carriage=cart.scene;
+    }),loader.loadAsync(dogUrl)]);
+    model=port.scene;carriage=cart.scene;dog=companion.scene;
   }
   finally{decoder.dispose();}
-  world.add(model);
+  world.add(model,dog);
+  const quaySections=dressShore(model,data,seed);
+  const templates=new Map(items.filter(r=>r.appearance).map(r=>[r.appearance,model.getObjectByName('port_'+fmt(r.appearance)).geometry]));
+  for(const r of items){
+    let mesh;
+    if(r.dockModel){
+      mesh=dockModel(r,data.terminals.basins[r.terminal]);mesh.name='port_'+fmt(r.id);model.add(mesh);
+    }else if(r.sourceId||r.tradeModel){
+      const template=model.getObjectByName(r.tradeModel?'Trade_'+r.tradeModel:'port_'+fmt(r.sourceId));
+      mesh=template.clone(false);
+      mesh.name='port_'+fmt(r.id);model.add(mesh);
+    }else mesh=model.getObjectByName('port_'+fmt(r.id));
+    if(r.appearance)mesh.geometry=templates.get(r.appearance);
+    mesh.position.fromArray(r.position);mesh.rotation.y=T.MathUtils.degToRad(r.heading);
+  }
+  for(const o of [...model.children])if(o.name.startsWith('Trade_'))o.removeFromParent();
+  fitShipyard(model.getObjectByName('port_193'),model.getObjectByName('port_191'));
+  const camp=wardPoint(3,1.6,6.4,1.4);dog.position.copy(camp);dog.rotation.y=.72;
+  const founder=model.getObjectByName('port_114').clone(false);founder.position.copy(camp);founder.position.x-=1.1;world.add(founder);
   // Broad, single-sided ground receivers have no above-ground silhouette.
   // Casting their own front face produced crawling dark stripes at grazing light.
   model.traverse(o=>{if(o.isMesh){
-    o.castShadow=!['Shore','Mainland','Inland_fields'].includes(o.name);o.receiveShadow=true;
+    o.castShadow=!o.name.startsWith('walk_')&&!['Tidal_foreground','Mainland','Inland_fields'].includes(o.name);o.receiveShadow=true;
   }});
   const masonry=model.getObjectByName('port_041').material.clone();masonry.shadowSide=T.BackSide;
   for(const r of items.filter(r=>r.plan))model.getObjectByName('port_'+fmt(r.id)).material=masonry;
   carriage.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   for(const [name,ward,base,offset] of [['Post',2,3.892,8],['Factor',1,2.792,33]]){
     const line=carriageService(carriage.clone(true),model.getObjectByName(name+'_coach'),ward,base,offset,wardPoint);
-    world.add(line.coach);line.move(clock.time);motions.push(line.move);
+    world.add(line.coach);line.move(clock.time);motions.push(t=>{line.coach.visible=districtUse?.[ward]?.rear&&visible.has(ward===2?69:55);if(line.coach.visible)line.move(t);});
   }
   model.updateMatrixWorld(true);
   for(const r of items){
     const obj=model.getObjectByName('port_'+fmt(r.id));
     if(!obj)throw Error('缺少模型 '+fmt(r.id));
     obj.userData.id=r.id;obj.geometry.computeBoundingBox();localCenters.set(r.id,obj.geometry.boundingBox.getCenter(vec()));byId.set(r.id,obj);
+    if(r.tradeModel||r.sourceId)r.size=obj.geometry.boundingBox.getSize(vec()).toArray();
     geometry.set(r.id,obj.geometry);paint.set(r.id,obj.material);
+  }
+  const paving=new T.MeshStandardMaterial({color:0xb9a78d,roughness:1});
+  for(const r of data.upperStreet){
+    const obj=byId.get(r.id),door=obj.geometry.boundingBox.max.z;
+    const depth=r.frontage[1]-23.94-door;
+    if(depth<=0)continue;
+    const doorstep=new T.Mesh(new T.BoxGeometry(1.38,.065,depth+.23),paving);
+    doorstep.position.set(0,-.012,door+depth/2);doorstep.receiveShadow=true;obj.add(doorstep);
+  }
+  for(const r of data.terminals.buildings.filter(r=>r.dockModel==='cargoCrane')){
+    const merchant=data.terminals.docks[0],outer=r.heading===merchant.heading;
+    const obj=byId.get(r.id),swing=workingHoist(obj,outer),ship=merchant.berths[outer?3:0];
+    motions.push(t=>{if(obj.visible)swing(t,visible.has(ship.id));});
   }
   const {bodies,grids}=portResidents(model,world,data);
   for(const r of items.filter(r=>r.hull)){
-    const obj=byId.get(r.id),crew=crewedFleet(r,obj,world,model,grids[r.berthWard??r.ward],wardPoint,items);
-    crew.tick(clock.time);motions.push(crew.tick);boats.push([r,obj]);
+    const obj=byId.get(r.id),service=new T.Group();world.add(service);
+    const crew=crewedFleet(r,obj,service,model,grids[r.berthWard??r.ward],wardPoint,items,grids);
+    motions.push(t=>{
+      service.visible=visible.has(r.id);
+      if(service.visible)crew.tick(t);else obj.visible=false;
+    });boats.push([r,obj]);
   }
   climate=portClimate({world,model,sky,sea,scene,sun,fill,direction,items});
+  function updateStage(value){
+    step=Math.max(0,Math.min(lots.length-1,Math.floor(value)));
+    visible=new Set(lots.slice(0,step+1).flatMap(l=>l.members));
+    for(const r of items)byId.get(r.id).visible=visible.has(r.id);
+    districtUse=openQuays(quaySections,visible,data);
+    for(const body of bodies)body(clock.time,0,visible);
+    founder.visible=!visible.has(72);
+    for(const id of ['Pilots_garden','Signal_court']){
+      model.getObjectByName(id).visible=visible.has(({Pilots_garden:61,Signal_court:92})[id]);
+    }
+    climate.setBuildings?.(visible);
+    for(const move of motions)move(clock.time);
+    if(focus&&!focus.visible)view('all');
+    redrawStill();syncMenu();
+  }
+  function chooseSeed(n){
+    const url=new URL(location.href);url.searchParams.set('seed',n);
+    const stage=step===progress?null:step===lots.length-1?'full':String(step);
+    if(stage===null)url.searchParams.delete('step');else url.searchParams.set('step',stage);
+    location.assign(url);
+  }
   const selectable=[...model.children,...world.children.filter(o=>o.userData.id)];
-  mountPortCatalog({data,renderer,geometry,materials:paint,getSelected:()=>selected,onSelect:r=>inspect(r,true)});
-  for(const r of items.filter(r=>r.route||r.clothes))$('follow').add(new Option(r.name,String(r.id)));
-  $('follow').onchange=()=>{
-    const id=Number($('follow').value);
-    if(id)inspect(items[id-1],false);else view(locationKey);
-  };
-  $('book').onclick=()=>{setBook(true);inspect(selected??items[0],true);};
-  $('town').onclick=()=>{setBook(false);view(locationKey);};
+  mountPortCatalog({data,renderer,geometry,materials:paint,
+    getSelected:()=>selected,onSelect:r=>inspect(r,true)});
   $('locate').onclick=()=>{
     const instance=focus;
+    const facility=selected.clothes?byId.get(selected.id).userData.workplace:selected.id;
+    if(!visible.has(facility))updateStage(lots.length-1);
     setBook(false);setMode(true);inspect(selected,false,instance);
   };
   $('isolate').onclick=()=>inspect(selected,true);
@@ -233,41 +348,47 @@ async function start(){
       const url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
       const a=document.createElement('a');a.href=url;a.download=fmt(r.id)+'-'+r.name+'.glb';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){$('caption').textContent='导出失败：'+e.message;}
+    }catch(e){$('detail').textContent='导出失败：'+e.message;}
     finally{$('download').disabled=false;}
   };
-  for(const k of ['season','weather','speed','climateSpeed'])$(k).onchange=()=>{clock[k]=$(k).value;light();saveClock(clock);};
-  function setHour(hour){jumpTo(clock,hour);$('customClock').hidden=true;$('light').value='';light();saveClock(clock);}
-  $('light').onchange=()=>{
-    if($('light').value==='custom'){
-      const minutes=Math.floor(portCalendar(clock).hour*60);
-      $('chosenTime').value=[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
-      $('customClock').hidden=false;$('chosenTime').focus();return;
-    }
-    $('customClock').hidden=true;
-    const hour={dawn:6,day:13,gold:18,blue:19.5,night:23}[$('light').value];if(hour!==undefined)setHour(hour);
-  };
-  $('applyTime').onclick=()=>{if($('chosenTime').reportValidity())setHour($('chosenTime').valueAsNumber/3600000);};
-  $('chosenTime').onkeydown=e=>{if(e.key==='Enter')$('applyTime').click();};
+  function setHour(hour){jumpTo(clock,hour);light();saveClock(clock);}
   setReviewDragMode(controls,clock.dragMode);
-  for(const button of $('dragMode').querySelectorAll('button'))button.onclick=()=>{
-    clock.dragMode=button.dataset.value;setReviewDragMode(controls,clock.dragMode);syncCameraTools();saveClock(clock);
-  };
   function setMode(live){
     orbit=live;controls.enabled=live;previous=undefined;
     document.body.dataset.mode=live?'orbit':'still';syncCameraTools();
-    $('still').setAttribute('aria-pressed',String(!live));$('orbit').setAttribute('aria-pressed',String(live));
+    syncMenu();
     renderer.setAnimationLoop(live?renderFrame:null);
-    redrawStill();
+    redrawStill();syncBar();
   }
-  $('still').onclick=()=>setMode(false);$('orbit').onclick=()=>setMode(true);
-  $('pause').onclick=()=>{clock.paused=!clock.paused;settings();saveClock(clock);};
   function zoom(k){
     const d=camera.position.clone().sub(controls.target);
-    aim(controls.target,d.clone(),T.MathUtils.clamp(d.length()*k,1.15,320));
+    aim(controls.target,d.clone(),T.MathUtils.clamp(d.length()*k,1.15,Math.max(320,overviewDistance)));
   }
-  $('near').onclick=()=>zoom(1/1.28);$('far').onclick=()=>zoom(1.28);
-  $('reset').onclick=()=>{if(selected&&(focus||solo))inspect(selected,Boolean(solo),focus);else view(locationKey);};
+  syncBar=connectSceneControls(()=>({drag:clock.dragMode,paused:clock.paused,live:orbit,climate:climateControls(clock,climateText,orbit&&!solo)}),{
+    climate(field,value){clock[field]=value;light();saveClock(clock);},
+    drag(mode){clock.dragMode=mode;setReviewDragMode(controls,mode);syncCameraTools();saveClock(clock);},
+    pause(){clock.paused=!clock.paused;saveClock(clock);},
+    zoom(closer){zoom(closer?1/1.28:1.28);}
+  });
+  const followers=items.filter(r=>r.route||r.clothes);
+  syncMenu=connectSceneMenu(()=>({
+    views:viewpoints,view:focus||solo?'':locationKey,time:orbit&&!solo,
+    actions:[['book',document.body.dataset.tab==='asset'?'返回港城':'模型图鉴'],['mode',orbit?'静帧查看':'动态 3D'],['reset','重置视角']],
+    follow:{choices:[['','自由视角'],...followers.filter(r=>r.hull?visible.has(r.id):byId.get(r.id).visible).map(r=>[String(r.id),r.name])],value:String(focus?.userData.id??'')},
+    build:{seed,step,max:lots.length-1,progress,land:data.name,event:step?lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
+  }),(action,value)=>{
+    if(action==='view'){setBook(false);view(value);}
+    if(action==='hour')setHour(value);
+    if(action==='book'){if(document.body.dataset.tab==='asset'){setBook(false);view(locationKey);}else{setBook(true);inspect(selected??items[0],true);}}
+    if(action==='mode')setMode(!orbit);
+    if(action==='reset'){if(selected&&(focus||solo))inspect(selected,Boolean(solo),focus);else view(locationKey);}
+    if(action==='follow'){setBook(false);if(value)inspect(items[Number(value)-1],false);else view(locationKey);}
+    if(action==='step'||action==='stage')updateStage(Number(value));
+    if(action==='master'||action==='resume'){setBook(false);updateStage(action==='master'?lots.length-1:progress);view('all');}
+    if(action==='next'&&import.meta.env.DEV&&params.get('develop')==='1'&&progress<lots.length-1)updateStage(++progress);
+    if(action==='seed')chooseSeed(Number(value));
+    if(action==='changeSeed')chooseSeed(nextHarborSeed(data.geography.family,crypto.getRandomValues(new Uint32Array(1))[0]));
+  });
   let down;
   $('view').addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
   $('view').addEventListener('pointerup',e=>{
@@ -277,9 +398,14 @@ async function start(){
     const hit=rays.intersectObjects(selectable,false).find(h=>h.object.visible),id=hit?.object.userData.id;
     if(id){setBook(true);inspect(items[id-1],false,hit.object);}
   });
+  if(parent!==window&&window.name==='town-era-scene'){
+    parent.postMessage({type:'era-location',townName:data.name,...(rawSeed!==null?{seed,step:params.get('step')}:{})},location.origin);
+  }
+  const at=params.get('step'),requestedView=params.get('view')||params.get('camera');
+  updateStage(at==='full'||at===null&&(requestedView||params.has('item'))?lots.length-1:/^\d+$/.test(at??'')?Number(at):0);
   const requested=Number(params.get('item'));
   if(requested>=1&&requested<=items.length&&Number.isInteger(requested)){setBook(true);inspect(items[requested-1],true);}
-  else view(params.get('view')||'inner');
+  else view(requestedView||'all');
   new ResizeObserver(sizeCanvas).observe($('stage'));
   document.addEventListener('visibilitychange',()=>{previous=undefined;saveClock(clock);});
   addEventListener('pagehide',()=>saveClock(clock));
@@ -294,7 +420,7 @@ async function start(){
     if(now-lastSave>4000){saveClock(clock);lastSave=now;}
     if(!solo){
       for(const move of motions)move(time);
-      for(const animate of bodies)animate(time,lifeDt);
+      for(const animate of bodies)animate(time,lifeDt,visible);
       for(const [r,obj] of boats){
         obj.position.y=.048+.044*Math.sin(time*.74+r.id);
         obj.rotation.x=.014*Math.sin(time*.59+r.id);obj.rotation.z=.009*Math.cos(time*.75+r.id);
@@ -312,10 +438,15 @@ async function start(){
       camera.position.sub(size.sub(controls.target));
     }
     light();
-    if(focus?.userData.activity)$('subtitle').textContent=data.wards[selected.berthWard??selected.ward][0]+' · '+focus.userData.activity;
+    if(focus?.userData.activity)$('activity').textContent=(selected.mooring?data.terminals.basins[selected.mooring.terminal].name:data.wards[selected.berthWard??selected.ward][0])+' · '+focus.userData.activity;
     const near=T.MathUtils.clamp(camera.position.distanceTo(controls.target)*.012,.09,1.8);
     if(Math.abs(camera.near-near)>.015){camera.near=near;camera.updateProjectionMatrix();}
     const d=camera.position.distanceTo(controls.target),extent=T.MathUtils.clamp(Math.ceil(d*.74/2)*2,6,136);
+    const aerialDistance=Math.max(0,d-125);
+    const foggy=climate.foggy;
+    scene.fog.near+=aerialDistance*(foggy?.49:.98);scene.fog.far+=aerialDistance;
+    const far=Math.max(655,d+380);
+    if(Math.abs(camera.far-far)>1){camera.far=far;camera.updateProjectionMatrix();}
     const sc=sun.shadow.camera;
     if(Math.abs(sc.right-extent)>.05){Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:Math.max(1,160-extent-35),far:160+extent+35});sc.updateProjectionMatrix();}
     // Snap the shadow camera to texels in light space as the viewer follows a ship or walks past a wall.

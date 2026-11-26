@@ -120,7 +120,7 @@ def ground_site(r,workrows):
 def generate():
     bpy.ops.wm.read_factory_settings(use_empty=True);parts.clear();random.seed(1602);models.rng.seed(1602)
     rows=entries();sites=berths(rows);workrows=[0]*6
-    landscape()
+    grove_roots=landscape()
     for r in rows:
         section('port_%03d'%r['id'])
         g=r['group']
@@ -133,8 +133,15 @@ def generate():
         if r['id'] not in sites:sites[r['id']]=ground_site(r,workrows)
     from streets import coach_fittings
     coach_fittings()
+    from trade_models import trade_models
+    trade_models()
     objects=prep_mesh()
     for obj in objects:
+        if obj.name=='Mainland_groves':
+            assert len(obj.data.vertices)==len(grove_roots)
+            for axis,name in enumerate(('_ROOTX','_ROOTZ')):
+                attr=obj.data.attributes.new(name,'FLOAT','POINT')
+                attr.data.foreach_set('value',[p[axis] for p in grove_roots])
         if not obj.name.startswith('port_'):continue
         idx=int(obj.name[-3:]);x,y,z,a=sites[idx]
         if obj.name in pose_tags:

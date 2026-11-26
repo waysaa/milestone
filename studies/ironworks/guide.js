@@ -3,15 +3,14 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 
 const $=id=>document.getElementById(id);
 export function guide(town,{inspect,onLocate,onClose,onOpen}) {
-  const assets=[...town.assets.values()];
+  const assets=[...town.assets.values()].filter(a=>a.locations.length);
   const panel=$('guide'),list=$('inventory'),search=$('findAsset'),group=$('assetGroup');
   let filtered=[],chosen=null;
   for(const g of new Set(assets.map(a=>a.item.group)))group.add(new Option(g,g));
-  $('guideToggle').textContent='城镇图鉴 · '+assets.length;
   function show(open) {
-    panel.hidden=!open;$('guideToggle').setAttribute('aria-expanded',String(open));
+    panel.hidden=!open;
     if(open)onOpen();
-    if(!open){onClose();$('guideToggle').focus();}
+    if(!open)onClose();
   }
   function select(placed,locate=false) {
     if(!placed)return;
@@ -19,7 +18,8 @@ export function guide(town,{inspect,onLocate,onClose,onOpen}) {
     $('assetTitle').textContent=item.name;$('assetDetail').textContent=item.detail;
     $('assetMeta').textContent=(item.wards?.[placed.index]??item.ward)+' · '+item.group+' · '+String(item.id).padStart(3,'0');
     for(const button of list.children)button.setAttribute('aria-pressed',String(button.dataset.key===item.key));
-    if(locate)onLocate(placed);
+    $('locateAsset').disabled=!placed.built;
+    if(locate){if(placed.built)onLocate(placed);else inspect(placed);}
   }
   function filter() {
     const term=search.value.trim().toLowerCase();
@@ -36,7 +36,6 @@ export function guide(town,{inspect,onLocate,onClose,onOpen}) {
     list.replaceChildren(...rows);
     $('results').textContent=filtered.length?filtered.length+' 项':'没有匹配的元素';
   }
-  $('guideToggle').onclick=()=>show(panel.hidden);
   $('closeGuide').onclick=()=>show(false);group.onchange=search.oninput=filter;
   $('locateAsset').onclick=()=>chosen&&onLocate(chosen);
   $('soloAsset').onclick=()=>chosen&&inspect(chosen);
@@ -53,7 +52,7 @@ export function guide(town,{inspect,onLocate,onClose,onOpen}) {
   };
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)show(false);});
   filter();select(assets[0].locations[0]);
-  return {open(placed){show(true);select(placed,true);}};
+  return {toggle:()=>show(panel.hidden),refresh(){if(chosen)$('locateAsset').disabled=!chosen.built;},open(placed){show(true);select(placed,true);}};
 }
 
 export function makeStudio(environment) {

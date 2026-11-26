@@ -3,8 +3,12 @@ import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {Vector3} from 'three';
+import {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,Raycaster,Vector3} from 'three';
+import {mainlandSurface,placeMainlandTrees,waterfrontGround} from './coastal-terrain.js';
+import {streetProjection} from './seed-shore.js';
+import {islandRadius} from './coastal-geography.js';
 import {voyage} from './sea-traffic.js';
+import {surveyHarbor,harborConstruction,nextHarborSeed} from './harbor-plan.js';
 
 const read=name=>readFileSync(new URL(name,import.meta.url));
 const {items,wards}=JSON.parse(read('catalog.json'));
@@ -46,7 +50,28 @@ test('the register balances ships, buildings, people and street uses across six 
   }
   assert.equal(new Set(items.filter(r=>r.hull).map(r=>r.hull)).size,13);
 });
-test('all seven scheduled services clear the anchored fleet',()=>{
+function footprint(leg,time,length,beam){
+  const p=new Vector3(),dir=new Vector3();leg.sample(time,p,dir);
+  const side=new Vector3(-dir.z,0,dir.x);
+  return {p,dir,side,L:length*.57+.30,B:beam*.55+.30};
+}
+function overlap(a,b){
+  const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z;
+  if(dx*dx+dz*dz>(a.L+b.L+a.B+b.B)**2)return false;
+  return [a.dir,a.side,b.dir,b.side].every(axis=>Math.abs(axis.x*dx+axis.z*dz)<
+    Math.abs(axis.dot(a.dir))*a.L+Math.abs(axis.dot(a.side))*a.B+
+    Math.abs(axis.dot(b.dir))*b.L+Math.abs(axis.dot(b.side))*b.B);
+}
+function houseFootprint(house){
+  const angle=house.heading*Math.PI/180,dir=new Vector3(Math.cos(angle),0,-Math.sin(angle));
+  return {p:new Vector3(...house.position),dir,side:new Vector3(-dir.z,0,dir.x),
+    L:house.size[0]/2+.32,B:house.size[2]/2+.32};
+}
+for(const seed of [null,137,2,0]){
+const source=JSON.parse(read('catalog.json'));
+const {items,wards}=seed===null?source:surveyHarbor(source,seed);
+const label=seed===null?'Authored':('Seed '+seed);
+test(label+' all seven scheduled services clear the anchored fleet',()=>{
   const fleet=items.filter(r=>r.hull),moving=fleet.filter(r=>r.route);
   assert.equal(moving.length,18);
   assert.equal(new Set(moving.map(r=>r.service)).size,7);
@@ -62,19 +87,7 @@ test('all seven scheduled services clear the anchored fleet',()=>{
   }
 });
 
-function footprint(leg,time,length,beam){
-  const p=new Vector3(),dir=new Vector3();leg.sample(time,p,dir);
-  const side=new Vector3(-dir.z,0,dir.x);
-  return {p,dir,side,L:length*.57+.30,B:beam*.55+.30};
-}
-function overlap(a,b){
-  const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z;
-  if(dx*dx+dz*dz>(a.L+b.L+a.B+b.B)**2)return false;
-  return [a.dir,a.side,b.dir,b.side].every(axis=>Math.abs(axis.x*dx+axis.z*dz)<
-    Math.abs(axis.dot(a.dir))*a.L+Math.abs(axis.dot(a.side))*a.B+
-    Math.abs(axis.dot(b.dir))*b.L+Math.abs(axis.dot(b.side))*b.B);
-}
-test('independent channels clear each other and convoy members remain spaced during stops',async()=>{
+test(label+' independent channels clear each other and convoy members remain spaced during stops',async()=>{
   const groups=Object.values(Object.groupBy(items.filter(r=>r.route),r=>r.service)),sweeps=[];
   for(const rows of groups){
     const first=items[rows[0].service-1],{out,back,period}=voyage(first);
@@ -101,7 +114,7 @@ test('independent channels clear each other and convoy members remain spaced dur
     assert.equal(trip.state(first.dwell+out.duration+first.away+1-depart).phase,'back');
   }
 });
-test('loaded hulls clear the coast and the working faces of all three quays',()=>{
+test(label+' loaded hulls clear the coast and the working faces of all three quays',()=>{
   function block(i,width,depth,center){
     const [,,x,y,angle]=wards[i],a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return {p:new Vector3(x-center*s,0,-y-center*c),dir:new Vector3(c,0,-s),side:new Vector3(s,0,c),L:width/2,B:depth/2};
@@ -120,6 +133,7 @@ test('loaded hulls clear the coast and the working faces of all three quays',()=
     }
   }
 });
+}
 test('articulated figures and crews survive the compressed export; mainland meets all six ward backs',async()=>{
   const lib=readFileSync(new URL(import.meta.resolve('three/addons/libs/draco/gltf/draco_decoder.js')),'utf8');
   const factory=runInNewContext(lib+';DracoDecoderModule',{console,setTimeout,clearTimeout});
@@ -251,5 +265,264 @@ test('the triangulated waterfront has one ground surface at the seams between wa
     }
   } finally{
     for(const object of [indices,pos,geometry,decoder])draco.destroy(object);
+  }
+});
+
+test('the shipped paving has a single upward surface through seeded bends and ward joints',async()=>{
+  const lib=readFileSync(new URL(import.meta.resolve('three/addons/libs/draco/gltf/draco_decoder.js')),'utf8');
+  const draco=await runInNewContext(lib+';DracoDecoderModule',{console,setTimeout,clearTimeout})();
+  const decoder=new draco.Decoder(),positions=new draco.DracoFloat32Array(),indices=new draco.DracoInt32Array(),walks=[];
+  try{
+    for(let w=0;w<6;w++){
+      const ext=document.meshes.find(m=>m.name==='walk_'+w).primitives[0].extensions.KHR_draco_mesh_compression;
+      const view=document.bufferViews[ext.bufferView],start=28+glb.readUInt32LE(12)+view.byteOffset;
+      const mesh=new draco.Mesh();
+      try{
+        assert.ok(decoder.DecodeArrayToMesh(glb.subarray(start,start+view.byteLength),view.byteLength,mesh).ok());
+        decoder.GetAttributeFloatForAllPoints(mesh,decoder.GetAttributeByUniqueId(mesh,ext.attributes.POSITION),positions);
+        const points=Array.from({length:mesh.num_points()},(_,j)=>[positions.GetValue(3*j),positions.GetValue(3*j+2)]);
+        const faces=Array.from({length:mesh.num_faces()},(_,j)=>{
+          decoder.GetFaceFromMesh(mesh,j,indices);return [0,1,2].map(k=>indices.GetValue(k));
+        });
+        walks.push({points,faces});
+      }finally{draco.destroy(mesh);}
+    }
+  }finally{for(const o of [positions,indices,decoder])draco.destroy(o);}
+  function side([ax,az],[bx,bz],x,z){return (bz-az)*(x-ax)-(bx-ax)*(z-az);}
+  for(const seed of [0,2,137,187]){
+    const survey=surveyHarbor({items,wards},seed),cells=new Map(),samples=[];
+    for(const [w,walk] of walks.entries()){
+      const project=streetProjection(survey,w);
+      const transformed=walk.points.map(([x,z])=>{
+        const [u,v]=survey.oldLocal(w,x,z);
+        return v<9.75?project(u,v):null;
+      });
+      let i=0;
+      for(const face of walk.faces){
+        const tri=face.map(k=>transformed[k]);if(tri.some(p=>p===null))continue;
+        const [a,b,c]=tri;
+        assert.ok(side(a,b,...c)>1e-7,'folded paving in '+seed+'/'+w+' '+JSON.stringify({tri,uv:face.map(k=>survey.oldLocal(w,...walk.points[k])),area:side(a,b,...c)}));
+        const xs=tri.map(p=>Math.floor(p[0]/2)),zs=tri.map(p=>Math.floor(p[1]/2));
+        for(let x=Math.min(...xs);x<=Math.max(...xs);x++)for(let z=Math.min(...zs);z<=Math.max(...zs);z++){
+          const k=x+','+z;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(tri);
+        }
+        if(i++%11===0)samples.push(a.map((n,k)=>n*.453+b[k]*.239+c[k]*.308));
+      }
+    }
+    for(const [x,z] of samples){
+      const faces=cells.get(Math.floor(x/2)+','+Math.floor(z/2));
+      const covering=faces.filter(([a,b,c])=>side(a,b,x,z)>0&&side(b,c,x,z)>0&&side(c,a,x,z)>0);
+      assert.equal(covering.length,1,'overlapping paving in seed '+seed+' at '+[x,z]);
+    }
+  }
+});
+
+test('harbor construction follows maritime stations and exposes only independent physical objects',()=>{
+  const layouts=new Set(),counts=new Set();
+  for(let seed=0;seed<100;seed++){
+    const data=surveyHarbor({items,wards},seed),lots=harborConstruction(data,seed);
+    assert.deepEqual(lots,harborConstruction(data,seed));layouts.add(data.name);counts.add(lots.length);
+    assert.deepEqual(lots[0].members,[0]);assert.equal(lots[1].members[0],195);assert.equal(lots[2].members[0],25);
+    const all=lots.flatMap(x=>x.members);assert.equal(all.length,new Set(all).size);
+    const built=new Set(all),fronts=data.items.filter(r=>r.plan&&built.has(r.id)).map(houseFootprint);
+    for(let ward=0;ward<6;ward++){
+      const back=data.upperStreet.filter(r=>r.ward===ward);
+      assert.equal(back.length,3);
+      for(const house of back){
+        const lot=lots.find(l=>l.members.includes(house.id));
+        assert.deepEqual(lot.members,[house.id]);
+        assert.ok(house.frontage[1]>27&&house.frontage[1]<29);
+        const box=houseFootprint(house);
+        assert.ok(fronts.every(p=>!overlap(p,box)),seed+' '+house.name);
+        fronts.push(box);
+      }
+    }
+    assert.equal(all.filter(id=>id>=1&&id<=40).length,40);
+    assert.ok(lots.find(x=>x.members.includes(191)).members.includes(192));
+    assert.ok(lots.find(x=>x.members.includes(191)).members.includes(193));
+    assert.ok(all.every(id=>id<101||id>124));
+    const stages=new Map(lots.flatMap((l,stage)=>l.members.map(id=>[id,stage])));
+    for(const r of data.upperStreet){
+      assert.ok(r.tradeModel&&!r.plan&&document.nodes.some(n=>n.name==='Trade_'+r.tradeModel));
+    }
+    assert.equal(data.terminals.docks.length,2);
+    const repair=data.terminals.workyard;
+    if(repair){
+      for(const ship of repair.berths){
+        assert.equal(ship.group,'作业船');
+        assert.ok(stages.get(ship.mooring.pier)<stages.get(ship.id));
+      }
+      for(const r of repair.rows)assert.ok(built.has(r.id));
+    }
+    for(const dock of data.terminals.docks){
+      assert.equal(dock.berths.length,4);
+      for(const pier of dock.arms)assert.ok(stages.get(dock.apron.id)<stages.get(pier.id));
+      for(const ship of dock.berths){
+        assert.equal(ship.group,dock.naval?'战船':'货船');
+        assert.ok(stages.get(ship.mooring.pier)<stages.get(ship.id));
+        assert.ok(dock.arms.some(r=>r.id===ship.mooring.pier));
+        const [u,v]=dock.local(ship.position[0],ship.position[2]);
+        for(const along of [-.52,0,.52])for(const across of [-.51,.51]){
+          const [x,z]=dock.at(u+ship.size[2]*across,v+ship.size[0]*along);
+          assert.ok(z>data.terminals.coast(x),'dry berth at '+seed+'/'+ship.name);
+        }
+      }
+      for(const r of dock.rows)assert.ok(built.has(r.id));
+    }
+  }
+  assert.equal(layouts.size,3);assert.ok(counts.size>1);
+});
+
+test('quays, capes and both river mouths meet tangentially while working berths stay straight',()=>{
+  function checkJoin(a,b){
+    const p=a(1),q=b(0),l=a(.9998),r=b(.0002);
+    assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])<1e-6);
+    const dx=p[0]-l[0],dz=p[1]-l[1],ex=r[0]-q[0],ez=r[1]-q[1];
+    assert.ok((dx*ex+dz*ez)/(Math.hypot(dx,dz)*Math.hypot(ex,ez))>.998);
+  }
+  for(const seed of [0,2,9,10,19,137,0xffffffff]){
+    const s=surveyHarbor({wards,items},seed),{front,returns,river,outside}=s.shore;
+    for(const [i,face] of front.entries()){
+      const p=face.point(.5),w=s.wards[i];
+      assert.ok(Math.hypot(p[0]-w[2],p[1]+w[3])<1e-6);
+      if(i&&!(s.geography.family===2&&i===s.geography.joint+1))checkJoin(front[i-1].point,face.point);
+      if(returns[i*2]){
+        checkJoin(t=>(i===0?outside[0]:river[1])(10*(1-t)),returns[i*2].point);
+        checkJoin(returns[i*2].point,face.point);
+      }
+      if(returns[i*2+1]){
+        checkJoin(face.point,returns[i*2+1].point);
+        checkJoin(returns[i*2+1].point,t=>(i===5?outside[1]:river[0])(10*t));
+      }
+    }
+  }
+});
+
+test('seeds change the mouth, offshore shoals and inland relief before construction',()=>{
+  const variants=new Set(),mouths=new Set();
+  for(const seed of [0,2,3,4,9,12,19,137]){
+    const s=surveyHarbor({wards,items},seed),g=s.geography;
+    assert.deepEqual(s.islands,surveyHarbor({wards,items},seed).islands);
+    const next=nextHarborSeed(g.family,seed);
+    assert.notEqual(surveyHarbor({wards,items},next).geography.family,g.family);
+    variants.add(s.name);
+    if(g.family===0){assert.ok(s.islands.length>=3);assert.ok(s.islands.every(i=>i.kind==='spit'));}
+    if(g.family===1){
+      const rises=[42,58,74,90].flatMap(d=>Array.from({length:180},(_,n)=>g.relief(n-90,-g.rearHeight(n-90)-d)));
+      // A one-metre step should not alternate between a cliff and a tread
+      // across the grassy shoulder visible behind the opening beach.
+      for(let x=-95;x<=95;x+=3)for(let d=12;d<94;d+=2){
+        const z=-g.rearHeight(x)-d;
+        assert.ok(Math.abs(g.relief(x,z+1)+g.relief(x,z-1)-2*g.relief(x,z))<.24,'abrupt ridge section '+seed);
+      }
+      assert.ok(Math.max(...rises)>19);assert.ok(s.islands.some(i=>i.kind==='skerry'));
+    }
+    if(g.family===2){
+      mouths.add(g.joint);
+      const banks=[],main=new Mesh(mainlandSurface(s,banks),new MeshBasicMaterial({side:DoubleSide})),quay=waterfrontGround(s,banks);
+      const probe=new Raycaster(),down=new Vector3(0,-1,0);
+      for(const depth of [3,12,25,48,68,95]){
+        const z=g.mouth[1]-depth,x=g.riverX(z),a=s.map(x,z,-1),b=s.map(x,z,1);
+        assert.ok(b[0]-a[0]>5);
+        probe.set(new Vector3((a[0]+b[0])/2,100,(a[1]+b[1])/2),down);
+        assert.equal(probe.intersectObjects([main,quay],false).length,0,'land covers the river '+seed+'/'+depth);
+      }
+      assert.ok(banks.length>10);
+      for(const mesh of [main,quay]){mesh.geometry.dispose();mesh.material.dispose();}
+    }
+  }
+  assert.equal(variants.size,3);assert.equal(mouths.size,3);
+});
+
+test('loaded hulls and anchored ships keep clear of the new dry land',()=>{
+  for(const seed of [0,1,2,3,4,5,7,8,9,10,12,14,19,137]){
+    const s=surveyHarbor({wards,items},seed);
+    for(const ship of s.items.filter(r=>r.hull)){
+      if(!ship.route){
+        for(const i of s.islands)assert.ok(islandRadius(i,ship.position[0],ship.position[2],ship.length*.48)>1,'anchored '+ship.id+'/'+seed);
+        continue;
+      }
+      const trip=voyage(ship);
+      for(const leg of [trip.out,trip.back])for(let k=0;k<=210;k++){
+        const hull=footprint(leg,k/210*leg.duration,ship.length,ship.beam);
+        if(hull.p.z>152)continue;
+        for(const i of s.islands)for(const u of [-1,0,1])for(const v of [-1,0,1]){
+          const x=hull.p.x+u*hull.L*hull.dir.x+v*hull.B*hull.side.x;
+          const z=hull.p.z+u*hull.L*hull.dir.z+v*hull.B*hull.side.z;
+          assert.ok(islandRadius(i,x,z)>1,'dry land on route '+ship.id+'/'+seed);
+        }
+      }
+    }
+  }
+});
+
+test('opening beaches rise inland and the five street links belong to adjoining built terraces',async()=>{
+  const bounds=name=>{const m=document.meshes.find(m=>m.name===name);return document.accessors[m.primitives[0].attributes.POSITION];};
+  assert.ok(bounds('Mainland_groves').min[1]>.9,'old end walls leaked into the fixed trees');
+  assert.ok(bounds('Shore').max[1]<1.41,'raised street geometry leaked into the base');
+  const {openQuays}=await import('./seed-shore.js');
+  for(const seed of [137,2,0]){
+    const data=surveyHarbor({wards,items},seed),ground=waterfrontGround(data,[]);
+    const sections=[{piece:ground,band:'ground'}];
+    for(let i=0;i<5;i++){
+      assert.ok(bounds('Shore_link_'+i).max[1]>2);
+      if(data.geography.family!==2||i!==data.geography.joint)sections.push({piece:{},ward:i,band:'link'});
+    }
+    function height(ward,depth){
+      const [,,x,y,deg]=data.wards[ward],a=deg*Math.PI/180;
+      const ray=new Raycaster(new Vector3(x-depth*Math.sin(a),10,-y-depth*Math.cos(a)),new Vector3(0,-1,0));
+      return ray.intersectObject(ground)[0].point.y;
+    }
+    openQuays(sections,new Set([0]),data);
+    const natural=height(3,1);
+    assert.ok(natural<.65&&height(3,7)>1.39);
+    assert.ok(sections.slice(1).every(s=>!s.piece.visible));
+    openQuays(sections,new Set([...data.items,...data.upperStreet].map(r=>r.id)),data);
+    assert.ok(height(3,1)>1.39&&sections.slice(1).every(s=>s.piece.visible));
+    openQuays(sections,new Set([0]),data);
+    assert.ok(Math.abs(height(3,1)-natural)<1e-6);
+    ground.geometry.dispose();ground.material.dispose();
+  }
+});
+
+test('mainland trees retain their complete silhouettes and the estuary clears whole trees',()=>{
+  const mesh=document.meshes.find(m=>m.name==='Mainland_groves');
+  const attrs=mesh.primitives[0].extensions.KHR_draco_mesh_compression.attributes;
+  assert.ok('_ROOTX' in attrs&&'_ROOTZ' in attrs);
+  for(const seed of [137,2,0]){
+    const data=surveyHarbor({wards,items},seed),z=-55,x=data.geography.riverX(z);
+    const geometry=new BufferGeometry(),values=[],roots=[];
+    const dry=x+230;
+    for(const root of [x,dry]){
+      roots.push(root,root,root);values.push(root,2,z,root-.65,5,z+.3,root+.8,5.1,z-.25);
+    }
+    const position=new Float32BufferAttribute(values,3);
+    geometry.setAttribute('position',position);
+    geometry.setAttribute('_rootx',new Float32BufferAttribute(roots,1));
+    geometry.setAttribute('_rootz',new Float32BufferAttribute(roots.map(()=>z),1));
+    geometry.setIndex([0,1,2,3,4,5]);placeMainlandTrees(geometry,data);
+    assert.deepEqual([...geometry.index.array],data.geography.family===2?[3,4,5]:[0,1,2,3,4,5]);
+    for(const i of [0,3])for(let j=i+1;j<=i+2;j++)for(let axis=0;axis<3;axis++){
+      assert.ok(Math.abs((position.array[j*3+axis]-position.array[i*3+axis])-(values[j*3+axis]-values[i*3+axis]))<1e-4);
+    }
+    geometry.dispose();
+  }
+});
+
+test('seeded cape slopes and ward backs have upward-facing dry ground',()=>{
+  for(const seed of [2,9,137,1126910102,2619515000]){
+    const data=surveyHarbor({wards,items},seed);
+    const quay=waterfrontGround(data,[]),main=mainlandSurface(data,[]);
+    for(const geo of [quay.geometry,main]){
+      const p=geo.attributes.position,ix=geo.index.array;
+      for(let i=0;i<ix.length;i+=3){
+        const a=ix[i],b=ix[i+1],c=ix[i+2];
+        if(Math.abs(p.getX(a))>450||Math.abs(p.getZ(a))>350||Math.max(p.getY(a),p.getY(b),p.getY(c))<=0)continue;
+        const area=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+        assert.ok(area>=-.001,'folded ground at '+seed+' / '+i);
+      }
+      geo.dispose();
+    }
+    quay.material.dispose();
   }
 });

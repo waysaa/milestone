@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {makeWake} from '../voyage.js';
-import {berthService,mooringLines} from './berth.js';
+import {berthService,mooringLines,pierGangway} from './berth.js';
 import {articulate} from './street-life.js';
 
 // Integrate travel time along the open curve. Ships make headway slowly alongside
@@ -16,8 +16,9 @@ function passage(points,row,inbound){
     if(i===0)continue;
     const d=(inbound?count-i+.5:i-.5)*step;
     const castOff=row.dwell?Math.min(1,Math.sqrt(d/4.5)):1;
-    const seaRoom=T.MathUtils.smoothstep(p.z,23,175);
-    const offshore=T.MathUtils.smoothstep(p.z,125,430);
+    const run=row.formation?p.z-row.route[0][1]:p.z;
+    const seaRoom=T.MathUtils.smoothstep(run,23,175);
+    const offshore=T.MathUtils.smoothstep(run,125,430);
     elapsed[i]=elapsed[i-1]+step/(row.cruise*castOff*(1+5*seaRoom+13*offshore));
   }
   // Pilots warp large hulls sideways off the fenders and align them parallel
@@ -39,6 +40,10 @@ function passage(points,row,inbound){
     const f=(t-elapsed[low])/(elapsed[high]-elapsed[low]);
     p.lerpVectors(positions[low],positions[high],f);
     dir.lerpVectors(tangents[low],tangents[high],f).normalize();
+    if(row.formation){
+      const [aft,abeam]=row.formation;
+      p.x+=aft*dir.x-abeam*dir.z;p.z+=aft*dir.z+abeam*dir.x;
+    }
   }
   return {curve,duration,sample};
 }
@@ -77,13 +82,17 @@ function deckhands(r,boat,model){
   });
   return {original,tick:t=>{for(const move of crew)move(t);}};
 }
-export function crewedFleet(row,boat,world,model,grid,wardPoint,items){
+export function crewedFleet(row,boat,world,model,grid,wardPoint,items,grids){
   const crew=deckhands(row,boat,model);
+  if(row.mooring){
+    pierGangway(row,boat);
+    boat.userData.activity=row.group==='战船'?'军港系泊 · 甲板值更':row.group==='作业船'?'修缮靠泊 · 整备索具':'商港系泊 · 栈桥装卸';
+  }
   if(!row.route)return crew;
   const schedule=voyage(row),wake=makeWake();world.add(wake);
   boat.userData.harborMouth=(row.route.at(-4)[0]+row.approach[3][0])/2;
   const lines=row.berthWard!=null?mooringLines(row,boat):null;
-  const transfer=berthService(row,boat,world,model,schedule.out.curve,schedule.period,grid,wardPoint,items);
+  const transfer=berthService(row,boat,world,model,schedule.out.curve,schedule.period,grid,wardPoint,items,grids);
   const pos=wake.geometry.attributes.position,dir=new T.Vector3(),p=new T.Vector3();
   return {original:crew.original,tick:time=>{
     const {leg,t,phase,local}=schedule.state(time);
@@ -91,9 +100,11 @@ export function crewedFleet(row,boat,world,model,grid,wardPoint,items){
     leg.sample(t,boat.position,dir);
     boat.rotation.y=-Math.atan2(dir.z,dir.x);
     boat.updateMatrixWorld(true);
-    transfer(local,row.dwell,Math.floor(time/schedule.period+row.departure));
+    const operation=transfer(local,row.dwell,Math.floor(time/schedule.period+row.departure));
     boat.userData.activity={berth:row.group==='客船'?'靠泊接送旅客':'靠泊交接货物',
       out:'离港驶向外海',away:'远航途中',back:'入港归航'}[phase];
+    if(row.formation)boat.userData.activity='护航编队 · '+boat.userData.activity;
+    if(operation)boat.userData.activity+=' · '+operation;
     if(lines)lines.visible=phase==='berth'&&local<row.dwell-.35;
     if(boat.visible)crew.tick(time);
     // The wake has its own material. Drop it in the sea haze well before the

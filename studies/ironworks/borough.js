@@ -1,33 +1,15 @@
 import * as T from 'three';
-import data from './catalog.json';
+import {animateJoint} from './joints.js';
 import {trafficClock} from './traffic.js';
 import {transportPose} from './services.js';
 
 const DEG=Math.PI/180;
-const temp=new T.Matrix4(),local=new T.Matrix4(),result=new T.Matrix4(),rot=new T.Matrix4();
+const temp=new T.Matrix4(),local=new T.Matrix4(),result=new T.Matrix4();
 const compose=(m,x,y,z,heading)=>m.makeRotationY(heading).setPosition(x,z,-y);
 
-function animateJoint(kind,time,pose,placed){
-  switch(kind){
-    case 'tyre':
-    case 'railwheel':return rot.makeRotationZ(pose?.wheel??0);
-    case 'flywheel':return rot.makeRotationZ(-time*1.9);
-    case 'ram':return rot.makeTranslation(0,.29+.38*Math.cos(time*3.6),0);
-    case 'billet':return rot.makeTranslation(1.70*Math.sin(time*.64),0,0);
-    case 'tilt':return rot.makeRotationX(.14+.55*(1-Math.cos(time*.155))*.5);
-    case 'stack':return rot.makeRotationZ((pose?.fold??0)*1.34);
-    case 'doorL':return rot.makeRotationY((pose?.door??0)*1.55);
-    case 'doorR':return rot.makeRotationY(-(pose?.door??0)*1.55);
-    case 'leftLeg':case 'rightArm':return rot.makeRotationZ((pose?.stride??0)*.44);
-    case 'rightLeg':case 'leftArm':return rot.makeRotationZ(-(pose?.stride??0)*.44);
-    case 'hoist':return rot.makeTranslation(0,(1-Math.cos(time*.37))*2.65,0);
-    default:return rot.identity();
-  }
-}
-
-export function borough(model,scene) {
+export function borough(model,scene,plan,construction) {
   const byKey=new Map(),batches=new Map(),live=[],owners=new Map();
-  for(const item of data){
+  for(const item of plan.items){
     const template=model.getObjectByName('IW_'+item.key);
     if(!template)throw Error('图鉴缺少模型 '+item.key);
     template.removeFromParent();template.updateMatrixWorld(true);
@@ -36,9 +18,10 @@ export function borough(model,scene) {
     const asset={item,template,center,size,locations:[]};
     byKey.set(item.key,asset);
     for(const [i,[x,y,z,angle,scale=1]] of item.places.entries()){
-      const matrix=compose(new T.Matrix4(),x,y,z,angle*DEG);
+      const p=plan.pose({x,y,z,angle:angle*DEG});
+      const matrix=compose(new T.Matrix4(),p.x,p.y,z,p.angle);
       if(scale!==1)matrix.scale(new T.Vector3(scale,scale,scale));
-      const placed={asset,index:i,matrix,joints:[],parts:[],pose:null};
+      const placed={asset,index:i,stage:construction.stage.get(item.key+'/'+i)??0,built:true,matrix,joints:[],parts:[],pose:null};
       asset.locations.push(placed);
       template.traverse(node=>{
         if(!node.isMesh)return;
@@ -79,7 +62,9 @@ export function borough(model,scene) {
     for(const p of live){
       const item=p.asset.item;
       const clock=item.service&&traffic.clockFor(item,p.index,t);
-      const pose=clock?transportPose(item,clock.time,p.index):null;
+      if(!p.built)continue;
+      const routePose=clock?transportPose(item,clock.time,p.index):null;
+      const pose=routePose?plan.pose(routePose):null;
       if(pose&&clock.yielding)pose.yielding=true;
       p.pose=pose;
       if(pose)compose(p.matrix,pose.x,pose.y,pose.z,pose.angle);
@@ -103,6 +88,12 @@ export function borough(model,scene) {
     ray.far=Infinity;
     if(!occluded)return owners.get(hit.object)?.[hit.batchId];
   }
-  return {assets:byKey,update,pick,worldCenter:(p,out)=>out.copy(p.asset.center).applyMatrix4(p.matrix)};
+  function stage(step){
+    for(const asset of byKey.values())for(const p of asset.locations){
+      p.built=p.stage<=step;
+      for(const part of p.parts)part.batch.setVisibleAt(part.id,p.built&&p.pose?.visible!==false);
+    }
+  }
+  return {assets:byKey,update,pick,stage,worldCenter:(p,out)=>out.copy(p.asset.center).applyMatrix4(p.matrix)};
 }
 

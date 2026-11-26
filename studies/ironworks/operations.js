@@ -1,24 +1,23 @@
 import * as T from 'three';
-import {mineralPose} from './region-traffic.js';
-import {commuterX} from './services.js';
+import {mainPose,passengerPose} from './rail-circuits.js';
 
 const clamp = T.MathUtils.clamp;
 const smooth = t => { const f=clamp(t,0,1); return f*f*(3-2*f); };
 const railHeight = .76;
-export const mainEngineX = t => 102*Math.sin(t*.036+.08);
+const shuntLength=14.1;
 
-function freightCycle(time) {
+function freightCycle(time,loadHeight=.63) {
   const cycle=Math.floor(time/52), t=time-cycle*52;
   const arrival=smooth(t/15), departure=smooth((t-34)/15);
-  const x=-44+38.55*(arrival-departure);
+  const x=-34+28.55*(arrival-departure);
   const fromY=cycle%2 ? -10 : -5, toY=cycle%2 ? -5 : -10;
   const move=smooth((t-22)/6), lift=smooth((t-19)/3)-smooth((t-28)/3);
   const y=T.MathUtils.lerp(fromY,toY,move);
-  const baseZ=T.MathUtils.lerp(fromY===-10 ? 2.01 : .82,toY===-10 ? 2.01 : .82,move);
+  const baseZ=T.MathUtils.lerp(fromY===-10 ? railHeight+1.16 : .82,toY===-10 ? railHeight+1.16 : .82,move);
   const carrying=t>=19 && t<=31;
   const attached=cycle%2 ? t<19 : t>31;
   const cargoX=attached ? x-7.05 : -12.5;
-  return {x, cargoX, y, cargoZ:baseZ+lift*2.12, hookZ:baseZ+.63+lift*2.12+
+  return {x, westbound:t>=32, cargoX, y, cargoZ:baseZ+lift*2.12, hookZ:baseZ+loadHeight+lift*2.12+
     (carrying?0:3.6*(t<19?1-smooth((t-16)/3):smooth((t-31)/3)))};
 }
 
@@ -43,8 +42,9 @@ function instancedPart(template, count, scene) {
   };
 }
 
-export function operate(model,scene) {
-  const counts={Locomotive:4,DriverWheelset:12,CouplingRods:4,CoalWagon:10,PlateWagon:3,SteelBundle:3,YardWorker:16};
+export function operate(model,scene,rail) {
+  const {mineralPose,cargo}=rail;
+  const counts={Locomotive:5,DriverWheelset:15,CouplingRods:5,CoalWagon:6,PlateWagon:7};
   const draw={};
   for (const [key,n] of Object.entries(counts)) {
     const template=model.getObjectByName(key);
@@ -52,6 +52,30 @@ export function operate(model,scene) {
     draw[key]=instancedPart(template,n,scene);
     template.removeFromParent();
   }
+  // The shunting crane and the regional flatcars handle the same stock
+  // as the central yard. Normalize the catalog model to the wagon deck.
+  model.getObjectByName('SteelBundle').removeFromParent();
+  const load=model.getObjectByName('IW_'+cargo).clone(true),holder=new T.Group();
+  const bounds=new T.Box3().setFromObject(load,true);
+  const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+  const fit=Math.min(5.0/size.x,1.88/size.z,1.8/size.y);
+  load.position.sub(new T.Vector3(center.x,bounds.min.y,center.z));
+  holder.add(load);holder.scale.setScalar(fit);
+  if(cargo==='coke'){
+    // A steel skip keeps loose coke together during crane transfers.
+    const steel=new T.MeshStandardMaterial({color:0x4f5354,metalness:.5,roughness:.7});
+    const w=size.x+.14,d=size.z+.14,h=size.y*.55,wall=.065;
+    const plate=(x,y,z,width,height,depth)=>{
+      const part=new T.Mesh(new T.BoxGeometry(width,height,depth),steel);
+      part.position.set(x,y,z);holder.add(part);
+    };
+    plate(0,wall/2,0,w,wall,d);
+    for(const sign of [-1,1]){
+      plate(sign*(w-wall)/2,h/2,0,wall,h,d);
+      plate(0,h/2,sign*(d-wall)/2,w,h,wall);
+    }
+  }
+  const drawLoad=instancedPart(holder,7,scene);
   const carrier=new T.Mesh(new T.BoxGeometry(1.45,.48,1.07),new T.MeshStandardMaterial({color:0x987046,metalness:.45,roughness:.58}));
   const rope=new T.Mesh(new T.BoxGeometry(.048,1,.048),new T.MeshStandardMaterial({color:0x363d3f}));
   const hook=new T.Mesh(new T.TorusGeometry(.19,.054,7,14,Math.PI*1.7),new T.MeshStandardMaterial({color:0xb98f50,metalness:.55,roughness:.44}));
@@ -61,53 +85,54 @@ export function operate(model,scene) {
     dummy.position.set(x,z,-y);dummy.rotation.set(0,heading,spin,'YXZ');dummy.updateMatrix();
     return dummy.matrix;
   }
-  const paths=[
-    [-40,-3.4,-18,-3.4],[-8,-4,-2,-4],[28,-5,29,10],[28,17,25,18],
-    [-53,32.5,-35,32.5],[-8,42.5,4,42.5],[-20,43,-31,43],[-3,1,1,1],
-    [30,3,32,-1],[-30,-3.5,-36,-3.5],[20,32,12,32],[-16,53,-29,53],
-    [65,7,70,7],[-60,0,-65,-2],[-12,31,0,31],[17,1,22,1],
-  ];
-  return time=>{
-    const main=mainEngineX(time), transfer=freightCycle(time+18);
-    const engines=[[main,-19],[transfer.x,-10],[commuterX(time),-23]];
-    engines.forEach(([x,y],i)=>{
-      draw.Locomotive(i,pose(x,railHeight,y));
-      const angle=-x/.76;
-      for(let j=0;j<3;j++) draw.DriverWheelset(i*3+j,pose(x-.35+(j-1)*1.64,railHeight+.76,y,angle));
-      draw.CouplingRods(i,pose(x-.35+.36*Math.cos(angle),railHeight+.76+.36*Math.sin(angle),y));
-    });
-    const loco=mineralPose(time),spin=-loco.distance/.76,c=Math.cos(loco.angle),s=Math.sin(loco.angle);
-    function along(dx,dz,turn=0){
-      return pose(loco.x+c*dx,loco.z+dz,loco.y+s*dx,turn,loco.angle);
+  function engine(index,p){
+    const c=Math.cos(p.angle),s=Math.sin(p.angle),spin=-p.distance/.76;
+    const along=(offset,height,roll=0)=>pose(p.x+offset*c,p.z+height,p.y+offset*s,roll,p.angle);
+    draw.Locomotive(index,along(0,0));
+    for(let j=0;j<3;j++)draw.DriverWheelset(index*3+j,along(-.35+(j-1)*1.64,.76,spin));
+    draw.CouplingRods(index,along(-.35+.36*Math.cos(spin),.76+.36*Math.sin(spin)));
+  }
+  const carriage=(p,height=0)=>pose(p.x,p.z+height,p.y,0,p.angle);
+  const hidden=new T.Matrix4().makeScale(0,0,0);
+  return (time,mineralReady=true)=>{
+    const transfer=freightCycle(time+18,size.y*fit);
+    engine(0,mainPose(time));engine(2,passengerPose(time));
+    if(mineralReady)engine(1,mineralPose(time));
+    else{
+      draw.Locomotive(1,hidden);draw.CouplingRods(1,hidden);
+      for(let i=3;i<6;i++)draw.DriverWheelset(i,hidden);
     }
-    draw.Locomotive(3,along(0,0));
-    for(let i=0;i<3;i++)draw.DriverWheelset(9+i,along(-.35+(i-1)*1.64,.76,spin));
-    draw.CouplingRods(3,along(-.35+.36*Math.cos(spin),.76+.36*Math.sin(spin)));
+    engine(3,shunter(transfer,false));engine(4,shunter(transfer,true));
     for(let i=0;i<4;i++){
-      const w=mineralPose(time,7.05+i*5.92);
-      draw.CoalWagon(6+i,pose(w.x,w.z,w.y,0,w.angle));
+      const behind=7.05+i*5.92;
+      draw.CoalWagon(i,carriage(mainPose(time,behind)));
+      const p=mineralReady?mineralPose(time,behind):null;
+      draw.PlateWagon(i+3,p?carriage(p):hidden);
+      drawLoad(i+3,p?carriage(p,1.16):hidden);
     }
-    for(let i=0;i<4;i++) draw.CoalWagon(i,pose(main-7.05-i*5.92,railHeight,-19));
     draw.CoalWagon(4,pose(-31,railHeight,-14.2));
     draw.CoalWagon(5,pose(-37,railHeight,-14.2));
     for(let i=0;i<2;i++) {
-      const x=main-7.05-(i+4)*5.92;
-      draw.PlateWagon(i,pose(x,railHeight,-19));
-      draw.SteelBundle(i,pose(x,2.01,-19));
+      const p=mainPose(time,7.05+(i+4)*5.92);
+      draw.PlateWagon(i,carriage(p));
+      drawLoad(i,carriage(p,1.16));
     }
     draw.PlateWagon(2,pose(transfer.x-7.05,railHeight,-10));
-    draw.SteelBundle(2,pose(transfer.cargoX,transfer.cargoZ,transfer.y));
+    drawLoad(2,pose(transfer.cargoX,transfer.cargoZ,transfer.y));
     carrier.position.set(-12.5,7.86,-transfer.y);
     rope.position.set(-12.5,(7.65+transfer.hookZ)/2,-transfer.y);
     rope.scale.y=7.65-transfer.hookZ;
     hook.position.set(-12.5,transfer.hookZ+.12,-transfer.y);
-    paths.forEach(([a,b,c,d],i)=>{
-      const t=time*.052+i*.91, f=(1-Math.cos(t))/2;
-      const x=T.MathUtils.lerp(a,c,f),y=T.MathUtils.lerp(b,d,f);
-      const z=(y>39 && y<60 && x<16?2.54:.17)+.026*Math.abs(Math.sin(time*4.2+i));
-      draw.YardWorker(i,pose(x,z,y,0,Math.atan2(c-a,-(d-b))+(Math.sin(t)<0?Math.PI:0)));
-    });
   };
 }
 
-export function shuntStackX(time) { return freightCycle(time+18).x+2.62; }
+function shunter(transfer,west){
+  const x=transfer.x-(west?shuntLength:0);
+  return {x,y:-10,z:railHeight,angle:west?Math.PI:0,distance:west?-x:x};
+}
+
+// A locomotive at either end keeps the flat wagon under the crane on this blind siding.
+export function activeShunter(time){
+  const transfer=freightCycle(time+18);
+  return shunter(transfer,transfer.westbound);
+}

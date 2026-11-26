@@ -121,17 +121,76 @@ export function bikeModel(){
   }
   return finish();
 }
-export function ferryModel(){
-  const {part,finish}=model();
-  for(const s of [-1,1]){
-    part(s*1.20,.28,0,.78,.81,8.2,'#347b86');
-    part(s*1.20,.32,4.04,.71,.67,1.37,'#508f98',head);
+const boatOutline=new T.Shape();
+boatOutline.moveTo(0,-.50);
+boatOutline.quadraticCurveTo(.43,-.38,.47,-.12);
+boatOutline.lineTo(.47,.40);boatOutline.quadraticCurveTo(.44,.49,.34,.49);
+boatOutline.lineTo(-.34,.49);boatOutline.quadraticCurveTo(-.44,.49,-.47,.40);
+boatOutline.lineTo(-.47,-.12);boatOutline.quadraticCurveTo(-.43,-.38,0,-.50);
+const monohull=new T.ExtrudeGeometry(boatOutline,{depth:.70,bevelEnabled:true,bevelSize:.025,bevelThickness:.14,bevelSegments:1,curveSegments:5}).rotateX(-Math.PI/2);
+const lifeRing=new T.TorusGeometry(.29,.083,6,14).rotateY(Math.PI/2);
+function ferryRails(rod,width,deck,tip){
+  for(const side of [-1,1]){
+    const tail=xyz(side*width,deck+.39,tip-1.35),bow=xyz(side*.13,deck+.39,tip);
+    rod(tail,bow,.044,cream);
+    for(const u of [0,.55,1]){
+      const post=tail.clone().lerp(bow,u);
+      rod(xyz(post.x,deck,post.z),post,.048,cream);
+    }
   }
-  part(0,.88,0,3.48,.49,7.8,cream);
+}
+export function ferryModel(design='catamaran'){
+  const {part,rod,finish}=model();
+  if(design==='sunDeck'){
+    part(0,-.09,0,3.46,1.06,8.36,'#485f67',monohull);
+    part(0,.70,0,3.46,.19,8.35,'#dfd7bc',monohull);
+    part(0,1.29,-.45,2.76,1.06,6.32,cream);
+    part(0,1.46,-.45,2.81,.56,6.18,'#5b7884');
+    for(let i=-2;i<=2;i++)part(0,1.46,i*1.13-.47,2.85,.58,.12,cream);
+    part(0,1.91,-.40,3.12,.15,6.58,'#a98b66');
+    part(0,2.43,1.67,2.16,.98,1.76,cream);
+    part(0,2.58,1.69,2.20,.43,1.77,glass);
+    part(0,2.95,1.66,2.32,.15,1.97,cream);
+    for(const side of [-1,1]){
+      for(let j=0;j<5;j++)part(side*1.38,2.23,-3.45+j*1.15,.075,.63,.075,cream);
+      part(side*1.38,2.53,-1.15,.09,.085,4.74,cream);
+      for(let j=0;j<3;j++)part(side*.75,2.12,-2.72+j*1.02,.83,.34,.41,'#b68058');
+      part(side*1.41,1.39,1.20,1,1,1,'#d97a51',lifeRing);
+      part(side*1.11,2.69,2.43,.10,.10,.20,side>0?'#719d78':'#be755c');
+    }
+    ferryRails(rod,1.12,.87,3.78);
+    rod(xyz(0,2.98,1.16),xyz(0,3.56,1.03),.07,alloyMetal);
+    return finish();
+  }
+  if(design==='launch'){
+    part(0,-.055,0,2.67,.83,8.03,'#ae654d',monohull);
+    part(0,.56,0,2.68,.20,8.02,cream,monohull);
+    part(0,1.04,-.44,2.15,.84,5.33,'#689093',face);
+    part(0,1.48,-.75,2.15,.17,4.13,cream);
+    for(const side of [-1,1]){
+      for(let i=-2;i<=1;i++)part(side*.96,1.16,i*.86,.10,.53,.11,cream,box,0,-.22);
+      rod(xyz(side*.94,.69,2.02),xyz(side*.66,1.00,3.15),.06,cream);
+      rod(xyz(side*.89,.75,-2.45),xyz(side*.89,1.44,-2.61),.064,alloyMetal);
+    }
+    part(0,1.10,1.36,1.77,.55,.08,glass,box,0,-.44);
+    part(0,1.12,1.39,.065,.59,.10,cream,box,0,-.44);
+    for(let i=0;i<3;i++)part(0,.84,-2.10-i*.48,1.55,.22,.28,'#aa825e');
+    return finish();
+  }
+  for(const s of [-1,1]){
+    part(s*1.19,-.10,0,1.00,1.02,8.33,'#367984',monohull);
+    part(s*1.19,.67,0,1.02,.15,8.28,cream,monohull);
+  }
+  part(0,.78,-.02,3.42,.31,7.90,cream,monohull);
   part(0,1.56,-.28,3.06,.97,5.8,glass);part(0,2.09,-.28,3.28,.19,6.1,cream);
   for(let i=-2;i<=2;i++)part(0,1.58,i*1.10,3.10,.93,.12,cream);
   part(0,2.41,.75,2.38,.56,2.55,'#5f9199');part(0,2.75,.75,2.48,.16,2.65,cream);
-  for(const s of [-1,1])part(s*1.51,1.83,-.32,.12,.30,.63,'#d97945');
+  for(const s of [-1,1]){
+    part(s*1.57,1.52,-.33,1,1,1,'#d97945',lifeRing);
+    part(s*1.14,2.49,1.96,.10,.12,.15,s>0?'#719d78':'#be755c');
+  }
+  ferryRails(rod,1.03,1.02,3.48);
+  part(0,2.93,.58,.09,.39,.09,alloyMetal);part(0,3.12,.58,.73,.10,.14,cream);
   return finish();
 }
 export function trainModel(line,end=0){

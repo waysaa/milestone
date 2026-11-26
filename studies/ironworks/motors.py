@@ -138,7 +138,7 @@ def motor(m,kind,paint,label):
             elif kind=='beer':
                 for xx in (-.62,.25):
                     for yy in (-.4,.4):m.lathe(bodyx+xx,yy,[(deck+.27,.30),(deck+.67,.36),(deck+1,.3)],'wood',12)
-            else:m.lathe(bodyx,0,[(deck+.29,.82),(deck+.98,.51),(deck+1.13,.17)],'coal',10)
+            elif kind=='tipper':m.lathe(bodyx,0,[(deck+.29,.82),(deck+.98,.51),(deck+1.13,.17)],'coal',10)
         elif kind=='tanker':
             m.tube((bodyx-bodyl*.52,0,deck+.82),(bodyx+bodyl*.52,0,deck+.82),.68,'zinc',n=22)
             for dx in (-.66,.66):m.tube((bodyx+dx,0,deck+.82),(bodyx+dx+.08,0,deck+.82),.705,'iron',n=22)

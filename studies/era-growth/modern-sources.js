@@ -2,6 +2,8 @@
 export const modernSources = [
   ['residential-architecture.js','home','orchardCottage:果园石板小屋 longhouse:木廊长屋 barnHome:折顶谷仓住宅 porchHouse:围廊平房 gablePair:错层双拼住宅 poolVilla:泳池叠层别墅 patioVilla:内院廊架别墅 butterflyVilla:蝶形屋顶别墅 hipVilla:四坡顶花园别墅 rowHouses:砖砌联排住宅 galleryFlats:退台外廊公寓'],
   ['residential-architecture.js','civic','orchard:社区果园 allotment:居民菜圃 villageGreen:村口休憩亭 rainGarden:雨水花园 pergolaCourt:藤架庭园'],
+  ['residential-architecture.js','home','gableRow:山墙里弄 courtFlats:双翼庭院公寓 lanternLofts:天窗阁楼公寓'],
+  ['districts.js','civic','musicLawn:草坪音乐台 waterGarden:睡莲庭园'],
   ['districts.js','home','house:独立小屋 tiledVilla:瓦顶别墅 midrise:临街公寓 shorelineApartments:岸线公寓'],
   ['city-architecture.js','home','mewsHouse:里巷排屋 brickCourt:砖砌院宅 oceanFlats:海景公寓 workshopLofts:工坊公寓'],
   ['districts.js','trade','terraceHotel:梯台旅馆 pavilionHotel:庭阁酒店'],
@@ -17,6 +19,8 @@ export const modernSources = [
   ['mainland.js','access','airport:机场 passengerStation:中央客站 railYard:铁路编组场'],
   ['road-vehicles.js','transport','sedan:轿车 hatch:两厢车 wagon:旅行车 suv:运动型车 mpv:多用途车 pickup:皮卡'],
   ['mobile-models.js','transport','bikeModel:自行车 ferryModel:渡轮 trainModel:地铁 feederModel:支线船 intercityModel:城际列车'],
+  ['mobile-models.js','transport','catamaran:双体通勤渡轮 sunDeck:露台观景渡轮 launch:单层快艇'],
+  ['bay.js','transport','sloop:单桅帆船 cabinCruiser:舱式游艇 dayCat:双体帆船 runabout:敞篷汽艇'],
   ['landmarks.py','landmark','waterfront.1:潮汐塔 waterfront.2:电视塔 waterfront.3:滨海音乐厅 harbor-light:岬角灯站'],
   ['planting.js','scenery','tree:街树 palm:棕榈'],
   ['mobile-models.js','resident','commuter:通勤者 shopper:购物居民 student:学生 jogger:慢跑者 worker:工人'],

@@ -1,4 +1,6 @@
-import {connectSceneMenu} from '../creek-hamlet/source/scene-menu.js';
+import {connectSceneMenu,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
+import {settlementStops} from '../creek-hamlet/source/growth-stops.js';
+import {ancientTradition} from './ancient-catalog.js';
 import {shoreNames} from './plain-survey.js';
 import {settlementScene} from './scene.js';
 import {constructionLots} from './construction.js';
@@ -11,17 +13,20 @@ const $=id=>document.getElementById(id),query=new URL(location.href).searchParam
 const ownSeed=crypto.getRandomValues(new Uint32Array(1))[0];
 const previews=new Map();
 const era=towns[Object.hasOwn(towns,query.get('era'))?query.get('era'):'ancient'],byId=era.assets;
+const seeds=era.id==='medieval'?[[137,'河口海港'],[894,'沿河商镇'],[2,'河桥市镇'],[2701,'湖畔商镇']]:
+  [[0,'河畔谷作村'],[894,'滨海木作村'],[2701,'湖畔苇编村']];
 const developer=import.meta.env.DEV&&query.get('develop')==='1';
-let explicit=false,land='',viewKey='',streetChoices=[];
-const streets=[['market','市集'],['garden-riverside','河畔花园'],['garden-cloister','修院药草园'],['skyline','石桥与天际线'],['01-town-hall','市政广场'],['02-gatehouse','城门'],['item-128','商队货栈'],['item-087','河港码头']];
-let town,seed,step=0,request=0,busy=false;
+let explicit=false,land='',viewKey='',streetChoices=[],milestones=[];
+const streets=[['homes','住宅街'],['transport','水陆运输'],['market','市集'],['garden-riverside','河畔花园'],['garden-cloister','修院药草园'],['skyline','石桥与天际线'],['01-town-hall','市政广场'],['02-gatehouse','城门'],['item-128','商队货栈'],['item-087','河港码头']];
+let town,seed,step=0,request=0,busy=false,rendered=false;
 
 function inspect(e){
   $('inspector').hidden=!e;
   if(!e)return;
   $('kind').textContent=groupNames[e.group];
   $('item').textContent=byId.get(e.asset).name;
-  $('where').textContent=e.activity??(e.id===town.plan.order[0]?'随先行居民抵达':'第 '+town.plan.order.indexOf(e.id)+' 次建设');
+  const index=town.plan.order.indexOf(e.id);
+  $('where').textContent=e.activity??(index===0?'随先行居民抵达':index>0?'建设序列第 '+(index+1)+' 项':'');
 }
 let scene,retry;
 let syncMenu=()=>{};
@@ -35,28 +40,37 @@ async function display(at){
   try{
     await scene.show(town.plan,next);
     if(generation!==request)return;
-    step=next;
+    step=next;rendered=true;
     const visible=constructionLots(town.plan).slice(0,step+1),assets=new Set(visible.map(e=>e.asset));
-    streetChoices=streets.filter(([key])=>key==='market'?visible.some(e=>e.group==='trade'):key==='skyline'?assets.has('01-town-hall'):assets.has(key));
+    const visibleGroups=new Set(visible.map(e=>e.group));
+    const streetGroups={market:'trade',homes:'home',transport:'transport'};
+    streetChoices=streets.filter(([key])=>streetGroups[key]?visibleGroups.has(streetGroups[key]):assets.has(key==='skyline'?'01-town-hall':key));
     $('loading').hidden=true;
     const url=new URL(location.href);if(explicit)url.searchParams.set('seed',String(seed));else url.searchParams.delete('seed');if(query.has('step')&&explicit)url.searchParams.set('step',String(step));else url.searchParams.delete('step');history.replaceState(null,'',url);
-    parent.postMessage({type:'era-location',townName:era.id==='medieval'?town.plan.layout:era.name,seed:explicit?seed:null,step:url.searchParams.get('step')},location.origin);
+    const townName=era.id==='medieval'?town.plan.layout:era.name;
+    $('valley').setAttribute('aria-label','可旋转的三维'+townName);
+    parent.postMessage({type:'era-location',townName,seed:explicit?seed:null,step:url.searchParams.get('step')},location.origin);
     return true;
-  }catch(e){if(generation===request)failed(e);}
+  }catch(e){if(generation===request){rendered=false;failed(e);}}
   finally{if(generation===request){busy=false;syncMenu();}}
 }
 async function changeSeed(choice,at){
   ++request;retry=()=>changeSeed(choice,at);$('retry').hidden=true;busy=true;viewKey='';
   const nextSeed=choice==='own'?ownSeed:Number(choice);
-  if(!previews.has(nextSeed))previews.set(nextSeed,{plan:era.generate(nextSeed),step:0});
+  const visit=sceneVisit(nextSeed);
+  if(!previews.has(nextSeed))previews.set(nextSeed,{plan:era.generate(nextSeed),step:visit?.progress??0});
   const state=previews.get(nextSeed);
-  seed=nextSeed;town=state;
+  seed=nextSeed;town=state;milestones=settlementStops(constructionLots(town.plan),byId);
   const {water,ridge}=state.plan.terrain.plain;
-  land=[shoreNames[water],ridge?'镇外有山':'开阔原野',state.plan.layout].join(' · ');
+  const place=era.id==='ancient'?ancientTradition(seed).name:state.plan.layout;
+  land=[place,shoreNames[water],ridge?'镇外有山':'开阔原野',era.id==='ancient'?state.plan.layout:null].filter(Boolean).join(' · ');
   const initial=at==='full'?town.plan.order.length-1:at??town.step;
   if(await display(initial)){
     viewKey=scene.state().atFar?'overview':'camp';
-    const camera=query.get('camera');if(camera&&streetChoices.some(([key])=>key===camera)){scene.streetView(camera);viewKey=camera;syncMenu();}
+    const camera=query.get('camera')??visit?.view;
+    if(camera==='overview'){scene.overview();viewKey=camera;}
+    if(camera==='camp'){scene.opening();viewKey=camera;}
+    if(camera&&streetChoices.some(([key])=>key===camera)){scene.streetView(camera);viewKey=camera;syncMenu();}
   }
 }
 async function advance(){
@@ -76,26 +90,41 @@ async function start(){
   const raw=query.get('seed');
   explicit=raw!==null&&/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff;
   const at=query.get('step');
-  await changeSeed(explicit?raw:'own',at==='full'?'full':at!==null&&/^\d+$/.test(at)?Number(at):undefined);
+  const visit=sceneVisit(raw);
+  await changeSeed(explicit?raw:visit?.seed??'own',at==='full'?'full':at!==null&&/^\d+$/.test(at)?Number(at):visit?.step);
   syncMenu=connectSceneMenu(()=>({
-    views:[['overview','全镇'],['camp',era.opening],...streetChoices],view:viewKey,
-    actions:[['locate','定位本步元素']],
-    build:{seed,step,max:town.plan.order.length-1,progress:town.step,develop:developer,busy,land,nextLabel:step<town.step?'查看下一步':step>town.step?'回到建设进度':'建设下一项',
+    views:rendered?[['overview',era.overview],['camp',era.opening],...streetChoices]:[],view:viewKey,
+    actions:rendered?[['locate','定位本步元素']]:[],
+    build:{seed,seeds,step,milestones,max:town.plan.order.length-1,progress:town.step,develop:developer,busy:busy||!rendered,land,nextLabel:step<town.step?'查看下一步':step>town.step?'回到建设进度':'建设下一项',
       event:step?byId.get(constructionLots(town.plan)[step].asset).name:'一人一犬'}
   }),async(action,value)=>{
-    if(action==='hour'){scene.jump(value);return;}
+    if(action==='hour'){if(rendered)scene.jump(value);return;}
     if(busy)return;
     if(action==='view'){viewKey=value;if(value==='overview')scene.overview();else if(value==='camp')scene.opening();else scene.streetView(value);}
     if(action==='seed'||action==='changeSeed'){
       explicit=true;
       const n=action==='seed'?Number(value):crypto.getRandomValues(new Uint32Array(1))[0];
-      await changeSeed(String(n));
+      if(n===seed)return;
+      const previousView=viewKey;
+      const at=step===town.step?undefined:step===town.plan.order.length-1?'full':step;
+      await changeSeed(String(n),at);
+      if(streetChoices.some(([key])=>key===previousView)){scene.streetView(previousView);viewKey=previousView;}
+      else if(previousView==='camp'){scene.opening();viewKey='camp';}
+      else if(previousView==='overview'||at!=null){scene.comparison();viewKey='overview';}
     }
     if(action==='step'||action==='stage'){if(await display(Number(value))&&action==='stage'){scene.comparison();viewKey='overview';}}
+    if(action==='milestone'&&await display(Number(value))){
+      const lot=constructionLots(town.plan)[step];
+      if(step===0){scene.opening();viewKey='camp';}
+      else{
+        const view={home:'homes',transport:'transport'}[lot.group]??lot.asset;
+        scene.streetView(view,lot);scene.select(lot);viewKey='';
+      }
+    }
     if(action==='master'){if(await display(town.plan.order.length-1)){scene.comparison();viewKey='overview';}}
     if(action==='resume'){if(await display(town.step)&&town.step===0){scene.opening();viewKey='camp';}}
     if(action==='next')await advance();
     if(action==='locate')scene.select(constructionLots(town.plan)[step],true);
-  });
+  },scene.clockState);
 }
 if(Object.hasOwn(towns,query.get('era')??'ancient'))start().catch(failed);

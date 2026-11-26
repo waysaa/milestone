@@ -3,7 +3,7 @@ import * as T from 'three';
 import {readClock as read,saveClock as save,clockCalendar as portCalendar,clockLabel} from '../../creek-hamlet/source/simulation-clock.js';
 export {jumpTo,clockCalendar as portCalendar} from '../../creek-hamlet/source/simulation-clock.js';
 const storage=null;
-export const readClock=()=>read(storage);
+export const readClock=initial=>read(storage,initial);
 export const saveClock=state=>save(storage,state);
 const keyframes=[
   [0,0x35466b,0x535e78,0x314762,0x334e62,0xa7b8de,.28,.74],

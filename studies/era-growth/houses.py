@@ -1,4 +1,4 @@
-"""Bake 21 primitive homes, each with an authored plan, roof construction and entrance."""
+"""Bake primitive homes, each with an authored plan, roof construction and entrance."""
 from pathlib import Path
 import bpy, json, math, random
 from mathutils import Vector
@@ -28,6 +28,9 @@ DESIGNS=[
  ('ridge-fork','分叉长脊屋','gable','clay',3.5,4.2,1.36,'endroom'),
  ('brush-pocket','围篱半坡居','lean','bark',3.3,2.8,1.44,'windbreak'),
  ('moss-cap','青苔石脚居','turf','stone',3.2,2.8,1.34,'porch'),
+ ('smoke-flap','束杆开烟帐','hide-cone','hide',3.4,3.4,3.4,'seam'),
+ ('reed-saddle','双翘苇篷居','saddle','reed',3.0,4.3,2.4,'ribs'),
+ ('earth-roof','梯台土顶院','terrace','clay',3.8,3.4,1.7,'ladder'),
 ]
 # Use the original hamlet's sRGB palette, converted to linear vertex colours for glTF.
 def linear(hex_color):
@@ -116,6 +119,91 @@ def build(x,y,w,d,base,h,roof,wall):
     for s in [-1,1]:beam((x+s*.43,yf,base),(x+s*.43,yf,z),.081)
     beam((x-.52,yf,z),(x+.52,yf,z),.085)
     return yf
+def hide_lodge(w,d,h):
+    # Tip poles cross above an open smoke vent; unequal hide panels overlap at the door.
+    def point(i,r,z):
+        angle=-pi/2+2*pi*i/14
+        return (w*.5*r*cos(angle),d*.5*r*sin(angle),z)
+    for i in range(14):
+        foot=point(i,1,.035)
+        tip=point(i+7,.13,h+.34+(i%3)*.10)
+        beam(foot,tip,.048)
+        if i in (0,13):continue
+        for lo,hi in [(0,.42),(.42,.74),(.74,1)]:
+            def panel(k,t):return point(k,1.03-.87*t,.06+(h-.62)*t)
+            face([panel(i,lo),panel(i+1,lo),panel(i+1,hi),panel(i,hi)],'pale-hide' if (i+int(hi*4))%5 else 'hide')
+        beam(point(i,1.02,.07),point(i,.155,h-.56),.023,'bind')
+    for sign in (-1,1):
+        peak=(sign*.58,-.57,h-.09)
+        face([(0,-.34,h-.58),peak,(sign*.29,-.68,h-1.06)],'hide')
+        beam((sign*.30,-1.50,.02),peak,.036)
+    face([(-.54,-1.46,.05),(.38,-1.51,.06),(.12,-.85,1.62)],'hide')
+
+def reed_saddle(w,d,h):
+    # Bent ribs support a mat roof that sweeps up at both ends above a lower middle bay.
+    def arch(j,k):
+        a=k*pi/14
+        y=d*(j/12-.5)
+        return (w*.51*cos(a),y,.18+(h+.72*(2*y/d)**2)*sin(a))
+    for j in range(12):
+        for k in range(14):
+            face([arch(j,k),arch(j,k+1),arch(j+1,k+1),arch(j+1,k)],'reed' if j%3 else 'sedge')
+        if j%2==0:
+            for k in range(14):beam(arch(j,k),arch(j,k+1),.046,'bind')
+        beam(arch(j,7),arch(j+1,7),.085,'wood')
+    for j in [0,12]:
+        for k in range(14):
+            a,b=arch(j,k),arch(j,k+1)
+            if j and 5<=k<9:continue
+            if j==0 and 5<=k<9:
+                face([a,b,(b[0],b[1],1.28),(a[0],a[1],1.28)],'wattle')
+            else:face([a,b,(b[0],b[1],.06),(a[0],a[1],.06)],'wattle')
+            beam(a,b,.061,'wood')
+    for side in [-1,1]:
+        for j in range(5):
+            y=-d*.47+j*d*.23
+            beam((side*w*.52,y,.02),(side*w*.52,y,.52),.06)
+        beam((side*w*.52,-d*.52,.35),(side*w*.52,d*.52,.35),.046,'bind')
+
+def earth_terrace(w,d,h):
+    def tier(x,y,width,depth,base,top,wall):
+        rim=[(x+width*.5*s,y+depth*.5*t) for s,t in [(-1,-1),(1,-1),(1,1),(-1,1)]]
+        face([(*p,top) for p in rim],'sod')
+        for i,p in enumerate(rim):
+            q=rim[(i+1)%4]
+            face([(*p,base),(*q,base),(*q,top),(*p,top)],wall)
+            beam((*p,top-.09),(*q,top-.09),.072,'log')
+            # Exposed courses and joist ends break up a long adobe wall at street scale.
+            for level in (.16,.40,.67,.90):
+                z=base+(top-base)*level
+                beam((*p,z),(*q,z),.025,'earth')
+            for j in range(7):
+                t=(j+.5)/7
+                px=p[0]+(q[0]-p[0])*t;py=p[1]+(q[1]-p[1])*t
+                length=math.dist(p,q)
+                dx=.12*(q[1]-p[1])/length;dy=.12*(p[0]-q[0])/length
+                beam((px,py,top-.20),(px+dx,py+dy,top-.20),.077,'dark')
+    tier(0,0,w,d,.035,h,'clay')
+    tier(.36,.45,w*.69,d*.61,h,h+.86,'earth')
+    for i in range(6):
+        y=-d/2+.30+i*.20
+        beam((-w*.50,y,h+.04),(-w*.29,y,h+.04),.055,'reed')
+    yf=-d/2-.014
+    face([(-.47,yf,.05),(.36,yf,.05),(.36,yf,1.18),(-.47,yf,1.18)],'dark')
+    beam((-.58,yf,1.24),(.46,yf,1.24),.105)
+    for x in [.83,1.20]:beam((x,yf-.74,.03),(x,yf+.09,h+.24),.046)
+    for i in range(1,7):
+        u=i/7;y=yf-.74+.83*u
+        beam((.81,y,.03+(h+.21)*u),(1.22,y,.03+(h+.21)*u),.045,'bind')
+    for i in range(9):
+        x=-.56+i*.175
+        beam((x,-1.53,h+.05),(x-.04,-.96,h+.09),.082,'straw')
+    for side in (-1,1):
+        x=side*(w/2+.008)
+        face([(x,.11,.76),(x,.73,.76),(x,.73,1.27),(x,.11,1.27)],'dark')
+        beam((x,.08,1.31),(x,.76,1.31),.068)
+        beam((x,.40,.74),(x,.40,1.26),.028,'bind')
+
 def make(design):
     global verts,faces,paints,rng,house_key
     key,name,roof,wall,w,d,h,feature=design
@@ -130,7 +218,10 @@ def make(design):
         for i in range(4):
             y=-d*.56-(i+1)*.22; zz=lift*(1-(i+1)/5)
             beam((-.5,y,zz),(.5,y,zz),.13,'log')
-    if roof in ('twin','pair'):
+    if roof=='hide-cone':hide_lodge(w,d,h)
+    elif roof=='saddle':reed_saddle(w,d,h)
+    elif roof=='terrace':earth_terrace(w,d,h)
+    elif roof in ('twin','pair'):
         for j in [-1,1]:build(j*w*.265,j*.25,w*.49,d,lift,h*(1 if j==1 else .86),'gable' if roof=='twin' else 'cone',wall)
     else:build(0,0,w,d,lift,h,roof,wall)
     z=lift+h;yf=-d/2

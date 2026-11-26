@@ -87,7 +87,7 @@ test('city traffic queues, serves the stops and keeps circulating on both bridge
 import {railway,highway,airportRoad,gardenRoad,quayRoad,coastDrive,flightCycle,flightPose,intercityCycle,intercityDistance,stationDistance} from './regional-routes.js';
 import {surveyed,surveyFrame} from './survey.js';
 import {Mesh,Raycaster,Vector3} from 'three';
-import {vehicleModel,bikeModel} from './mobile-models.js';
+import {vehicleModel,bikeModel,ferryModel} from './mobile-models.js';
 import {roadNetwork,lanePosition,surveyBusStops} from './road-network.js';
 import {lanePoints,nearestOnStreet,onBlock,streetTypes,streetSample,surveyLine} from './borough-streets.js';
 
@@ -158,7 +158,7 @@ test('all road vehicle models are grounded, finite, and fit the traffic lane and
 
 import {airfieldPaving,pavementHeight} from './airfield.js';
 import {cyclistPose,cycleWidth,seasideCycle} from './regional-routes.js';
-import {constrainCityTarget,overviewTarget} from './camera-bounds.js';
+import {constrainCityTarget,overviewTarget,residentialCamera} from './camera-bounds.js';
 
 test('grounded flight positions lie on one continuous pavement including both runway exits',()=>{
   const tiles=airfieldPaving.map(polygon=>polygon.map(([x,z])=>({x,z})));
@@ -304,11 +304,24 @@ import {constructionStreets} from './construction-streets.js';
 
 test('modern seeds reserve dry parcels and open the road to each facility within its own construction step',()=>{
   const busStops=streetTraffic().busStops,counts=[],families=new Set(),towerKits=new Set(),foundTowers=new Set();
+  const founders=new Set(),finales=new Set(),fleets=new Set();
   for(let i=0;i<100;i++){
     const seed=Math.imul(i,2654435761)>>>0,plan=surveyModern(seed,busStops),roads=constructionStreets(plan);
     counts.push(plan.lots.length);families.add(modernFamily(seed));
     assert.equal(plan.lots.length,plan.stage.size);
-    assert.deepEqual(plan.lots.slice(0,2).map(l=>l.kind??l.id),['dog','mewsHouse']);
+    assert.equal(plan.lots[0].id,'dog');
+    const founder=plan.lots[1];
+    assert(residentialDesigns.has(founder.kind)&&!gardens.includes(founder.kind));
+    assert.deepEqual([founder.block.x,founder.block.z],plan.home);
+    const firstStreet=[...roads.links.values()].filter(link=>link.step===1);
+    assert.equal(firstStreet.length,1);
+    assert.equal(firstStreet[0].a.x,avenues[founder.block.i]);assert.equal(firstStreet[0].a.x,firstStreet[0].b.x);
+    founders.add(founder.kind);finales.add(plan.lots.at(-1).id);fleets.add(plan.ferries.join('/'));
+    assert.equal(new Set(plan.ferries).size,3);
+    assert.equal(new Set(plan.marina).size,4);
+    for(const design of ['gableRow','courtFlats','lanternLofts','musicLawn','waterGarden']){
+      assert(plan.lots.some(l=>l.design===design&&l.block&&l.name!==l.kind));
+    }
     assert(!plan.lots.some(l=>/道路|公路|步道|街道|高速/.test(l.name)));
     assert(plan.blocks.some(b=>b.region==='island'&&b.i===plan.district[0]&&b.j===plan.district[1]));
     assert(plan.lots.length>=760&&plan.lots.length<=840);
@@ -407,6 +420,39 @@ test('modern seeds reserve dry parcels and open the road to each facility within
   }
   assert.equal(families.size,3);assert(new Set(counts).size>5);
   assert(towerKits.size>50);assert.deepEqual(foundTowers,new Set(Object.keys(towerNames)));
+  assert.equal(founders.size,6);assert.equal(fleets.size,6);
+  assert.deepEqual(finales,new Set(['wheel','concert','tidal','broadcast']));
+});
+
+test('the three working ferries have distinct hulls inside the surveyed berth envelope',()=>{
+  const sizes=new Set();
+  for(const kind of ['launch','sunDeck','catamaran']){
+    const geometry=ferryModel(kind);geometry.computeBoundingBox();
+    const {x,y,z}=geometry.boundingBox.getSize(new Vector3());
+    assert(x<=3.50&&z<=9.0&&y>1.3,kind);
+    assert(geometry.boundingBox.min.y<=.01&&geometry.boundingBox.max.y>1);
+    sizes.add([x,y,z].join('/'));geometry.dispose();
+  }
+  assert.equal(sizes.size,3);
+});
+
+test('uncommissioned vehicles leave the lane, crossing and court queues when rewinding',()=>{
+  const roads=streetTraffic();
+  const edges=new Set(roads.cars.map(c=>c.edge));
+  roads.setOpen(()=>true,()=>false);
+  assert(roads.cars.every(c=>!c.active));
+  assert([...edges].every(e=>!e.cars.length&&!e.to.occupant));
+  const admissions=new Set(roads.cars.filter((c,i)=>i%8===0));
+  roads.setOpen(()=>true,c=>admissions.has(c));
+  for(let n=0;n<200;n++)roads.step(.1,n*.1);
+  assert(roads.cars.every(c=>c.active===admissions.has(c)));
+  roads.setOpen(()=>true,()=>true);
+  for(let n=200;n<250;n++)roads.step(.1,n*.1);
+  for(const edge of edges){
+    for(let i=1;i<edge.cars.length;i++)assert(edge.cars[i-1].d-edge.cars[i].d>=5.8-1e-6);
+  }
+  roads.setOpen(()=>false);
+  assert(roads.cars.every(c=>!c.active&&!c.edge.cars.includes(c)));
 });
 
 import {gardens,homeStyles,residentialDesigns} from './residential-plan.js';
@@ -591,6 +637,11 @@ test('residential rows face streets or passages, hold usable plots, and give the
     }
     for(const [view,ward] of [['village','village'],['villas','villas'],['homes','town']]){
       assert.equal(plan.metro.neighborhoodCenters[view].ward,ward);
+      const camera=residentialCamera(plan,plan.metro.neighborhoodCenters[view],view==='village'?market.block:null);
+      for(const ratio of [1.15,1.7,2.0]){
+        const [x,y,z]=camera.at.map((v,i)=>v+ratio*camera.offset[i]);
+        assert(plan.lots.filter(l=>l.block?.highrise).every(l=>y>79||Math.hypot(x-l.plot.x,z-l.plot.z)>11),'lens inside tower '+seed+'/'+view);
+      }
     }
   }
   assert(waterfronts>0,'sample exercises public waterfront access');

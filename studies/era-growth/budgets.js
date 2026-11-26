@@ -1,13 +1,13 @@
 // [available designs, selected designs, reference instances in a mature town]
 export const eras = ['ancient', 'medieval'];
 export const budgets = {
-  home:      [[28,15,31],[41,19,58]],
+  home:      [[31,15,31],[45,19,58]],
   garden:    [[26,12,25],[30,15,48]],
   industry:  [[50,24,36],[49,20,39]],
   trade:     [[24,14,19],[39,17,35]],
   civic:     [[16,8,10],[29,10,21]],
   access:    [[20,9,22],[31,13,30]],
-  transport: [[10,4,6],[22,8,12]],
+  transport: [[11,4,6],[24,8,12]],
   animal:    [[22,9,18],[18,7,10]],
   furniture: [[42,15,30],[50,18,44]],
   landmark:  [[20,3,3],[20,3,3]],

@@ -42,23 +42,12 @@ function instancedPart(template, count, scene) {
   };
 }
 
-export function operate(model,scene,rail) {
-  const {mineralPose,cargo}=rail;
-  const counts={Locomotive:5,DriverWheelset:15,CouplingRods:5,CoalWagon:6,PlateWagon:7};
-  const draw={};
-  for (const [key,n] of Object.entries(counts)) {
-    const template=model.getObjectByName(key);
-    if (!template) throw new Error('缺少模型 '+key);
-    draw[key]=instancedPart(template,n,scene);
-    template.removeFromParent();
-  }
-  // The shunting crane and the regional flatcars handle the same stock
-  // as the central yard. Normalize the catalog model to the wagon deck.
-  model.getObjectByName('SteelBundle').removeFromParent();
+// Fit the same shipment to a rail flatcar, crane sling or road lorry.
+export function freightLoad(model,cargo,[width,height,depth]){
   const load=model.getObjectByName('IW_'+cargo).clone(true),holder=new T.Group();
   const bounds=new T.Box3().setFromObject(load,true);
   const size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
-  const fit=Math.min(5.0/size.x,1.88/size.z,1.8/size.y);
+  const fit=Math.min(width/size.x,height/size.y,depth/size.z);
   load.position.sub(new T.Vector3(center.x,bounds.min.y,center.z));
   holder.add(load);holder.scale.setScalar(fit);
   if(cargo==='coke'){
@@ -75,6 +64,27 @@ export function operate(model,scene,rail) {
       plate(0,h/2,sign*(d-wall)/2,w,h,wall);
     }
   }
+  return {holder,height:size.y*fit};
+}
+
+export function operate(model,scene,rail) {
+  const {mineralPose,cargo}=rail;
+  // The colliery engine, passenger tank and fireless shunters share a track gauge and wheelbase.
+  const counts={DriverWheelset:15,CouplingRods:5,CoalWagon:6,PlateWagon:7};
+  const engines=['Locomotive',rail.mineralEngine,'SaddleTank','Fireless','Fireless'].map(key=>{
+    const slot=counts[key]??0;counts[key]=slot+1;return {key,slot};
+  });
+  const draw={};
+  for (const [key,n] of Object.entries(counts)) {
+    const template=model.getObjectByName(key);
+    if (!template) throw new Error('缺少模型 '+key);
+    draw[key]=instancedPart(template,n,scene);
+    template.removeFromParent();
+  }
+  // The shunting crane and the regional flatcars handle the same stock
+  // as the central yard. Normalize the catalog model to the wagon deck.
+  model.getObjectByName('SteelBundle').removeFromParent();
+  const {holder,height}=freightLoad(model,cargo,[5,1.8,1.88]);
   const drawLoad=instancedPart(holder,7,scene);
   const carrier=new T.Mesh(new T.BoxGeometry(1.45,.48,1.07),new T.MeshStandardMaterial({color:0x987046,metalness:.45,roughness:.58}));
   const rope=new T.Mesh(new T.BoxGeometry(.048,1,.048),new T.MeshStandardMaterial({color:0x363d3f}));
@@ -88,20 +98,22 @@ export function operate(model,scene,rail) {
   function engine(index,p){
     const c=Math.cos(p.angle),s=Math.sin(p.angle),spin=-p.distance/.76;
     const along=(offset,height,roll=0)=>pose(p.x+offset*c,p.z+height,p.y+offset*s,roll,p.angle);
-    draw.Locomotive(index,along(0,0));
+    const {key,slot}=engines[index];draw[key](slot,along(0,0));
     for(let j=0;j<3;j++)draw.DriverWheelset(index*3+j,along(-.35+(j-1)*1.64,.76,spin));
     draw.CouplingRods(index,along(-.35+.36*Math.cos(spin),.76+.36*Math.sin(spin)));
   }
   const carriage=(p,height=0)=>pose(p.x,p.z+height,p.y,0,p.angle);
   const hidden=new T.Matrix4().makeScale(0,0,0);
-  return (time,mineralReady=true)=>{
-    const transfer=freightCycle(time+18,size.y*fit);
-    engine(0,mainPose(time));engine(2,passengerPose(time));
+  function hideEngine(index){
+    const {key,slot}=engines[index];draw[key](slot,hidden);draw.CouplingRods(index,hidden);
+    for(let i=0;i<3;i++)draw.DriverWheelset(index*3+i,hidden);
+  }
+  return (time,mineralReady=true,passengerReady=true)=>{
+    const transfer=freightCycle(time+18,height);
+    engine(0,mainPose(time));
+    if(passengerReady)engine(2,passengerPose(time));else hideEngine(2);
     if(mineralReady)engine(1,mineralPose(time));
-    else{
-      draw.Locomotive(1,hidden);draw.CouplingRods(1,hidden);
-      for(let i=3;i<6;i++)draw.DriverWheelset(i,hidden);
-    }
+    else hideEngine(1);
     engine(3,shunter(transfer,false));engine(4,shunter(transfer,true));
     for(let i=0;i<4;i++){
       const behind=7.05+i*5.92;

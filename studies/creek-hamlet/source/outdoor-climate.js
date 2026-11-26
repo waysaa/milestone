@@ -2,8 +2,8 @@ import * as T from 'three';
 import {readClock,saveClock,advanceClock,clockCalendar,clockLabel,climateControls,jumpTo} from './simulation-clock.js';
 import {rainField} from './rain-field.js';
 
-export function outdoorClimate(world,key,applyLighting){
-  const state=readClock(key),rain=rainField(world),save=()=>saveClock(key,state);
+export function outdoorClimate(world,key,applyLighting,initial){
+  const state=readClock(key,initial),rain=rainField(world),save=()=>saveClock(key,state);
   let info,label='',lightingKey='',lastSave=0;
   const onHidden=()=>{if(document.hidden)save();};
   const climate={

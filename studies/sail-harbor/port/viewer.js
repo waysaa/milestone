@@ -1,4 +1,5 @@
-import {connectSceneMenu} from '../../creek-hamlet/source/scene-menu.js';
+import {connectSceneMenu,sceneVisit} from '../../creek-hamlet/source/scene-menu.js';
+import {harborStops} from '../../creek-hamlet/source/growth-stops.js';
 import {climateControls} from '../../creek-hamlet/source/simulation-clock.js';
 import {connectSceneControls,setReviewDragMode} from '../../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
@@ -21,9 +22,11 @@ import {dressShore,openQuays,fitShipyard} from './seed-shore.js';
 import dogUrl from '../../creek-hamlet/models/dog.glb?url';
 import '../../creek-hamlet/source/clear-preview-seeds.js';
 const params=new URLSearchParams(location.search);
-const rawSeed=params.get('seed');
-const seed=rawSeed!==null&&/^\d{1,10}$/.test(rawSeed)&&Number(rawSeed)<=0xffffffff?Number(rawSeed):crypto.getRandomValues(new Uint32Array(1))[0];
+const rawSeed=params.get('seed'),visit=sceneVisit(rawSeed);
+const seed=rawSeed!==null&&/^\d{1,10}$/.test(rawSeed)&&Number(rawSeed)<=0xffffffff?Number(rawSeed):visit?.seed??crypto.getRandomValues(new Uint32Array(1))[0];
 const data=surveyHarbor(source,seed),lots=harborConstruction(data,seed);
+const seeds=[[0,'河口桅木港'],[894,'岩峡布匹港'],[9,'沙洲补给港'],[2,'沙洲桅木港'],[4,'岩峡补给港']];
+const milestones=harborStops(lots,data.terminals);
 const planned=new Set(lots.flatMap(lot=>lot.members));
 
 import {mountPortCatalog} from './catalog-view.js';
@@ -95,8 +98,8 @@ async function start(){
   const camera=new T.PerspectiveCamera(35,1,.30,655);
   const controls=new OrbitControls(camera,$('view'));controls.enableDamping=true;controls.enableZoom=false;
   controls.maxPolarAngle=Math.PI*.48;controls.minPolarAngle=.085;controls.enablePan=true;
-  const direction=vec(-.45,.78,.52).normalize(),size=vec(),center=vec(),clock=readClock();
-  let step=0,progress=0,visible=new Set(),districtUse,overviewDistance=320;
+  const direction=vec(-.45,.78,.52).normalize(),size=vec(),center=vec(),clock=readClock(visit?.clock);
+  let step=0,progress=visit?.progress??0,visible=new Set(),districtUse,overviewDistance=320;
   let model,selected,solo,focus,locationKey='inner',previous,climate,orbit=true;
   let stillFrame;
   function redrawStill(){
@@ -131,6 +134,7 @@ async function start(){
     studio.visible=false;world.visible=true;controls.screenSpacePanning=false;light();focus=null;
   }
   const viewpoints=[
+    ['camp','先行居民'],
     ['inner','领航台与内港'],['post','驿车大道'],['garden','领航员公园'],['beacon','岬角灯塔'],['signal-court','山脊信旗院'],['seaward','港口望海'],['all','港城全景'],...data.wards.map(([name],i)=>[String(i),name]),['outer','外海锚地'],['naval','舰队泊地'],['merchant','西岬商港'],...(data.terminals.workyard?[['repair','帆索修缮埠']]:[])
   ];
   function landPoint(x,y,z){const [u,v]=data.map(x,z);return vec(u,y+data.geography.relief(x,z),v);}
@@ -139,7 +143,8 @@ async function start(){
     if(!viewpoints.some(p=>p[0]===key))key='inner';
     locationKey=key;fromWorld();syncCameraTools();
     const narrow=camera.aspect<1.15;
-    if(key==='inner')aim(vec(-8,4,-17),vec(.37,.67,1),narrow?99:77);
+    if(key==='camp')aim(wardPoint(3,1.2,6.4,2.0),vec(.45,.52,1),narrow?15:11);
+    else if(key==='inner')aim(vec(-8,4,-17),vec(.37,.67,1),narrow?99:77);
     else if(key==='post')aim(wardPoint(2,0,21,5.1),vec(.92,.72,-.46),narrow?38:31);
     else if(key==='garden')aim(landPoint(17,3.15,-47),vec(.34,.87,.91),narrow?43:33);
     else if(key==='signal-court')aim(landPoint(-43,6,-47),vec(.58,.67,1),narrow?48:36);
@@ -215,9 +220,16 @@ async function start(){
     }
     syncCameraTools();
     const extent=Math.max(...r.size),at=isolated?getCenter(r,subject):trackingPoint(r,subject);
-    const dir=r.hull?vec(.50,.48,1):vec(.56,.50,1);
+    const tradeFront={timberHall:[-.48,.26,1],clothLoft:[-.29,.32,1],victualVault:[.23,.23,1]}[r.dockModel];
+    const storefront=!isolated&&tradeFront;
+    const dir=storefront?vec(...tradeFront):r.hull?vec(.50,.48,1):vec(.56,.50,1);
     if(!isolated)dir.applyAxisAngle(T.Object3D.DEFAULT_UP,object.rotation.y);
-    const distance=Math.max(2.7,extent*(r.hull?1.36:2.04)*Math.max(1,1.26/camera.aspect));
+    if(storefront){
+      // Aim into the open bays at eye level, including the quay at the foot of the goods.
+      at.addScaledVector(vec(0,0,1).applyAxisAngle(T.Object3D.DEFAULT_UP,object.rotation.y),r.size[2]*.23);
+      at.y-=r.size[1]*.07;
+    }
+    const distance=Math.max(2.7,extent*(storefront?1.85:r.hull?1.36:2.04)*Math.max(1,1.26/camera.aspect));
     if(offshore)aim(at,vec(.94,.63,.19),Math.max(46,distance*1.45));
     else aim(at,dir,distance);
     const modelId=r.id;
@@ -292,9 +304,9 @@ async function start(){
     const doorstep=new T.Mesh(new T.BoxGeometry(1.38,.065,depth+.23),paving);
     doorstep.position.set(0,-.012,door+depth/2);doorstep.receiveShadow=true;obj.add(doorstep);
   }
-  for(const r of data.terminals.buildings.filter(r=>r.dockModel==='cargoCrane')){
+  for(const r of data.terminals.buildings.filter(r=>['cargoCrane','quayDerrick'].includes(r.dockModel))){
     const merchant=data.terminals.docks[0],outer=r.heading===merchant.heading;
-    const obj=byId.get(r.id),swing=workingHoist(obj,outer),ship=merchant.berths[outer?3:0];
+    const obj=byId.get(r.id),swing=workingHoist(obj,outer,merchant.freight),ship=merchant.berths[outer?3:0];
     motions.push(t=>{if(obj.visible)swing(t,visible.has(ship.id));});
   }
   const {bodies,grids}=portResidents(model,world,data);
@@ -324,8 +336,9 @@ async function start(){
   }
   function chooseSeed(n){
     const url=new URL(location.href);url.searchParams.set('seed',n);
-    const stage=step===progress?null:step===lots.length-1?'full':String(step);
-    if(stage===null)url.searchParams.delete('step');else url.searchParams.set('step',stage);
+    const stage=step===progress?'0':step===lots.length-1?'full':String(step);
+    url.searchParams.set('step',stage);url.searchParams.set('view',locationKey||'all');
+    url.searchParams.delete('item');
     location.assign(url);
   }
   const selectable=[...model.children,...world.children.filter(o=>o.userData.id)];
@@ -375,7 +388,7 @@ async function start(){
     views:viewpoints,view:focus||solo?'':locationKey,time:orbit&&!solo,
     actions:[['book',document.body.dataset.tab==='asset'?'返回港城':'模型图鉴'],['mode',orbit?'静帧查看':'动态 3D'],['reset','重置视角']],
     follow:{choices:[['','自由视角'],...followers.filter(r=>r.hull?visible.has(r.id):byId.get(r.id).visible).map(r=>[String(r.id),r.name])],value:String(focus?.userData.id??'')},
-    build:{seed,step,max:lots.length-1,progress,land:data.name,event:step?lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
+    build:{seed,seeds,step,milestones,max:lots.length-1,progress,land:data.name,event:step?lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='view'){setBook(false);view(value);}
     if(action==='hour')setHour(value);
@@ -384,11 +397,16 @@ async function start(){
     if(action==='reset'){if(selected&&(focus||solo))inspect(selected,Boolean(solo),focus);else view(locationKey);}
     if(action==='follow'){setBook(false);if(value)inspect(items[Number(value)-1],false);else view(locationKey);}
     if(action==='step'||action==='stage')updateStage(Number(value));
+    if(action==='milestone'){
+      setBook(false);updateStage(Number(value));
+      if(step===0)view('camp');
+      else inspect(items[lots[step].members[0]-1],false);
+    }
     if(action==='master'||action==='resume'){setBook(false);updateStage(action==='master'?lots.length-1:progress);view('all');}
     if(action==='next'&&import.meta.env.DEV&&params.get('develop')==='1'&&progress<lots.length-1)updateStage(++progress);
     if(action==='seed')chooseSeed(Number(value));
     if(action==='changeSeed')chooseSeed(nextHarborSeed(data.geography.family,crypto.getRandomValues(new Uint32Array(1))[0]));
-  });
+  },()=>clock);
   let down;
   $('view').addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
   $('view').addEventListener('pointerup',e=>{
@@ -401,8 +419,8 @@ async function start(){
   if(parent!==window&&window.name==='town-era-scene'){
     parent.postMessage({type:'era-location',townName:data.name,...(rawSeed!==null?{seed,step:params.get('step')}:{})},location.origin);
   }
-  const at=params.get('step'),requestedView=params.get('view')||params.get('camera');
-  updateStage(at==='full'||at===null&&(requestedView||params.has('item'))?lots.length-1:/^\d+$/.test(at??'')?Number(at):0);
+  const at=params.get('step')??visit?.step,requestedView=params.get('view')||params.get('camera')||visit?.view;
+  updateStage(at==='full'||at==null&&(requestedView||params.has('item'))?lots.length-1:/^\d+$/.test(at??'')?Number(at):0);
   const requested=Number(params.get('item'));
   if(requested>=1&&requested<=items.length&&Number.isInteger(requested)){setBook(true);inspect(items[requested-1],true);}
   else view(requestedView||'all');

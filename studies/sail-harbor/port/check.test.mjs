@@ -318,12 +318,26 @@ test('the shipped paving has a single upward surface through seeded bends and wa
 });
 
 test('harbor construction follows maritime stations and exposes only independent physical objects',()=>{
-  const layouts=new Set(),counts=new Set();
+  const layouts=new Set(),counts=new Set(),stores=new Set();
   for(let seed=0;seed<100;seed++){
     const data=surveyHarbor({items,wards},seed),lots=harborConstruction(data,seed);
     assert.deepEqual(lots,harborConstruction(data,seed));layouts.add(data.name);counts.add(lots.length);
     assert.deepEqual(lots[0].members,[0]);assert.equal(lots[1].members[0],195);assert.equal(lots[2].members[0],25);
     const all=lots.flatMap(x=>x.members);assert.equal(all.length,new Set(all).size);
+    for(const category of [r=>r.hull,r=>r.plan]){
+      const copies=new Map();
+      for(const r of data.items.filter(category)){
+        const model=r.appearance??r.id;copies.set(model,1+(copies.get(model)??0));
+      }
+      assert.ok([...copies.values()].every(n=>n<=2),'a trade must leave room for local designs');
+    }
+    assert.equal(new Set(data.upperStreet.map(r=>r.tradeModel)).size,14);
+    const merchant=data.terminals.docks[0];
+    const depot=merchant.rows.find(r=>['timberHall','clothLoft','victualVault'].includes(r.dockModel));
+    assert.ok(depot);stores.add(depot.dockModel);
+    assert.equal(merchant.freight,{timberHall:'spars',clothLoft:'bales',victualVault:'casks'}[depot.dockModel]);
+    assert.ok(merchant.rows.some(r=>r.dockModel==='quayDerrick'));
+    assert.ok(merchant.rows.some(r=>r.dockModel==='cargoCrane'));
     const built=new Set(all),fronts=data.items.filter(r=>r.plan&&built.has(r.id)).map(houseFootprint);
     for(let ward=0;ward<6;ward++){
       const back=data.upperStreet.filter(r=>r.ward===ward);
@@ -370,7 +384,7 @@ test('harbor construction follows maritime stations and exposes only independent
       for(const r of dock.rows)assert.ok(built.has(r.id));
     }
   }
-  assert.equal(layouts.size,3);assert.ok(counts.size>1);
+  assert.equal(layouts.size,3);assert.equal(stores.size,3);assert.ok(counts.size>1);
 });
 
 test('quays, capes and both river mouths meet tangentially while working berths stay straight',()=>{

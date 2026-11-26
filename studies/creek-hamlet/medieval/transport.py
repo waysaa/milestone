@@ -74,7 +74,7 @@ def horse_leg(w,j,x,y):
         a=TAU*n/6
         oval(w,(x+.022+.053*math.cos(a),y+.039*math.sin(a),.155),(.030,.022,.074),'d5c3a3',10)
 
-def horse_cart(w,root):
+def horse_cart(w,root,bed='grain'):
     def part(name,pivot=(0,0,0)):
         o=w.build(name,pivot);o.parent=root
     horse_body(w)
@@ -87,9 +87,39 @@ def horse_cart(w,root):
         rod(w,(-1.44,sign*.301,1.01),(.47,sign*.462,.70),.038,OAK[2],.054)
     for xx in (-.073,1.76):
         for j in range(3):box(w,xx,0,.84+j*.11,.07,1.08,.102,OAK)
-    for x,y,z in ((.29,-.22,.79),(.99,-.21,.79),(.62,.22,.79),(1.38,.19,.79),(.69,0,1.11),(1.31,.01,1.10)):sack(w,x,y,z,(.322,.224,.327))
+    if bed=='grain':
+        for x,y,z in ((.29,-.22,.79),(.99,-.21,.79),(.62,.22,.79),(1.38,.19,.79),(.69,0,1.11),(1.31,.01,1.10)):sack(w,x,y,z,(.322,.224,.327))
+    elif bed=='flour':
+        # A striped canvas hood protects flour. Leave both ends open at the loading sill.
+        for x in (.06,.89,1.70):
+            bend(w,[(x,.55*math.cos(i*math.pi/12),1.11+.71*math.sin(i*math.pi/12)) for i in range(13)],.029,OAK[2])
+        for j in range(8):
+            for i in range(12):
+                def canopy(k,l):
+                    a=l*math.pi/12
+                    return (.01+k*.22,.57*math.cos(a),1.11+.74*math.sin(a))
+                w.mesh([canopy(j,i),canopy(j+1,i),canopy(j+1,i+1),canopy(j,i+1)],[(0,1,2,3),(3,2,1,0)],
+                       '678d8b' if j%4 in (0,1) else 'd7cbb3')
+    elif bed=='fiber':
+        for x in (.13,1.58):
+            for sign in (-1,1):
+                rod(w,(x,sign*.44,.77),(x,sign*.57,1.57),.047,OAK[2])
+            rod(w,(x,-.48,.93),(x,.48,.93),.05,OAK[0])
+    if bed!='grain':
+        part('harness-and-bed')
+        if bed=='flour':
+            for x,y in ((.39,-.21),(1.19,-.20),(.75,.22)):sack(w,x,y,.8,(.36,.23,.50))
+        else:
+            for y,z in ((-.28,.98),(.20,.98),(-.03,1.27)):
+                for j in range(11):
+                    angle=TAU*j/11
+                    yy=y+.142*math.cos(angle);zz=z+.134*math.sin(angle)
+                    rod(w,(-.04+.04*(j%3),yy,zz),(1.77-.043*(j%4),yy,zz),.052,'c09c62',n=6)
+                for x in (.39,1.31):
+                    bend(w,[(x,y+.205*math.cos(k*TAU/12),z+.197*math.sin(k*TAU/12)) for k in range(13)],.018,'926f47')
+        part('delivery-load')
     rod(w,(.87,-.72,.53),(.87,.72,.53),.078,IRON)
-    part('harness-and-bed')
+    part('harness-and-bed' if bed=='grain' else 'axle')
     for sign in (-1,1):
         x=.87;y=sign*.63;z=.53
         ring_y(w,x,y,z,.522,.444,.092,OAK[1]);ring_y(w,x,y,z,.536,.519,.101,IRON)

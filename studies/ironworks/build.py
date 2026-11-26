@@ -29,10 +29,12 @@ from region_plan import surveyed_roads
 from valley import installations
 from expansion import build_extension
 from factory_landmarks import factory_templates
+from plant_engines import export_engines
 
 
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
+export_engines(ROOT)
 build_landscape()
 build_works()
 build_yard()

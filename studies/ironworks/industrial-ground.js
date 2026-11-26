@@ -8,7 +8,7 @@ export function fitValley(model,plan,construction){
     if(root.name.startsWith('IW_')||root.name==='Mineral_return_loops'){
       root.removeFromParent();continue;
     }
-    if(root.name==='Blast_furnaces_and_hot_blast_stoves'||root.name==='Machine_hall_and_boiler_island'&&plan.family!==4){
+    if(root.name==='Machine_hall_and_boiler_island'&&plan.family!==4){
       root.removeFromParent();continue;
     }
     const landscape=['Canal_banks','Greywick_valley_and_tree_line'].includes(root.name);

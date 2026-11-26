@@ -1,3 +1,4 @@
+import {sceneVisit} from '../creek-hamlet/source/scene-menu.js';
 import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
 import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
@@ -45,7 +46,7 @@ export function settlementClimate(scene,plan,landscape,hemi,sun,sunOffset,trees)
         tree.instanceColor.needsUpdate=true;
       }
     }
-  });
+  },sceneVisit(plan.seed)?.clock);
   return {clock,get foggy(){return foggy;},tick(){time.value=clock.state.time;},lights(lots){
     let i=0;
     for(const e of lots.filter(emitsLight)){

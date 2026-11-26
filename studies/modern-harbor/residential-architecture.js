@@ -232,6 +232,62 @@ function galleryFlats(m,v,mats){
   for(const x of [-4,3.19])m.box(x,4.17,2.44,.20,8.34,.20,wood);
   houseDoor(m,-2.27,1.42);
 }
+function gableRow(m,v){
+  // Deep, narrow houses share party walls. The stepped street gables rise
+  // above individual pitched roofs instead of hiding a common flat slab.
+  for(let n=0;n<3;n++){
+    const x=(n-1)*2.88,h=5.12+(n+v)%3*.48,front=2.29;
+    houseBody(m,x,-.57,2.87,5.70,h,brick[(v+n)%4]);
+    pitched(m,gable,x,-.57,2.87,5.80,h,1.84,slate[(v+n)%4]);
+    for(let tier=0;tier<4;tier++){
+      const width=2.89-tier*.64,y=h+tier*.47+.23;
+      m.box(x,y,front,width,.48,.30,brick[(v+n)%4]);
+      m.box(x,y+.24,front,width+.10,.10,.38,trim);
+    }
+    houseDoor(m,x-.65,front+.15,.8);
+    windowBay(m,x+.57,1.43,front+.06,1.02,1.25);
+    windowBay(m,x,h-1.22,front+.06,1.64,1.40);
+    windowBay(m,x,h+.44,front+.17,.63,.78);
+    windowBay(m,x,h-1.22,-3.46,1.42,1.30,-1);
+  }
+}
+function courtFlats(m,v,mats){
+  // Two unequal wings frame the open front court. Walkways link the
+  // upper landings at the back, leaving the gap visible from above.
+  modernWing(m,mats,-2.72,-.31,2.93,6.22,0,10.24,v);
+  modernWing(m,mats,2.58,-.97,3.10,5.10,0,7.02,v+1);
+  m.box(-.08,.11,.03,2.54,.22,5.88,'#c9bca6');
+  for(const y of [3.45,6.88]){
+    m.box(-.08,y,-2.37,2.77,.24,1.53,stone);
+    m.box(-.08,y+.58,-1.67,2.77,.80,.12,'#859a95');
+  }
+  m.box(-.05,1.25,-1.93,1.99,2.50,.68,'#698282');houseDoor(m,-.05,-1.56);
+  planter(m,.68,.48,.61,1.50);
+  for(const y of [3.38,6.78,10.11]){
+    m.box(-2.74,y,2.81,2.90,.21,.86,trim);
+    m.box(-2.74,y+.46,3.19,2.84,.70,.12,'#93a39a');
+  }
+}
+function lanternLofts(m,v,mats){
+  // Brick mill conversion with three north-light roof bays and a tall
+  // stair tower. The glazing is on the high face of each roof monitor.
+  const wall=brick[(v+2)%4],h=7.05+v%3*.55;
+  houseBody(m,-.67,-.50,6.94,5.75,h,wall);
+  for(let j=0;j<3;j++){
+    const z=-2.48+j*1.99;
+    pitched(m,shed,-.67,z,2.00,7.14,h,1.40,metal[v%4],-Math.PI/2);
+    m.box(-.67,h+.61,z-.99,6.88,1.05,.095,'#81a7a9');
+    for(const x of [-2.83,-.67,1.49])m.box(x,h+.63,z-1.05,.12,1.06,.10,trim);
+  }
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    const x=-2.86+i*2.18,z=side>0?2.40:-3.41;
+    windowBay(m,x,4.02,z,1.79,1.73,side);
+    windowBay(m,x,h-1.02,z,1.79,1.30,side);
+  }
+  modernWing(m,mats,3.37,.67,1.53,3.64,0,h+2.36,v+1);
+  houseDoor(m,3.35,2.53);m.box(3.37,2.28,2.63,1.82,.21,.91,trim);
+  windowBay(m,-1.72,1.60,2.40,2.43,1.60);windowBay(m,.98,1.60,2.40,1.77,1.60);
+}
 function orchard(m,v){
   const mulched='#a39b6c';
   for(const [i,[x,z]] of [[-3,-2.9],[.1,-3.65],[3.2,-1.6],[-2.3,.76],[1.6,1.88]].entries()){
@@ -278,14 +334,16 @@ function pergolaCourt(m,v){
   planter(m,3.45,.3,1.08,4.10);treeAt(m,-3.95,3.16,.79+v%3*.10);
 }
 const designs={orchardCottage,longhouse,barnHome,porchHouse,gablePair,poolVilla,patioVilla,
-  butterflyVilla,hipVilla,rowHouses,galleryFlats,orchard,allotment,villageGreen,rainGarden,pergolaCourt};
+  butterflyVilla,hipVilla,rowHouses,galleryFlats,gableRow,courtFlats,lanternLofts,orchard,allotment,villageGreen,rainGarden,pergolaCourt};
 const entrances={orchardCottage:[0,3.59],longhouse:[.64,2.75],barnHome:[-.65,2.28],
   porchHouse:[-.18,3.18],gablePair:[1.1,2.73],poolVilla:[-2.32,.11],patioVilla:[.3,-1.29],
-  butterflyVilla:[-.63,1.62],hipVilla:[2.04,2.59],rowHouses:[-.66,2.72],galleryFlats:[-2.27,2.56]};
+  butterflyVilla:[-.63,1.62],hipVilla:[2.04,2.59],rowHouses:[-.66,2.72],galleryFlats:[-2.27,2.56],
+  gableRow:[-.65,2.45],courtFlats:[-.05,-1.56],lanternLofts:[3.35,2.63]};
 
 // Furthest street-facing roof, porch or terrace in each authored model.
 const streetEdge={orchardCottage:3.65,longhouse:2.88,barnHome:2.50,porchHouse:3.30,gablePair:2.95,
-  poolVilla:3.47,patioVilla:2.65,butterflyVilla:3,hipVilla:2.83,rowHouses:2.86,galleryFlats:2.58};
+  poolVilla:3.47,patioVilla:2.65,butterflyVilla:3,hipVilla:2.83,rowHouses:2.86,galleryFlats:2.58,
+  gableRow:2.62,courtFlats:3.25,lanternLofts:3.10};
 
 export function buildResidence(mesh,mats,kind,v,frame,width,depth,ward=null,gathering=false){
   // Keep the garden boundary fixed to its frontage even on narrow legacy lots.

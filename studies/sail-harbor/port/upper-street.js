@@ -12,12 +12,14 @@ const workstations=[
 ];
 export function upperStreetBuildings(items,wards,seed,trade){
   const facilities=[];
+  const exports=shuffled((trade?.tools??[0,1]).flatMap(i=>workstations[i]),hash(seed+':export stations'));
   for(const [w,ward] of wards.entries()){
     const angle=ward[4]*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
     const floor=items.find(r=>r.ward===w&&r.plan&&r.slot===5).position[1];
     const local=shuffled(workstations[w],hash('waterfront terraces/'+seed+'/'+w));
-    const shared=shuffled((trade?.tools??[w]).flatMap(i=>workstations[i]),hash(seed+':quay jobs:'+w));
-    const selection=[local[0],...shared.filter(s=>s!==local[0])].slice(0,3);
+    // Two trades belong to this district. Each port-wide export job occupies one terrace.
+    const shipment=exports[w];
+    const selection=[...local.filter(job=>job!==shipment).slice(0,2),shipment];
     for(const [k,[tradeModel,name]] of selection.entries()){
       const u=(k-1)*10.5,v=27.85;
       facilities.push({id:201+facilities.length,tradeModel,name,ward:w,slot:10+k,group:'沿岸工位',

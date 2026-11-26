@@ -8,12 +8,12 @@ export function climateControls(state,label,enabled=true){
   const {season,weather,speed,climateSpeed}=state;
   return {season,weather,speed,climateSpeed,label,enabled};
 }
-export function readClock(storage){
+export function readClock(storage, initial){
   const state={time:0,env:0,offset:0,dragMode:'rotate',season:'auto',weather:'auto',speed:'2',climateSpeed:'5',
     paused:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false};
-  if(!storage)return state;
+  if(!storage&&!initial)return state;
   try{
-    const saved=JSON.parse(localStorage.getItem(storage)||'{}');
+    const saved=initial??JSON.parse(localStorage.getItem(storage)||'{}');
     for(const key of ['time','env','offset'])if(Number.isFinite(saved[key])&&saved[key]>=0)state[key]=saved[key];
     for(const [key,values] of Object.entries({...climateChoices,dragMode:['rotate','pan']}))if(values.includes(saved[key]))state[key]=saved[key];
     if(typeof saved.paused==='boolean')state.paused=saved.paused;

@@ -1,7 +1,7 @@
 import {planShoreWalk} from './shore-walk.js';
 import {surveySeaboard,coastNames,islandPassage} from './coastal-survey.js';
 import {metroDistricts,towerNames} from './metropolitan-districts.js';
-import {homeStyles} from './residential-plan.js';
+import {homeStyles,urbanAlternatives} from './residential-plan.js';
 import {generator} from './mesh.js';
 import {avenues,streets,southStreets,portAvenues,portStreets,lakeBlock} from './island-plan.js';
 import {civicSites} from './civic.js';
@@ -59,7 +59,10 @@ export function surveyModern(seed,busStops=[]){
       if(primary){parcel(primary,0,0,distance+(region==='island'?75:12));continue;}
       if(region==='port'){parcel('dockWorks');continue;}
       if(founding){
-        parcel('mewsHouse',-6,0,0);parcel('retail',7,0,6,0);continue;
+        const homes=[['orchardCottage','longhouse'],['gablePair','hipVilla'],['porchHouse','butterflyVilla']][family];
+        const firstShops=[0,1,2,3,5,6,7];
+        parcel(homes[mix(seed^0x1ef)%homes.length],-6,0,0);
+        parcel('retail',7,0,6,firstShops[mix(seed^0x9a8)%firstShops.length]);continue;
       }
       if(region==='island'&&j===1){
         for(const dx of [-6.4,6.4])parcel(pick(streetHomes(block)),dx);
@@ -98,15 +101,22 @@ export function surveyModern(seed,busStops=[]){
   facility('runway','机场跑道与停机坪',145,'south',6,3);
   facility('airport','机场航站楼',155,'south',6,3);
   facility('fuel','机场油库',162,'south',6,3);
+  const ferryDesigns=['catamaran','sunDeck','launch'];
+  const ferryStart=mix(seed^0xdac)%3, ferryStep=mix(seed^0xf30)%2+1;
+  const ferries=Array.from({length:3},(_,i)=>ferryDesigns[(ferryStart+i*ferryStep)%3]);
   for(let i=0;i<2;i++){
-    facility('ferry-'+i,'南湾客渡船',74+i*13);
+    add('ferry-'+i,names.get(ferries[i]),74+i*13,{design:ferries[i]});
     facility('harbor-train-'+i,'跨海地铁列车',129+i*4);
     facility('crane-'+i,'码头装卸吊机',109+i*2);
   }
   facility('feeder','港区集装箱支线船',114);
   for(let i=0;i<4;i++)facility('express-'+i,'城际客运列车',148+i*3);
   for(let i=0;i<3;i++)facility('aircraft-'+i,'民航客机',164+i*3);
-  for(let i=0;i<6;i++)facility('yacht-'+i,'近海游艇',77+i*2);
+  const boats=['sloop','cabinCruiser','dayCat','runabout'],marina=[];
+  for(let i=0;i<6;i++){
+    const design=boats[(i+mix(seed^0x649))%boats.length];marina.push(design);
+    add('yacht-'+i,names.get(design),77+i*2,{design});
+  }
   facility('overpass-west','西郊跨线桥',144,'south',0,4);
   facility('overpass-east','机场跨线桥',147,'south',6,5);
   for(let i=0;i<8;i++)facility('west-house-'+i,'西湾渔舍',84+i*1.5);
@@ -138,7 +148,7 @@ export function surveyModern(seed,busStops=[]){
   }
   if(passages.length){
     facility('islet-terminal','岛际客运栈桥',110,'port',1,1);
-    facility('islet-ferry','海岛交通船',145);
+    add('islet-ferry','岛际'+names.get(ferries[2]),145,{design:ferries[2]});
   }
   const target=779+Math.floor(random()*46);
   const label=(kind,v)=>names.get(kind==='retail'?'retail.'+v%9:kind)??({park:'街心公园',court:'社区球场',postHall:'邮政钟楼'}[kind])??kind;
@@ -146,9 +156,26 @@ export function surveyModern(seed,busStops=[]){
   for(const l of lots.filter(l=>l.kind==='cityTower')){
     l.kind=pick(metro.towers);l.name=towerNames[l.kind];
   }
+  let parkIndex=mix(seed^0xa77)%3;
+  for(const lot of lots){
+    if(lot.block?.ward==='town'&&Object.hasOwn(urbanAlternatives,lot.kind)){
+      // Neighboring streets share a mix of local architecture. Keep the
+      // surveyed density, street-facing entrance and timing of each address.
+      const {i,j}=lot.block;
+      const district=mix(seed^Math.imul(i>>1,67)^Math.imul(j>>1,103));
+      if(lot.variant%8<2+district%5)lot.design=urbanAlternatives[lot.kind];
+    }
+    if(lot.kind==='park')lot.design=['park','musicLawn','waterGarden'][parkIndex++%3];
+    if(lot.design&&lot.block)lot.name=names.get(lot.design);
+  }
   lots.sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
+  // Dedicate a waterfront site to the city's final public opening. Its usual
+  // model, roads, pedestrians and lights still follow this one physical lot.
+  const waterfront=lots.filter(l=>Object.hasOwn(specialNames,l.id));
+  const finale=waterfront[mix(seed^0x21ad)%waterfront.length];
+  lots.splice(lots.indexOf(finale),1);lots.push(finale);
   const stage=new Map(lots.map((lot,index)=>[lot.id,index]));
   for(const block of blocks)block.step=Math.min(...lots.filter(l=>l.block===block).map(l=>stage.get(l.id)));
   const shoreWalk=planShoreWalk(blocks,shores[0]);
-  return {seed,family,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,routeLimit:family===2?491:Infinity};
+  return {seed,family,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,marina,ferries,routeLimit:family===2?491:Infinity};
 }

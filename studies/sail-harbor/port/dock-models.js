@@ -130,6 +130,24 @@ export function dockModel(row,dock){
     beam([-.28,3.9,-.65],[.05,5.05,0],.039,rope);beam([.05,5.05,0],[4.65,5.86,0],.044,rope);
     post(4.65,5.56,0,.18,.18,.35,brass);
   }
+  function quayDerrick(){
+    post(0,0,0,1.04,.89,.44,stone[1],10);
+    post(0,.4,0,.45,.23,6.45,oak,10);
+    for(const h of [1.14,2.36,6.40])post(0,h,0,.39-h*.014,.39-h*.014,.15,iron);
+    beam([0,1.68,0],[4.65,5.76,0],.22,wood[1]);
+    for(const side of [-1,1]){
+      beam([0,6.7,side*.20],[4.65,5.76,side*.10],.058,rope);
+      beam([-1.25,.23,side*.92],[0,2.55,side*.23],.15,oak);
+      box(-.75,.82,side*.83,.25,1.37,.21,tar);
+    }
+    beam([-.75,1.31,-1.16],[-.75,1.31,1.16],.29,wood[1],12);
+    for(const side of [-1,1]){
+      beam([-.75,1.31,side*1.17],[-.33,1.76,side*1.17],.066,iron);
+      beam([-.33,1.76,side*1.17],[-.33,1.76,side*1.44],.083,wood[1]);
+    }
+    beam([-.75,1.41,0],[0,6.7,0],.044,rope);
+    post(4.65,5.57,0,.16,.16,.32,brass);
+  }
   function workPontoon(){
     box(0,.85,4.62,24,.73,3.4,tar);
     for(let k=0;k<48;k++)box(-11.75+k*.5,1.24,4.62,.49,.16,3.45,wood[k%3]);
@@ -178,25 +196,112 @@ export function dockModel(row,dock){
     banner(.08,9.48,.05,3.4,1.43,blue);
     for(let i=0;i<5;i++)banner(-2.60+i*1.13,6.71,.04,.75,1.1,[red,chalk,blue,brass,chalk][i]);
   }
-  function warehouse(customs){
-    const w=customs?6.9:10.4,d=4.4,h=customs?3.35:3.55;
-    box(0,.13,0,w,.26,d,stone[0]);
-    for(const x of [-w*.46,0,w*.46])for(const z of [-1.9,1.9]){
+  function pitchedRoof(x,y,z,w,d,rise,col){
+    for(const side of [-1,1]){
+      const panel=new T.BoxGeometry(w,.16,Math.hypot(d/2,rise));
+      panel.rotateX(side*Math.atan2(rise,d/2));
+      shape(panel,x,y+rise/2,z+side*d/4,col);
+    }
+    box(x,y+rise,z,w+.1,.17,.19,oak);
+  }
+  function customs(){
+    const w=6.9,h=3.35;
+    box(0,.13,0,w,.26,4.4,stone[0]);
+    for(const x of [-3.18,0,3.18])for(const z of [-1.9,1.9]){
       box(x,h/2,z,.23,h,.23,tar);
       beam([x,h-.83,z],[x+(x>0?-.75:.75),h-.05,z],.08,oak);
     }
     for(const z of [-1.9,1.9])box(0,h-.13,z,w,.21,.2,oak);
-    box(0,1.25,-1.97,w,2.5,.17,customs?chalk:wood[2]);
+    box(0,1.25,-1.97,w,2.5,.17,chalk);
     for(let i=0;i<3;i++)crate((i-1)*w*.31,.25,-.64,.95+i*.10);
-    for(const side of [-1,1]){
-      const length=Math.hypot(d/2+.35,1.35);
-      for(let i=0;i<12;i++){
-        const g=new T.BoxGeometry(w/12+.016,.13,length);
-        g.rotateX(side*Math.atan2(1.35,d/2+.35));
-        shape(g,(-5.5+i)*w/12,h+.68,side*(d/2+.35)/2,customs?blue:i%3===1?chalk:red);
-      }
+    pitchedRoof(0,h,0,w,5.1,1.35,blue);
+  }
+  function timberHall(){
+    // Long spars lie under an open lean-to. Leave a wide working bay at the front.
+    box(0,.12,0,10.2,.24,4.44,stone[1]);
+    for(const x of [-4.7,0,4.7]){
+      for(const [z,h] of [[-1.77,4.48],[1.82,2.84]])box(x,h/2,z,.27,h,.27,oak);
+      beam([x,4.48,-1.95],[x,2.77,2.02],.20,wood[0]);
+      beam([x,.35,-1.77],[x,2.2,1.82],.12,wood[0]);
+      box(x,.48,.03,.54,.42,3.82,tar);
     }
-    box(0,h+1.37,0,w+.12,.17,.19,customs?iron:oak);
+    for(const z of [-1.77,1.82])box(0,z<0?4.40:2.79,z,10.3,.23,.22,oak);
+    for(const x of [-3.52,3.52]){
+      const panel=new T.BoxGeometry(3.51,.19,4.69);
+      panel.rotateX(Math.atan2(1.71,3.97));shape(panel,x,3.68,0,0x756e55);
+      for(const u of [-1.25,1.25])beam([x+u,4.68,-2.06],[x+u,2.84,2.15],.067,oak);
+    }
+    for(const [z,y] of [[-.92,.91],[-.28,.91],[.36,.91],[1,.91],[-.61,1.45],[.03,1.45],[.67,1.45],[.33,2]]){
+      beam([-4.9,y,z],[4.6-Math.abs(z)*.26,y,z],.32,wood[Math.round(y*2)%3],12);
+    }
+  }
+  function clothLoft(){
+    const madder=0xa65745,indigo=0x496b87,linen=0xdccbb1;
+    function bolt(x,y,z,shade){
+      beam([x,y,z-.57],[x,y,z+.57],.23,shade,14);
+      beam([x,y,z+.54],[x,y,z+.59],.073,wood[0],12);
+    }
+    function fabric(x,y,z,width,length,shade){
+      const cloth=new T.PlaneGeometry(width,length,12,5),points=cloth.attributes.position;
+      for(let i=0;i<points.count;i++){
+        const u=points.getX(i)/width+.5,down=.5-points.getY(i)/length;
+        const fold=Math.cos(u*Math.PI*5);
+        points.setXYZ(i,points.getX(i),points.getY(i)-.065*down*(1-fold),.075*fold+down*.095);
+      }
+      cloth.computeVertexNormals();shape(cloth,x,y,z,shade);
+    }
+    box(0,.24,0,9.4,.48,4.34,stone[0]);
+    // Open the front bays beneath the loft so the bolts and inspection table can be seen from the quay.
+    box(-1.1,2.12,-1.56,6.91,3.53,.77,chalk);
+    for(const x of [-4.44,2.23])box(x,2.13,-.14,.21,3.5,3.4,chalk);
+    box(-1.1,3.65,-.1,6.91,.52,3.79,chalk);
+    for(const x of [-4.43,-2.28,.03,2.29]){
+      box(x,2.14,1.83,.18,3.62,.20,tar);
+      beam([x,2.86,1.83],[x+(x>0?-.54:.54),3.43,1.83],.078,oak);
+    }
+    box(-1.08,3.46,1.85,6.94,.20,.27,tar);
+    for(const z of [-.53,.96])for(const x of [-3.96,1.81])box(x,.86,z,.19,.77,.19,oak);
+    box(-1.08,1.23,.26,6.3,.19,2.1,wood[1]);
+    beam([-4.23,2.99,1.12],[1.96,2.99,1.12],.075,oak);
+    for(const [x,shade,length] of [[-3.4,madder,1.27],[-2.65,linen,.94],[-1.55,indigo,1.48],[-.72,linen,1.11]]){
+      fabric(x,2.98-length/2,1.17,.69,length,shade);
+    }
+    for(const [x,y,shade] of [[.39,1.57,linen],[.92,1.57,madder],[1.45,1.57,indigo],[.65,1.99,indigo],[1.18,1.99,linen]]){
+      bolt(x,y,.77,shade);
+    }
+    pitchedRoof(-1.1,3.91,-.09,7.25,4.36,1.83,red);
+    // Recessed loading door, threshold and working tackle on the hoist tower.
+    box(3.31,2.52,-1.5,2.48,4.96,.92,wood[2]);
+    for(const x of [2.19,4.44])box(x,2.51,-.24,.22,4.98,3.47,wood[2]);
+    box(3.31,1.12,-.24,2.48,2.23,3.46,wood[2]);
+    box(3.31,4.67,-.24,2.48,.68,3.46,wood[2]);
+    for(const x of [2.27,4.35])box(x,3.32,1.53,.21,2.32,.23,tar);
+    box(3.31,2.24,1.55,2.45,.20,.82,oak);
+    for(const x of [2.69,3.23,3.77])bolt(x,2.56,.72,linen);
+    pitchedRoof(3.31,5.01,-.25,2.88,3.97,1.1,blue);
+    beam([3.31,4.83,1.37],[3.31,4.83,3.06],.135,oak);
+    beam([3.31,3.86,1.37],[3.31,4.78,2.82],.11,oak);
+    beam([3.19,4.67,2.92],[3.43,4.67,2.92],.21,iron,12);
+    post(3.31,1.51,2.96,.035,.035,3.11,rope);
+    for(const sign of [-1,1])beam([3.31,1.54,2.96],[3.31+sign*.58,1.14,2.96],.035,rope);
+    box(3.31,.81,2.96,1.53,.68,.96,linen);
+    for(const x of [2.75,3.87])box(x,.81,2.96,.1,.72,1,tar);
+  }
+  function victualVault(){
+    // Barrel vaults face the water. Their open ends show the casks in the bonded store.
+    for(const x of [-2.46,2.46]){
+      box(x,.13,0,4.78,.26,4.5,stone[0]);
+      for(const sign of [-1,1])box(x+sign*2.15,.91,0,.5,1.78,4.46,stone[1]);
+      const r=2.17,segments=11;
+      for(let j=0;j<segments;j++){
+        const a=(j+.5)*Math.PI/segments;
+        const g=new T.BoxGeometry(.58,2*r*Math.tan(Math.PI/(segments*2))+.04,4.55);
+        g.rotateZ(a);shape(g,x+r*Math.cos(a),1.78+r*Math.sin(a),0,stone[j%3]);
+      }
+      box(x,1.41,-1.99,4.1,2.72,.25,wood[0]);
+      for(const u of [-1.24,0,1.24])cask(x+u,.24,.91);
+      cask(x,.24,-.55);
+    }
   }
   switch(row.dockModel){
     case 'apron':apron();break;
@@ -205,13 +310,26 @@ export function dockModel(row,dock){
     case 'watchPost':watchPost();break;
     case 'workPontoon':workPontoon();break;
     case 'cargoCrane':cargoCrane();break;
+    case 'quayDerrick':quayDerrick();break;
     case 'sheers':sheers();break;
     case 'navalFlag':signal();break;
-    case 'transitShed':warehouse(false);break;
-    case 'customs':warehouse(true);break;
-    case 'crates':
-      for(const x of [-.72,.72])for(const z of [-1.43,0,1.43])crate(x,0,z,1.35);
-      crate(.72,1.16,0,1.23);crate(.72,1.16,1.44,1.23);break;
+    case 'timberHall':timberHall();break;
+    case 'clothLoft':clothLoft();break;
+    case 'victualVault':victualVault();break;
+    case 'customs':customs();break;
+    case 'sparStack':
+      for(const z of [-1.77,1.77])box(0,.16,z,2.64,.32,.42,tar);
+      for(let layer=0;layer<3;layer++)for(let n=0;n<4-layer;n++){
+        const x=(n-(3-layer)/2)*.52,y=.59+layer*.44;
+        beam([x,y,-2.33+n*.05],[x,y,2.31-layer*.11],.27,wood[(n+layer)%3],10);
+      }
+      break;
+    case 'baleStack':
+      for(const [x,y,z] of [[-.68,.47,-.94],[.68,.47,-.94],[-.68,.47,.94],[.68,.47,.94],[0,1.38,.94]]){
+        box(x,y,z,1.31,.87,1.78,0xcbb38d);
+        for(const off of [-.51,.51])box(x,y,z+off,1.35,.92,.095,oak);
+      }
+      break;
     case 'barrels':
       for(const x of [-.61,.61])for(const z of [-1.26,0,1.26])cask(x,0,z);
       break;
@@ -228,13 +346,27 @@ export function dockModel(row,dock){
 
 // The crane's jib sweeps from the ship's hold back to the landing. Lift clear
 // of the bulwarks before slewing and lower the sling only when above the deck.
-export function workingHoist(crane,reverse){
+export function workingHoist(crane,reverse,freight){
   const cable=new T.Mesh(new T.CylinderGeometry(.033,.033,1,6),new T.MeshStandardMaterial({color:tar}));
   const sling=new T.Group(),timber=new T.MeshStandardMaterial({color:0xad875d}),band=new T.MeshStandardMaterial({color:iron});
-  const load=new T.Mesh(new T.BoxGeometry(1.04,.81,.85),timber);
-  load.castShadow=true;sling.add(load);
+  function piece(geometry,material,x,y,z,angle=0){
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.set(x,y,z);mesh.rotation.z=angle;mesh.castShadow=true;sling.add(mesh);
+  }
+  if(freight==='spars'){
+    for(const [y,z] of [[-.12,-.16],[-.12,.16],[.13,0]])piece(new T.CylinderGeometry(.16,.19,2.45,9),timber,0,y,z,Math.PI/2);
+    for(const x of [-.71,.71])piece(new T.CylinderGeometry(.34,.34,.09,10),cable.material,x,-.04,0,Math.PI/2);
+  }else if(freight==='casks'){
+    const profile=[[-.47,.32],[-.32,.40],[0,.44],[.32,.4],[.47,.32]];
+    piece(new T.LatheGeometry(profile.map(([h,r])=>new T.Vector2(r,h)),12),timber,0,0,0);
+    for(const y of [-.28,.27])piece(new T.CylinderGeometry(.42,.42,.07,12),band,0,y,0);
+    piece(new T.CylinderGeometry(.32,.32,.035,12),timber,0,.47,0);
+  }else{
+    const cloth=new T.MeshStandardMaterial({color:0xdac1a2,roughness:1});
+    piece(new T.BoxGeometry(1.35,.71,.91),cloth,0,0,0);
+    for(const x of [-.39,.39])piece(new T.BoxGeometry(.083,.75,.95),cable.material,x,0,0);
+  }
   for(const sign of [-1,1]){
-    const strap=new T.Mesh(new T.BoxGeometry(.088,.84,.87),band);strap.position.x=sign*.32;sling.add(strap);
     const cord=new T.Mesh(new T.CylinderGeometry(.033,.033,.71,6),cable.material);
     cord.position.set(sign*.16,.69,0);cord.rotation.z=sign*.48;sling.add(cord);
   }

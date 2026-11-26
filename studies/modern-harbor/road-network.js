@@ -132,7 +132,7 @@ export function streetTraffic(inlet=null,borough=[]){
     if(edge.court)n=edge.court.vehicle?0:Math.min(1,n);
     for(let k=0;k<n;k++){
       const d=corner+available*(n-k-.35)/n;
-      const car={edge,d,next:choose(edge),turn:null,speed:2.9+rand()*2.1,x:0,z:0,yaw:0};
+      const car={edge,d,homeEdge:edge,homeDistance:d,active:true,next:choose(edge),turn:null,speed:2.9+rand()*2.1,x:0,z:0,yaw:0};
       edge.cars.push(car);cars.push(car);
       if(edge.court)edge.court.vehicle=car;
     }
@@ -150,19 +150,45 @@ export function streetTraffic(inlet=null,borough=[]){
     car.yaw=Math.atan2(u*(mid[0]-start[0])+t*(end[0]-mid[0]),u*(mid[1]-start[1])+t*(end[1]-mid[1]));
   }
   cars.forEach(pose);
-  function setOpen(isOpen){
-    for(const edge of edges)edge.open=isOpen(edge);
-    for(const car of cars){
-      if(car.bus||car.next.open)continue;
-      if(car.turn){
-        if(car.next.court&&car.next.court!==car.edge.court)car.next.court.vehicle=null;
-        car.turn=null;
-        car.edge.to.occupant=null;
-      }
-      if(car.edge.open)car.next=choose(car.edge);
+  const waiting=new Set();
+  function returnToDepot(car){
+    const {edge,next}=car;
+    edge.cars.splice(edge.cars.indexOf(car),1);
+    if(edge.to.occupant===car)edge.to.occupant=null;
+    if(edge.court?.vehicle===car)edge.court.vehicle=null;
+    if(next.court?.vehicle===car)next.court.vehicle=null;
+    car.active=false;car.turn=null;car.waitUntil=0;
+  }
+  function admitWaiting(){
+    for(const car of waiting){
+      const edge=car.homeEdge;
+      if(edge.court?.vehicle)continue;
+      let d=car.homeDistance;
+      if(edge.cars.some(other=>Math.abs(other.d-d)<spacing))d=corner;
+      if(edge.cars.some(other=>Math.abs(other.d-d)<spacing))continue;
+      car.edge=edge;car.d=d;car.active=true;car.next=car.bus?edge.busNext:choose(edge);
+      if(edge.court)edge.court.vehicle=car;
+      const behind=edge.cars.findIndex(other=>other.d<d);
+      edge.cars.splice(behind<0?edge.cars.length:behind,0,car);
+      waiting.delete(car);pose(car);
     }
   }
+  function setOpen(isOpen,canDepart=()=>true){
+    for(const edge of edges)edge.open=isOpen(edge);
+    waiting.clear();
+    for(const car of cars){
+      const eligible=canDepart(car);
+      if(car.active&&(!eligible||!car.edge.open||car.turn&&!car.next.open))returnToDepot(car);
+      if(!car.active){
+        if(eligible&&car.homeEdge.open)waiting.add(car);
+      }else if(!car.bus&&!car.next.open){
+        car.next=choose(car.edge);
+      }
+    }
+    admitWaiting();
+  }
   function step(dt,clock){
+    if(waiting.size)admitWaiting();
     for(const edge of edges){
       let limit=edge.length-corner;
       for(const car of edge.cars){
@@ -175,6 +201,7 @@ export function streetTraffic(inlet=null,borough=[]){
       }
     }
     for(const car of cars){
+      if(!car.active)continue;
       const {edge,next}=car,n=edge.to;
       if(car.turn){
         car.turn.travel=Math.min(car.turn.length,car.turn.travel+dt*car.speed);
@@ -183,7 +210,7 @@ export function streetTraffic(inlet=null,borough=[]){
           edge.cars.shift();next.cars.push(car);car.edge=next;car.d=corner;
           car.next=car.bus?next.busNext:choose(next);car.turn=null;n.occupant=null;
         }
-      }else if(car.d>=edge.length-corner && !n.occupant && edge.cars[0]===car){
+      }else if(car.d>=edge.length-corner && !n.occupant && next.open!==false && edge.cars[0]===car){
         const tail=next.cars.at(-1);
         const green=n.out.length<4||n.out.some(e=>e.street)||eastWestGreen(n,clock)===Boolean(edge.dx);
         const courtFree=!next.court||!next.court.vehicle||next.court.vehicle===car;

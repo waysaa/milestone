@@ -62,7 +62,10 @@ export function constructionStreets(plan){
     const [region,i,j]=address,[xs,zs]=region==='borough'?plan.metro.grid:grids[region],grid=gridsByRegion.get(region);
     const corners=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]].map(([a,b])=>grid.get(pointKey(xs[a],zs[b])));
     if(region!=='borough')connect(corners[0],step);
-    for(let k=0;k<4;k++){
+    // The first home has its own west gate. The rest of its block gains
+    // streets when the adjoining addresses open.
+    const sides=step===1?[3]:[0,1,2,3];
+    for(const k of sides){
       const edge=links.get(linkKey(corners[k].key,corners[(k+1)%4].key));
       if(edge){if(region==='borough')connect(edge.a,step);pave(edge,step);}
     }
@@ -84,21 +87,31 @@ export function constructionStreets(plan){
   for(const b of plan.blocks.filter(b=>b.streetSides)){
     for(const s of b.streetSides.filter(s=>s.type==='path'))footways.set(s,Math.min(footways.get(s)??Infinity,b.step));
   }
-  return {links,nodes,regional,edgeStep,footways,shoreWalk:plan.shoreWalk};
+  const firstLink=[...links.values()].find(e=>e.step===1);
+  const paveFirstStreet=Math.min(...[...firstLink.a.links,...firstLink.b.links].filter(e=>e!==firstLink).map(e=>e.step));
+  return {links,nodes,regional,edgeStep,footways,paveFirstStreet,shoreWalk:plan.shoreWalk};
 }
 
-export function paveStreets(roads,at){
+export function paveStreets(roads,at,founderGate){
   drawBoroughStreets(roads,at);
   if(roads.shoreWalk)drawShoreWalk(at(roads.shoreWalk.step),roads.shoreWalk);
   const asphalt='#546267',curb='#d8cdb7';
   for(const node of roads.nodes.values()){
     if(!Number.isFinite(node.step)||node.links.every(e=>e.street))continue;
     const width=node.z===boulevard?6.08:4.4;
-    surveyPad(at(node.step),node.x,node.z,4.4,width,.17,asphalt,.3,.13);
+    const step=node.step===1?roads.paveFirstStreet:node.step;
+    surveyPad(at(step),node.x,node.z,4.4,width,.17,asphalt,.3,.13);
   }
   for(const {a,b,step,street} of roads.links.values()){
     if(!Number.isFinite(step)||street)continue;
-    const m=at(step),horizontal=a.z===b.z,pedestrian=promenade(a.x,a.z,b.x,b.z);
+    const m=at(step===1?roads.paveFirstStreet:step),horizontal=a.z===b.z,pedestrian=promenade(a.x,a.z,b.x,b.z);
+    if(step===1){
+      const gateZ=founderGate[1],nextEnd=a.links.some(e=>e.step===roads.paveFirstStreet)?a.z:b.z;
+      const farEnd=gateZ+Math.sign(gateZ-nextEnd)*1.42,reach=Math.abs(farEnd-nextEnd),center=(nextEnd+farEnd)/2;
+      const lane=at(step);
+      surveyPad(lane,a.x,center,2.38,reach,.11,'#b8b18f',1.12,.07);
+      for(const side of [-1,1])surveyPad(lane,a.x+side*.57,center,.42,reach-1.15,.123,'#c9bfa1',.19,.025);
+    }
     const width=horizontal&&a.z===boulevard?6.08:3.92;
     const trimA=!horizontal&&a.z===boulevard?3.04:2.2,trimB=!horizontal&&b.z===boulevard?3.04:2.2;
     const length=Math.hypot(b.x-a.x,b.z-a.z)-trimA-trimB;
@@ -114,9 +127,15 @@ export function paveStreets(roads,at){
       continue;
     }
     if(a.z!==boulevard&&b.z!==boulevard){
-      for(const end of [2,length-2])for(let i=-2;i<=2;i++){
-        const across=i*.61,px=horizontal?a.x+trimA+end:x+across,pz=horizontal?z+across:a.z+trimA+end;
-        surveyPad(m,px,pz,horizontal?.74:.27,horizontal?.27:.74,.189,'#e5deca',0,.008);
+      for(const [end,node] of [[2,a],[length-2,b]]){
+        const openings=node.links.map(e=>e.step).sort((a,b)=>a-b);
+        const crossing=Math.max(step,openings[2]??Infinity);
+        if(!Number.isFinite(crossing))continue;
+        const markings=at(crossing);
+        for(let i=-2;i<=2;i++){
+          const across=i*.61,px=horizontal?a.x+trimA+end:x+across,pz=horizontal?z+across:a.z+trimA+end;
+          surveyPad(markings,px,pz,horizontal?.74:.27,horizontal?.27:.74,.189,'#e5deca',0,.008);
+        }
       }
     }
     for(let d=4;d<length-1;d+=5.2){

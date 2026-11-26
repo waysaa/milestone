@@ -51,6 +51,7 @@ TRADES=[
 INDUSTRY=[('salt-store','架床储盐所','salt','land'),('basket-yard','柳条浸编院','soak','shore')]
 TRANSPORT=[
  ('log-raft','联木筏','logs','water'),('bark-boat','翘首树皮舟','bark','water'),('net-coracle','撒网圆舟','round','water'),
+ ('reed-freighter','束苇篷筏','canopy','water'),
  ('grain-sledge','木橇运粮架','sledge','land'),('travois','拖杆驮架','travois','land'),('basket-yoke','双筐担架','yoke','land')]
 ACCESS=[
  ('stake-jetty','木桩小埠','jetty','shore'),('reed-pontoon','苇筏浮埠','pontoon','shore'),
@@ -319,11 +320,48 @@ def facility(form):
         basket(0,-.62,.03,.23,.3)
 
 def transport(form):
-    if form in ('logs','sledge','travois','yoke'):
-        if form=='logs':
-            for j in range(6):rod(((j-2.5)*.19,-1.34,.14),((j-2.5)*.19,1.33-(j%2)*.16,.14),.215,wood2)
-            for y in [-.68,.64]:rod((-.60,y,.25),(.60,y,.25),.09,wood)
-        elif form=='sledge':
+    if form=='canopy':
+        for side in (-1,1):
+            for k in range(5):
+                x=side*.36+(k-2)*.077
+                pathbeam([(x,-1.51,.56),(x,-1.24,.23),(x,-.74,.12),(x,.82,.12),(x,1.29,.27),(x,1.53,.58)],
+                         .085,.11,['b79452','cfb36f','c7a869'][k%3])
+        for y in (-1.24,-.76,0,.76,1.24):
+            z=.27 if abs(y)>1 else .17
+            for side in (-1,1):box(side*.36,y,z,.42,.065,.16,'927040')
+        plank(0,0,.24,1.15,1.95,8)
+        def arch(j,k):
+            a=k*pi/10
+            return (.54*cos(a),-.44+j*.25,.33+.77*sin(a))
+        for j in range(4):
+            for k in range(10):
+                face([arch(j,k),arch(j,k+1),arch(j+1,k+1),arch(j+1,k)],'c5a760' if j%2 else 'dbc68a')
+        for j in (0,2,4):
+            for k in range(10):rod(arch(j,k),arch(j,k+1),.043,'846538')
+        basket(0,-.75,.29,.22,.26)
+    elif form=='logs':
+        # Chamfered bark-covered trunks, end grain and bound cross-bearers.
+        for j in range(6):
+            x=(j-2.5)*.207
+            radii=[.114,.12,.113,.12,.112,.111]
+            r=radii[j];a=-1.37+j%3*.075;b=1.39-(j%2)*.13
+            def end(y,rad):
+                return [(x+rad*cos(k*pi/4),y,.13+rad*sin(k*pi/4)) for k in range(8)]
+            p,q=end(a,r),end(b,r*.91)
+            for k in range(8):
+                face([p[k],q[k],q[(k+1)%8],p[(k+1)%8]],['7f6147','947153','a48664'][(j+k)%3])
+            face(p,'c39b70');face(q[::-1],'bd956c')
+            for y in (-.78,.71):
+                loop=[(x+(r+.017)*cos(k*pi/4),y,.14+(r+.017)*sin(k*pi/4)) for k in range(9)]
+                pathbeam(loop,.035,.035,reed)
+        for y in (-.78,.71):timber((-.65,y,.29),(.65,y,.29),.082,.09,[.14,.85])
+        # The steering sweep rests on a fork at the stern when the raft is moored.
+        rod((.36,.79,.24),(.36,.79,.68),.073)
+        for side in (-1,1):rod((.36,.79,.54),(.36+side*.12,.79,.76),.048)
+        rod((.20,-.56,.46),(.49,1.49,.81),.048,wood2)
+        box(.2,-.54,.46,.16,.44,.055,wood2)
+    elif form in ('sledge','travois','yoke'):
+        if form=='sledge':
             for x in [-.39,.39]:pathbeam([(x,-1.13,.29),(x,-.84,.07),(x,1.08,.07)],.13,.13,wood)
             plank(0,.12,.22,.90,1.39,6);basket(0,.28,.27,.29,.31)
         elif form=='travois':
@@ -338,6 +376,14 @@ def transport(form):
     elif form=='round':
         loft([ring(0,0,z,r,20,.84) for z,r in [(0,.46),(.15,.67),(.40,.79),(.42,.73),(.13,.56)]],'997858',.055,False,False)
         plank(0,0,.14,.86,.62,7);box(0,.04,.34,1.34,.19,.08,wood2);basket(.27,-.23,.14,.16,.18)
+        # A net drapes from the thwart over one gunwale. Each knotted diagonal
+        # follows the sag, so the net reads as a mesh and the hull stays open.
+        def knot(i,j):
+            return (-.48+i*.104,.10+j*.105,.37+.08*sin(j*pi/4)-.066*(j/4)**2)
+        for j in range(4):
+            for i in range(9):
+                rod(knot(i,j),knot(i+1,j+1),.017,'d0b680')
+                rod(knot(i+1,j),knot(i,j+1),.017,'d0b680')
     else:
         levels=[(-1.54,0,.45),(-1.08,.32,.15),(-.42,.45,.06),(.52,.42,.06),(1.15,.28,.16),(1.50,0,.51)]
         for (y,w,h),(y2,v,z) in zip(levels,levels[1:]):
@@ -390,4 +436,29 @@ def generate():
         bpy.ops.export_scene.gltf(filepath=str(folder/(key+'.glb')),export_format='GLB',use_selection=True,export_attributes=True,export_texcoords=False)
         out.append(dict(id=key,name=name,group=group,site=site,model=key+'.glb',collection='new',bounds=glb_bounds(folder/(key+'.glb'))))
     (ROOT/'catalogs/ancient-trades.json').write_text('[\n'+',\n'.join(json.dumps(a,ensure_ascii=False,separators=(',',':')) for a in out)+'\n]\n')
-if __name__=='__main__':generate()
+
+def river_loads():
+    bpy.ops.wm.read_factory_settings(use_empty=True);art.parts.clear();random.seed('river-freight')
+    section('timber')
+    for x,z in [(-.11,.09),(.11,.09),(0,.24)]:
+        timber((x,-.37,z),(x,.39,z),.17,.16,[.18,.78])
+    section('catch')
+    basket(0,0,0,.22,.20)
+    for j in range(3):
+        x=(j-1)*.098
+        ellipse(x,-.02,.22,.054,.18,.045,'aaa995')
+        face([(x,.11,.235),(x-.046,.205,.25),(x+.049,.205,.25)],'7d8b85')
+    section('jar')
+    pot(0,0,0,.21,.37,'b47d58');mat(0,0,.37,.28,.25)
+    section('bundle')
+    for j in range(5):
+        rod(((j-2)*.087,-.28,.12),((j-2)*.087,.29,.14),.105,'b89c5d')
+    for y in [-.18,.18]:box(0,y,.15,.43,.039,.13,'90714f')
+    objects=art.prep_mesh()
+    for obj in objects:obj.select_set(True)
+    bpy.context.view_layer.objects.active=objects[0]
+    bpy.ops.export_scene.gltf(filepath=str(ROOT/'models/river-freight.glb'),export_format='GLB',use_selection=True,export_texcoords=False)
+
+if __name__=='__main__':
+    generate()
+    river_loads()

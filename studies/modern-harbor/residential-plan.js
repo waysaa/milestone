@@ -9,6 +9,10 @@ const villageGardens=['allotment','orchard','villageGreen'];
 const villaGardens=['rainGarden','pergolaCourt','orchard'];
 export const gardens=[...new Set([...villageGardens,...villaGardens])];
 export const residentialDesigns = new Set([...Object.values(homeStyles).flat(),...gardens].filter(k=>k!=='midrise'));
+export const urbanAlternatives={
+  rowHouses:'gableRow',galleryFlats:'courtFlats',midrise:'lanternLofts'
+};
+for(const design of Object.values(urbanAlternatives))residentialDesigns.add(design);
 
 export function planWards(blocks, highrise, publicBlocks, core, phase){
   const available=blocks.filter(b=>!highrise.has(b)&&!publicBlocks.includes(b));

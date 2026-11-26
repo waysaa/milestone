@@ -22,6 +22,7 @@ export function streetlights(mesh,scene,inlet=null,growth=null){
   let step=0;
   function gridStep(x,z,xx,zz){
     step=growth?.edgeStep({from:{x,z},to:{x:xx,z:zz}})??0;
+    if(step===1)step=growth.paveFirstStreet;
   }
   // The bearing points from the curb toward the carriageway.
   function lamp(x,z,bearing,base=0,height=4.9,arm=1.15,roadY=.20){

@@ -1,5 +1,6 @@
+import {cityStops} from '../creek-hamlet/source/growth-stops.js';
 import {onBlock} from './borough-streets.js';
-import {connectSceneMenu} from '../creek-hamlet/source/scene-menu.js';
+import {connectSceneMenu,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
 import {connectSceneControls,setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
@@ -11,7 +12,7 @@ import {setWindowEvening} from './elevations.js';
 import {airfieldSun} from './airfield.js';
 import {materials} from './materials.js';
 import {sea} from './bay.js';
-import {constrainCityTarget,overviewTarget} from './camera-bounds.js';
+import {constrainCityTarget,overviewTarget,residentialCamera} from './camera-bounds.js';
 import {streetTraffic,surveyBusStops} from './road-network.js';
 import {surveyed} from './survey.js';
 import {cityLife} from './city-life.js';
@@ -30,6 +31,7 @@ const presets={
   airport:{at:[328,2,286],offset:[52,44,-83]},
   apron:{at:[313,1.8,299.8],offset:[22,8,2.9]},
   station:{at:[-5,2,387],offset:[35,24,44]},
+  marina:{at:[54,1.0,115],offset:[13,16,26]},
   highway:{at:[178,2,397],offset:[26,39,68]},
   overview:{at:overviewTarget,offset:[349,316,114]},
   culture:{at:[1,2,201],offset:[15,52,76]},
@@ -88,33 +90,27 @@ async function start(){
   const light=new T.HemisphereLight('#e2f4ff','#909575',1.5);scene.add(light);
   const sun=new T.DirectionalLight('#ffedce',2.3);sun.target.position.set(22,0,102);scene.add(sun,sun.target);
   sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-520,right:520,top:440,bottom:-440,near:5,far:1400});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.095;sun.shadow.bias=-.00016;
-  const query=new URLSearchParams(location.search),rawSeed=query.get('seed');
+  const query=new URLSearchParams(location.search),rawSeed=query.get('seed'),visit=sceneVisit(rawSeed);
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const explicit=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff;
-  const seed=explicit?Number(rawSeed):randomSeed(),plan=surveyModern(seed,surveyBusStops()),
+  const seed=explicit?Number(rawSeed):visit?.seed??randomSeed(),plan=surveyModern(seed,surveyBusStops()),
     roads=streetTraffic(null,plan.blocks.filter(b=>b.region==='borough'));
   for(const [key,b] of Object.entries(plan.metro.neighborhoodCenters)){
-    const [x,z]=onBlock(b,b.x,b.z);
-    presets[key]={at:[x,2,z],offset:[-27,24,38]};
-    if(key==='village'){
-      const market=plan.blocks.find(block=>block.civic==='market');
-      const [mx,mz]=onBlock(market,market.x,market.z);
-      const focus=vec((x+mx)/2,3,(z+mz)/2);
-      const centers=plan.metro.centers.map(c=>onBlock(c,c.x,c.z));
-      const [cx,cz]=centers.reduce((a,c)=>Math.hypot(c[0]-x,c[1]-z)<Math.hypot(a[0]-x,a[1]-z)?c:a);
-      const fromCoast=vec(focus.x-cx,0,focus.z-cz).normalize().multiplyScalar(66);
-      fromCoast.y=39;presets.village={at:focus.toArray(),offset:fromCoast.toArray()};
-    }
+    const market=key==='village'?plan.blocks.find(block=>block.civic==='market'):null;
+    presets[key]=residentialCamera(plan,b,market);
   }
+  const parkDesign=plan.family===1?'waterGarden':'musicLawn';
+  const commons=plan.lots.find(l=>l.block?.field&&l.design===parkDesign);
+  if(commons)presets.commons=residentialCamera(plan,commons.block,null,Math.PI*.5-commons.plot.angle);
   const districtCorners=plan.blocks.filter(b=>b.ward==='village').flatMap(b=>[0,4,20,24].map(i=>vec(b.field[i][0],2,b.field[i][1])));
   const districtFocus=new T.Box3().setFromPoints(districtCorners).getCenter(vec());
   const core=plan.metro.centers[0],[cx,cz]=onBlock(core,core.x,core.z);
   const districtAxis=vec(districtFocus.x-cx,0,districtFocus.z-cz).normalize();
   districtAxis.y=1.10;districtAxis.normalize();
   presets.neighborhood={at:districtFocus.toArray(),offset:districtAxis.toArray()};
-  const max=plan.lots.length-1,requested=query.get('view'),initial=query.get('step');
-  const fullView=initial===null&&Object.hasOwn(presets,requested)&&requested!=='founder';
-  let progress=0,step=initial==='full'||fullView?max:/^\d+$/.test(initial??'')?Math.min(max,Number(initial)):0;
+  const max=plan.lots.length-1,requested=query.get('view')??visit?.view,initial=query.get('step')??visit?.step;
+  const fullView=initial==null&&Object.hasOwn(presets,requested)&&requested!=='founder';
+  let progress=visit?.progress??0,step=initial==='full'||fullView?max:/^\d+$/.test(initial??'')?Math.min(max,Number(initial)):0;
   const skyUniform=sky(scene),mats=materials(),city=seededCity(scene,mats,plan,roads);
   const ocean=sea(scene,plan.shores),water=ocean.material.uniforms,actors=new T.Group();scene.add(actors);
   const move=cityLife(actors,roads,plan,city),reflect=cityReflections(renderer,scene,actors,ocean);
@@ -122,10 +118,10 @@ async function start(){
   const [{scene:icons},{scene:dog}]=await Promise.all([loader.loadAsync(landmarks),loader.loadAsync(dogUrl)]);
   const landmarksByStage=landmarkStages(icons,scene,plan),lantern=landmarksByStage.lens;
   const resident=new T.Mesh(personModel('commuter',2),new T.MeshStandardMaterial({vertexColors:true}));
-  const [hx,hz]=plan.home;
-  resident.position.set(hx-1.4,0,hz+7.5);dog.position.set(hx-.2,0,hz+7.95);
+  const [gateX,gateZ]=city.founderGate;
+  resident.position.set(gateX-.45,0,gateZ);dog.position.set(gateX-.68,0,gateZ-1.12);
   resident.castShadow=true;scene.add(resident,dog);
-  presets.founder={at:[hx-1,1,hz+7.7],offset:[11,10,20]};
+  presets.founder={at:[gateX-.45,1,gateZ],offset:[-11,10,20]};
   if(!plan.stage.has('broadcast'))delete presets.tower;
   if(!plan.stage.has('concert'))delete presets.concert;
   const center=plan.metro.centers[0];
@@ -164,11 +160,12 @@ async function start(){
     canopyMaterial.color.set(['#fff4da','#e5f1dc','#ffb668','#edbd7a'][season]);
     if(lantern)lantern.emissiveIntensity=.12+dusk*2.3;
     airfieldSun(sun);setWindowEvening(dusk*.90);renderer.shadowMap.needsUpdate=true;skyMode=dusk>.65;currentWeather=weather;reflect(skyMode,currentWeather,step);
-  });
-  let goal=null,framedView=null,prev=0;
+  },visit?.clock);
+  let goal=null,framedView=null,tracked=null,prev=0;
+  const trackedMatrix=new T.Matrix4(),trackedPosition=vec(),lastPosition=vec();
   let syncMenu=()=>{};
   function place(key,instant=false){
-    framedView=key;
+    framedView=key;tracked=null;
     const p=presets[key],at=vec(...p.at),eye=vec(...p.offset);
     if(['market','park','culture','post'].includes(key)){
       const [x,z]=surveyed(at.x,at.z);at.x=x;at.z=z;
@@ -177,7 +174,7 @@ async function start(){
     else if(key==='neighborhood')eye.setLength(fitDistance(at,eye,districtCorners));
     else eye.multiplyScalar(1.15*Math.max(1,Math.min(1.8,.92/camera.aspect)));
     eye.add(at);goal={at,eye};
-    if(instant||controls.target.distanceTo(at)>75){
+    if(instant||controls.target.distanceTo(at)>75||camera.position.distanceTo(eye)>110){
       // Clear the previous drag's damping before framing a distant district.
       const damping=controls.enableDamping;controls.enableDamping=false;controls.update();controls.enableDamping=damping;
       controls.target.copy(at);camera.position.copy(eye);controls.update();goal=null;
@@ -205,7 +202,7 @@ async function start(){
     if(framedView==='overview'||framedView==='neighborhood')place(framedView,true);
   }
   function manualView(){
-    goal=null;framedView=null;
+    goal=null;framedView=null;tracked=null;
     syncMenu();
   }
   function zoom(factor){
@@ -223,12 +220,37 @@ async function start(){
     pause:climate.pause,climate:climate.set,
     zoom(closer){zoom(closer?.78:1/.78);}
   });
-  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
-    build:{seed,step,max,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
+  const milestones=cityStops(plan);
+  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['commons', '社区公园'], ['marina', '游艇港'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
+    build:{seed,step,max,milestones,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='view'&&Object.hasOwn(presets,value))place(value);
     if(action==='hour')climate.jump(value);
     if(action==='step'||action==='stage')showStage(Number(value));
+    if(action==='milestone'){
+      showStage(Number(value));
+      const lot=plan.lots[step],block=lot.block;
+      const vehicle={'ferry-0':'ferry0','harbor-train-0':'train0_0','aircraft-2':'airliner2'}[lot.id];
+      const actor=vehicle&&actors.getObjectByName(vehicle);
+      if(actor?.count){
+        actor.getMatrixAt(0,trackedMatrix);lastPosition.setFromMatrixPosition(trackedMatrix);
+        presets.milestone={at:lastPosition.toArray(),offset:lot.id==='aircraft-2'?[33,18,34]:[21,12,22]};
+        place('milestone',true);tracked=actor;
+      }else if(block?.field){
+        const [x,z]=onBlock(block,block.x+lot.dx,block.z+lot.dz);
+        presets.milestone=block.highrise?{at:[x,28,z],offset:[43,45,75]}:residentialCamera(plan,block);
+        place('milestone',true);
+      }else if(step===1||['bridge-south','wheel','tidal'].includes(lot.id)){
+        const at=step===1?[block.x+lot.dx,4,block.z+lot.dz]:{
+          'bridge-south':[-82,2,120],wheel:[103,10,76],tidal:[-66,14,44]
+        }[lot.id];
+        presets.milestone={at,offset:step===1?[-20,16,25]:[33,33,57]};
+        place('milestone',true);
+      }else{
+        const view={station:'station',concert:'concert',broadcast:'tower'}[lot.id];
+        place(step===0?'founder':view??'overview',true);
+      }
+    }
     if(action==='master'||action==='resume'){
       showStage(action==='master'?max:progress);place('overview',true);
     }
@@ -240,17 +262,16 @@ async function start(){
       }
       if(!Number.isInteger(next)||next<0||next>0xffffffff||next===seed)return;
       const url=new URL(location.href);url.searchParams.set('seed',String(next));
-      if(step!==progress)url.searchParams.set('step',step===max?'full':String(step));
-      else if(url.searchParams.has('view'))url.searchParams.set('step','0');
-      else url.searchParams.delete('step');
+      url.searchParams.set('step',step===progress?'0':step===max?'full':String(step));
+      url.searchParams.set('view',framedView&&framedView!=='milestone'?framedView:'overview');
       location.assign(url);
     }
-  });
+  },()=>climate.state);
   function showStage(value){
     if(!Number.isFinite(value))return;
-    step=Math.max(0,Math.min(max,Math.floor(value)));drawStage();syncMenu();
+    tracked=null;step=Math.max(0,Math.min(max,Math.floor(value)));drawStage();syncMenu();
   }
-  parent.postMessage({type:'era-location',townName:plan.name,...(explicit?{seed}:{}),step:initial},location.origin);
+  parent.postMessage({type:'era-location',townName:plan.name,...(explicit?{seed}:{}),step:query.get('step')},location.origin);
   function frame(now){
     const dt=prev?Math.min(.15,(now-prev)/1000):0;prev=now;
     climate.advance(dt);const elapsed=climate.state.time;
@@ -267,7 +288,13 @@ async function start(){
     const near=T.MathUtils.clamp(distance*.018,.30,12);
     if(Math.abs(camera.near-near)>.01){camera.near=near;camera.updateProjectionMatrix();}
     scene.fog.near=foggy?distance*.39:distance*.82+90-haze*55;scene.fog.far=distance+(foggy?155:720-haze*365);
-    lifeTime=elapsed;move(elapsed,step);city.turnWheel(elapsed);water.time.value=elapsed;renderer.render(scene,camera);
+    lifeTime=elapsed;move(elapsed,step);
+    if(tracked?.count){
+      tracked.getMatrixAt(0,trackedMatrix);trackedPosition.setFromMatrixPosition(trackedMatrix);
+      delta.subVectors(trackedPosition,lastPosition);camera.position.add(delta);controls.target.add(delta);
+      lastPosition.copy(trackedPosition);
+    }
+    city.turnWheel(elapsed);water.time.value=elapsed;renderer.render(scene,camera);
     if(!$('status').hidden)$('status').hidden=true;
   }
   renderer.setAnimationLoop(frame);

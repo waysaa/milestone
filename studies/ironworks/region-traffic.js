@@ -101,6 +101,13 @@ function offset(p,along,side,z){
   return {x:p.x+along*c-side*s,y:p.y+along*s+side*c,z,angle:p.angle};
 }
 
+// Use the mill's loading position and the same clock as this particular vehicle.
+export function millDispatchTime(index){
+  const [line,reverse,phase]=regionalFleet.district_lorry[index];
+  const service=transitLines.get(line)[reverse];
+  return service.segments.find(s=>s.stop.node==='mill').start-phase*service.period;
+}
+
 // One passenger or steel bundle travels on one specific vehicle throughout a
 // round trip. Layovers last through a circuit so arrivals can leave the platform.
 export function districtTransfer(freight,time,index){
@@ -122,10 +129,10 @@ export function districtTransfer(freight,time,index){
   const along=freight?-1.26:-2.78;
   if(aboard){
     const vehicle=service.sample(time,phase);
-    return {...offset(vehicle,along,0,freight?1.27:1.26),visible:freight,stride:0};
+    return {...offset(vehicle,along,0,freight?1.185:1.26),visible:freight,stride:0};
   }
   const outside=freight?3.90:2.93,inside=freight?0:.75;
   const shift=freight?(index-1.5)*2.4:0;
-  const p=offset(stop.stop.pose,along+shift*(1-progress),mix(outside,inside,progress),mix(.18,freight?1.27:.96,progress));
+  const p=offset(stop.stop.pose,along+shift*(1-progress),mix(outside,inside,progress),mix(.18,freight?1.185:.96,progress));
   return {...p,angle:p.angle+(freight?0:-Math.PI/2),visible:true,stride:Math.sin(progress*12)*Math.sin(progress*Math.PI)};
 }

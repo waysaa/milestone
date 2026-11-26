@@ -23,7 +23,7 @@ import {highwayHeight,highway,railway} from './regional-routes.js';
 import {constructionStreets,paveStreets} from './construction-streets.js';
 
 function building(mesh,mats,lot){
-  const {block:b,kind,dx,dz,variant:v}=lot;let m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
+  const {block:b,dx,dz,variant:v}=lot,kind=lot.design??lot.kind;let m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
   const railSide=b.region==='island'&&b.j===1;
   let x=b.x+dx,z=b.z+dz+(railSide?4.7:0),w=b.w-7,d=b.d-7;
   if(b.region==='south'&&civicSites.has(b.i+','+b.j)){civicBlock(m,mats,b);return;}
@@ -49,9 +49,10 @@ function building(mesh,mats,lot){
       else district.midrise(local,mats,0,0,9,12,lot.towerFrontage?12+v%6:8+v%10,v);
       gate=[0,plot.depth/2];
     }
-    if(lot.plot&&gate){
+    if(gate){
       const p=new T.Vector3(gate[0],0,gate[1]).applyMatrix4(frame);
-      gateAccess(mesh,b,lot,[p.x,p.z]);
+      if(lot.plot)gateAccess(mesh,b,lot,[p.x,p.z]);
+      return [p.x,p.z];
     }
     return;
   }
@@ -60,7 +61,7 @@ function building(mesh,mats,lot){
     const frame=new T.Matrix4().makeRotationY(angle).setPosition(lot.plot.x,.024,lot.plot.z);
     m=transformedMeshes(mesh,frame.multiply(new T.Matrix4().makeScale(scale,scale,scale)));
     x=z=0;w=width/scale;d=depth/scale;
-    if(kind!=='park'){
+    if(lot.kind!=='park'){
       const tower=b.highrise,wide=Math.min(w-.22,tower?24.0:26.0);
       const rear=-Math.min(d/2-.12,tower?11:11.8),front=d/2-.08;
       const finish=kind==='market'?'#bc9979':kind==='school'||kind==='greenhouse'?'#c4b697':'#c1b9ab';
@@ -98,7 +99,7 @@ function building(mesh,mats,lot){
     case 'boulevardArcade':boulevardArcade(m,mats,x,z,w,d,v);break;
     case 'warehouseWedge':warehouseWedge(m,mats,x,z,w,d);break;
     case 'aquaticCenter':district.aquaticCenter(m,x,z);break;
-    case 'park':district.park(m,x,z,w,d);break;
+    case 'park':case 'musicLawn':case 'waterGarden':district.park(m,x,z,w,d,kind);break;
     case 'court':district.court(m,x,z);break;
     case 'dockWorks':dockWorks(m,mats,x,z+(b.j===2?3:0),20,b.j===2?10:14,b.i,b.j);break;
     // The imported landmark or wheel supplies the superstructure.
@@ -157,7 +158,7 @@ export function constructModern(scene,mats,plan,traffic){
   coastalLandscape(nature,plan,random);
   countryside(nature,mats,x=>part('farm-'+x),random,(x,z)=>contains(plan.shores[0],x,z));
   district.lakePark(nature,part('lake-bridge'),part('lake-pier'));
-  resortShore(nature,(id,i)=>id==='boardwalk'?part('kiosk-1'):part(id==='kayaks'?id:id+'-'+i));
+  resortShore(nature,(id,i)=>id==='boardwalk'?part('kiosk-1'):part(id==='kayaks'?id:id+'-'+i),plan.marina);
   westernStreets(part('bridge-west'));
   for(let i=0;i<8;i++)landingHouse(part('west-house-'+i),i);
   for(const b of plan.blocks){
@@ -170,8 +171,16 @@ export function constructModern(scene,mats,plan,traffic){
     m.ground(b.x,.33,z,b.w-6.7,.09,depth,'#a9b78b');
     if(!railSide)tree(m,b.x+b.w*.34,z+depth*.41,.60,.35);
   }
+  let founderGate;
   for(const [step,lot] of plan.lots.entries()){
-    if(lot.block)building(at(step),mats,lot);
+    if(lot.block){
+      const gate=building(at(step),mats,lot);
+      if(step===1){
+        founderGate=gate;
+        const [x,z]=gate,street=lot.block.x-lot.block.w/2;
+        at(step).beam(new T.Vector3(x,.40,z),new T.Vector3(street+1.12,.148,z),.075,'#c6baa0',1.15);
+      }
+    }
     if(lot.islet){
       const {x,z,rz}=lot.islet,mesh=at(step);
       if(lot.id.startsWith('islet-pier')){
@@ -193,7 +202,7 @@ export function constructModern(scene,mats,plan,traffic){
     }
   }
   for(const site of plan.approaches)if(site.treeOnly)tree(nature,site.x,site.z,.63);
-  paveStreets(streets,at);
+  paveStreets(streets,at,founderGate);
   roads(nature,path=>at(streets.regional.get(path)),x=>{
     if(highwayHeight(x)>.36)return part(x<0?'overpass-west':'overpass-east');
     return part('station');
@@ -224,7 +233,7 @@ export function constructModern(scene,mats,plan,traffic){
   const turnWheel=promenadeWheel(part('wheel'),wheel);
   const lightStreets=streetlights(nature,scene,null,{at,stage,...streets});
   const show=bindStages(scene,buckets);
-  return {streets,signalStep,cycleStep,turnWheel,lightStreets,show(step){
+  return {streets,signalStep,cycleStep,turnWheel,lightStreets,founderGate,show(step){
     show(step);wheel.visible=step>=stage('wheel');lightStreets.stage(step);
   }};
 }

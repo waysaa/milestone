@@ -10,7 +10,7 @@
   const eras={
     ancient:['远古','溪湾村','../era-growth/index.html'],medieval:['中世纪','河港镇','../era-growth/index.html'],
     sailing:['大航海时代','晴帆港','../sail-harbor/port/index.html'],industrial:['工业时代','灰湾工业城','../ironworks/index.html'],
-    modern:['现代时代','海岬市','../modern-harbor/index.html'],
+    modern:['现代','海岬市','../modern-harbor/index.html'],
   };
   const origin=location.protocol==='file:'?'*':location.origin;
   const key='milestone.townReview.era';
@@ -55,9 +55,14 @@
       .clock-popover{position:relative;align-self:stretch;width:0}.clock-popover input{position:absolute;z-index:2;top:100%;right:0;min-width:8em}
       header h1{width:7em;flex:none;overflow:hidden;text-overflow:ellipsis}
       @media(max-width:685px){header h1{width:auto;min-width:0}}
+      .scene-menu #upcoming,.scene-menu #insideUpcoming{color:#315646;background:#e9eee4;border-color:#aebcaa;font-weight:550}
+      #upcoming{max-width:23em;overflow:hidden;text-overflow:ellipsis}#insideUpcoming{display:none}
+      #growthState{font-weight:600}#event:empty{display:none}
+      #construction .popover{max-height:65vh;overflow:auto}
+      @media(max-width:950px){#upcoming{display:none}#insideUpcoming{display:block}}
       #compactCount{display:none}
-      @media(max-width:420px){.scene-menu #count{display:none}#compactCount{display:inline}}
-      @media(max-width:685px){.scene-menu{gap:4px;padding:4px 8px;font-size:12px}.scene-menu select{max-width:9em}.scene-menu label{gap:3px}.scene-menu summary{padding:4px}.scene-menu #time{width:5em}#view{width:clamp(5em,19vw,9em)}.scene-menu .popover{position:fixed;inset:auto 8px auto auto;margin-top:5px}.scene-menu .popover select{max-width:100%}}
+      @media(max-width:360px){.scene-menu #count{display:none}#compactCount{display:inline}}
+      @media(max-width:685px){.scene-menu{gap:4px;padding:4px 8px;font-size:12px}.scene-menu select{max-width:9em}.scene-menu label{gap:3px}.scene-menu summary{padding:4px}.scene-menu #time{width:5em}#view{width:clamp(5em,19vw,9em)}.scene-menu .popover{position:fixed;inset:auto 8px auto auto;margin-top:5px}.scene-menu .popover select{max-width:100%}#construction .popover,#extra .popover{right:8px}}
     </style>
     <div class="layout"><header><h1></h1><nav aria-label="切换时代"></nav>
       <div class="controls" role="group" aria-label="场景控制">
@@ -69,10 +74,13 @@
         <label>机位 <select id="view" aria-label="机位"></select></label>
         <label>时刻 <select id="time" aria-label="时刻"><option value="">选择</option><option value="6">日出</option><option value="13">午后</option><option value="18">日落</option><option value="19.5">薄暮</option><option value="23">深夜</option><option value="custom">自定…</option></select></label>
         <div id="customClock" class="clock-popover" hidden><input type="time" id="chosenTime" aria-label="自定时刻"></div>
-        <details id="construction" hidden><summary>建设 <span id="count"></span></summary><div class="popover">
-          <div class="row"><label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" list="seedChoices" required><datalist id="seedChoices"><option value="137"></option><option value="2"></option><option value="894"></option><option value="2701"></option></datalist></label><button id="changeSeed">换种子</button></div>
-          <output id="land"></output><label>回看建设 <input type="range" id="step" min="0" step="1"><span id="compactCount"></span></label>
-          <output id="event"></output><select id="stage" aria-label="成长阶段"></select>
+        <button id="upcoming" hidden></button>
+        <details id="construction" hidden><summary><span id="buildLabel">建设</span> <span id="count"></span></summary><div class="popover">
+          <div class="row"><label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" required></label><button id="changeSeed">随机换种</button></div>
+          <label>对照种子 <select id="samples"></select></label>
+          <output id="land"></output><label>建设进程 <input type="range" id="step" min="0" step="1"><span id="compactCount"></span></label>
+          <div><span id="growthState"></span><output id="event" aria-live="off"></output></div>
+          <select id="stage" aria-label="成长阶段"></select><button id="insideUpcoming" hidden></button>
           <div class="row"><button id="master">满建预览</button><button id="resume">返回建设进度</button><button id="next">建设下一项</button></div>
         </div></details>
         <details id="extra" hidden><summary>场景工具</summary><div class="popover"><div class="row" id="scene-actions"></div><label id="tracking">跟随 <select id="follow"></select></label></div></details>
@@ -91,23 +99,43 @@
     }
     control.value=value;
   }
+  let upcomingAction=null;
   function menu(state={}){
     const {build,views=[],actions=[],follow}=state;
-    options(el('view'),[['','选择机位'],...views],state.view??'');
+    options(el('view'),[['',views.length?'当前视角':'选择机位'],...views],views.some(([id])=>id===state.view)?state.view:'');
     el('view').disabled=!views.length;el('time').disabled=!views.length||state.time===false;
     el('construction').hidden=!build;
+    el('upcoming').hidden=el('insideUpcoming').hidden=!build;
+    upcomingAction=null;
     if(build){
       updatePreview(build.seed);
-      options(el('seedChoices'),build.seeds??[137,2,894,2701].map(seed=>[seed,String(seed)]),'');
+      const samples=build.seeds??[];
+      options(el('samples'),[['','选择样本'],...samples.map(([seed,name])=>[seed,name+' · '+seed])],
+        samples.some(([seed])=>seed===build.seed)?build.seed:'');
       el('compactCount').textContent=el('count').textContent=(build.step+1)+' / '+(build.max+1);
       if(root.activeElement!==el('seed'))el('seed').value=build.seed;
       el('step').max=build.max;el('step').value=build.step;
-      el('land').textContent=build.land;el('event').textContent=build.event;
+      el('land').textContent=build.land;
+      const previewing=build.step!==build.progress;
+      el('buildLabel').textContent=previewing?'预览':'建设';
+      el('growthState').textContent=previewing?'预览中 · ':'';
+      el('event').textContent=build.event;
+      el('step').setAttribute('aria-valuetext','第 '+(build.step+1)+' 项 · '+build.event);
       el('resume').hidden=build.step===build.progress;el('master').hidden=build.step===build.max;
-      el('next').textContent=build.nextLabel??'建设下一项';el('next').hidden=!dev||!build.develop;
+      el('next').textContent=build.nextLabel??'建设下一项';el('next').hidden=!dev||!build.develop||previewing;
       el('next').disabled=!!build.busy||build.progress>=build.max&&(!build.nextLabel||build.step===build.progress);
-      const stages=[0,11,12,49,99,199,249,299,399,599,799,build.max].filter((s,i,a)=>s<=build.max&&a.indexOf(s)===i);
-      options(el('stage'),[['','成长阶段'],...stages.map(s=>[s,s===0?'开局':s===build.max?'满建':(s+1)+' 个元素'])],'');
+      const stops=build.milestones??[];
+      const stageTitle=(s,name)=>s===0?'开局 · '+name:(s===build.max?'满建':'第 '+(s+1)+' 项')+' · '+name;
+      options(el('stage'),[['','选择成长阶段'],...stops.map(([s,name])=>[s,stageTitle(s,name)])],
+        stops.some(([s])=>s===build.step)?build.step:'');
+      const next=stops.find(([s])=>s>build.step);
+      const nextEra=Object.keys(eras)[Object.keys(eras).indexOf(active)+1];
+      if(next)upcomingAction={step:next[0],label:'预览 · '+next[1],title:'预览'+stageTitle(...next)};
+      else if(nextEra&&build.step===build.max)upcomingAction={era:nextEra,label:'前往'+eras[nextEra][0],title:'查看下一时代的城镇'};
+      for(const id of ['upcoming','insideUpcoming']){
+        const b=el(id);b.hidden=!upcomingAction;b.disabled=!!build.busy;
+        if(upcomingAction){b.textContent=upcomingAction.label+' →';b.title=upcomingAction.title;}
+      }
       for(const c of el('construction').querySelectorAll('input,select,button:not(#next)'))c.disabled=!!build.busy;
     }
     const actionsBar=el('scene-actions'),key=JSON.stringify(actions);
@@ -121,10 +149,21 @@
     if(follow)options(el('follow'),follow.choices,follow.value);
     el('extra').hidden=!actions.length&&!follow;
   }
+  function previewStop(step){
+    command('milestone',step);
+    el('construction').open=false;
+    if(root.activeElement?.closest('#construction'))el('construction').querySelector('summary').focus();
+  }
+  for(const id of ['upcoming','insideUpcoming'])el(id).onclick=()=>{
+    if(upcomingAction?.era)nav.querySelector('[data-era="'+upcomingAction.era+'"]').click();
+    else if(upcomingAction)previewStop(upcomingAction.step);
+  };
+  el('stage').onchange=()=>{if(el('stage').value!=='')previewStop(Number(el('stage').value));};
   for(const id of ['changeSeed','master','resume','next'])el(id).onclick=()=>command(id);
-  for(const id of ['view','stage','follow','step'])el(id).onchange=()=>{
+  for(const id of ['view','follow','step'])el(id).onchange=()=>{
     if(el(id).value!=='')command(id,el(id).value);else if(id==='follow')command(id,'');
   };
+  el('samples').onchange=()=>{if(el('samples').value!=='')command('seed',Number(el('samples').value));};
   el('seed').onchange=()=>{if(el('seed').reportValidity()){command('seed',el('seed').value);el('seed').blur();}};
   el('time').onchange=()=>{
     const custom=el('time').value==='custom';el('customClock').hidden=!custom;
@@ -196,7 +235,10 @@
       }
     }
   }
+  const visits=new Map();
   function show(){
+    const visit=frame?.captureVisit?.();
+    if(visit)visits.set(active,visit);
     active=selected();
     const canonical=new URL(location.href);
     const params=canonical.searchParams;
@@ -219,6 +261,14 @@
     for(const a of nav.children){if(a.dataset.era===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
     ready=false;updatePreview();update();menu();for(const p of panels)p.open=false;el('customClock').hidden=true;el('time').value='';
     const next=document.createElement('iframe');next.name='town-era-scene';next.title=town+'场景';next.src=url.href;
+    const remembered=visits.get(active),seed=params.get('seed');
+    const explicitView=['step','view','camera','item','line','map'].some(k=>params.has(k));
+    if(remembered&&(seed==null||Number(seed)===remembered.seed)){
+      // A seed alone identifies a city, including on browser Back. Keep its
+      // construction progress. An explicitly requested scene supplies its own
+      // preview and camera instead of reopening a previously focused milestone.
+      next.eraVisit=explicitView?{seed:remembered.seed,progress:remembered.progress,clock:remembered.clock}:remembered;
+    }
     if(frame)frame.replaceWith(next);else layout.append(next);
     frame=next;
   }

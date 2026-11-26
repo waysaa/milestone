@@ -1,5 +1,6 @@
 import originals from '../catalogs/medieval.json' with {type:'json'};
 import additions from '../catalogs/medieval-additions.json' with {type:'json'};
+import regionalKit from '../catalogs/medieval-regional.json' with {type:'json'};
 import gardens from '../catalogs/medieval-gardens.json' with {type:'json'};
 import {budgets,originalKitSizes} from '../budgets.js';
 import {hash,shuffled} from '../../../src/random.ts';
@@ -16,7 +17,7 @@ export const catalog=[
   ...originals.filter(a=>a.group!=='activity').map(a=>({...a,
     site:a.number===5?'crossing':a.number===87?'dock':water.has(a.number)?'water':shore.has(a.number)?'shore':'land',
     habitat:trees.has(a.number)?'tree':wet.has(a.number)?'wet':'meadow'})),
-  ...[...additions,...gardens].map(a=>({site:'land',...a,collection:'burgh'})),...paving,
+  ...[...additions,...gardens,...regionalKit].map(a=>({site:'land',...a,collection:'burgh'})),...paving,
 ];
 export const byId=new Map(catalog.map(a=>[a.id,a]));
 export const idFor=n=>originals.find(a=>a.number===n).id;
@@ -52,25 +53,29 @@ export function selectKit(seed,reach){
   const inland=reach===1||reach===2;
   const draw=g=>sample(catalog.filter(a=>a.group===g&&!a.ornamental&&!a.extensionOnly&&suitsReach(a,reach)),seed+':burgh:'+g);
   const homes=draw('home'),gardens=draw('garden'),scenery=draw('scenery');
-  const vernacular=[[7,1],[3,1],[2,0],[6,4]][reach];
+  const vernacular=[[7,1,8],[3,1,9],[2,0,10],[6,4,11]][reach];
   const localHomes=homes.filter(a=>vernacular.includes(a.family));
-  const landmarks=[
-    [idFor(133),'burgh-mark-0-0'],['burgh-mark-0-2','burgh-mark-3-2'],
-    ['burgh-mark-0-1','burgh-mark-1-0'],[idFor(201),idFor(138)]
+  // The skyline and the finished guild court each draw from local civic traditions.
+  const landmarkWards=[
+    [[idFor(133),idFor(111),'burgh-mark-0-0'],['burgh-mark-3-0','burgh-mark-1-1',idFor(137)]],
+    [['burgh-mark-0-2','burgh-mark-3-2',idFor(111)],['burgh-mark-1-2',idFor(136),'burgh-mark-2-2']],
+    [['burgh-mark-0-1','burgh-mark-3-1','burgh-mark-2-0'],['burgh-mark-1-0','burgh-mark-2-1','burgh-mark-3-2']],
+    [[idFor(201),idFor(138),'burgh-mark-0-0'],[idFor(135),'burgh-mark-3-0','burgh-mark-2-1']],
   ][reach];
+  const landmarks=landmarkWards.map((ids,i)=>sample(ids,seed+':ward-landmark:'+i)[0]);
   const fixed={
     home:[...localHomes.map(a=>a.id),homes.find(a=>a.number&&a.number!==115).id],
     garden:[idFor(79),idFor(73),gardens.find(a=>recipe(a.id)?.output==='fruit').id,gardens.find(a=>recipe(a.id)?.output==='herbs').id],
     civic:['burgh-public-0-1'],industry:(inland?[128,113,22,118,26,130,29,14,37,84]:[4,28,22,118,93,26,130,29,112,14]).map(idFor),animal:[DOG],resident:[idFor(7)],
     access:[GATE,BRIDGE,...(inland?['burgh-access-4-0',idFor(94)]:[DOCK,'burgh-access-1-1']),'burgh-access-0-0',...sample(paving,seed+':paving').slice(0,4).map(a=>a.id)],
-    transport:[idFor(9),idFor(inland?48:10)],landmark:[HALL,...landmarks],
+    transport:[idFor(9),idFor(inland?48:10),sample(['fiber-cart','flour-cart'],seed+':road-trade')[0]],landmark:[HALL,...landmarks],
     scenery:['tree','wet','meadow'].map(h=>scenery.find(a=>a.habitat===h).id),
   };
   const kit={};
   for(const [group,limits] of Object.entries(budgets)){
     const required=fixed[group]??[];
     // Exactly four paving styles own the surveyed network. The remaining access styles are structures.
-    const pool=draw(group).filter(a=>a.site!=='road'||required.includes(a.id));
+    const pool=draw(group).filter(a=>(!a.freight&&a.site!=='road')||required.includes(a.id));
     kit[group]=[...new Set([...required,...pool.map(a=>a.id)])].slice(0,originalKitSizes[group]??limits[1][1]);
   }
   const goods=new Set();

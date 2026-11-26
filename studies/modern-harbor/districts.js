@@ -149,8 +149,70 @@ function house(m,mats,x,z,index){
   m.box(x-w*.24,h+1.44,z+.43,.55,1.4,.58,'#a19180');
   m.box(x,.22,z+d*.77,1.2,.06,2.6,'#d0c4ad');
 }
-function park(m,x,z,w,d){
-  lawn(m,x,z,w,d);m.box(x,.59,z,w-.8,.05,1.65,'#d4c9ae');m.box(x,.60,z,1.5,.05,d-.8,'#d4c9ae');
+const bandShell=new T.SphereGeometry(1,18,7,Math.PI,Math.PI,0,Math.PI/2);
+const shellMaterial=new T.MeshStandardMaterial({color:'#d7bd97',roughness:.84,side:T.DoubleSide});
+const pondBed=new T.CylinderGeometry(1,1,1,32);
+function park(m,x,z,w,d,design='park'){
+  lawn(m,x,z,w,d);
+  if(design==='musicLawn'){
+    const span=Math.min(7,w*.25),depth=Math.min(4,d*.17),cz=z-d*.19;
+    m.box(x,.77,cz,span*2.1,.45,depth*2.13,'#b3a18a');
+    const canopy=bandShell.clone().scale(span,5.1,depth).translate(x,1.02,cz);
+    m.surface(canopy,shellMaterial);
+    for(const side of [-1,1]){
+      const sx=x+side*span*.79;
+      m.column(sx,1.64,cz-.15,.10,1.34,'#665e55');
+      m.box(sx,2.38,cz-.15,.71,1.11,.66,'#515951');
+      m.oval(sx,2.40,cz+.18,.20,.26,.07,'#343c38');
+    }
+    m.column(x+.45,1.60,cz+.32,.057,1.15,'#6c716a');
+    m.beam(vec(x+.45,2.16,cz+.32),vec(x+.75,2.28,cz+.43),.085,'#505753');
+    for(let j=0;j<12;j++){
+      const a=j*Math.PI/12,b=(j+1)*Math.PI/12;
+      m.beam(vec(x+span*Math.cos(a),1.05+5.10*Math.sin(a),cz),
+        vec(x+span*Math.cos(b),1.05+5.10*Math.sin(b),cz),.19,'#8b6d50');
+    }
+    for(let i=0;i<3;i++)for(const side of [-1,1]){
+      const y=.83+i*.17,pz=z+d*.07+i*1.63,px=x+side*span*.54;
+      m.box(px,y-.12,pz,span*.77,.56+i*.27,.62,'#b0a48d',side*.11);
+      m.box(px,y+.21+i*.13,pz,span*.88,.17,.91,'#9c7659',side*.11);
+    }
+    m.box(x,.60,z+d*.26,1.36,.08,d*.45,'#d4c8ac');
+    for(const side of [-1,1])tree(m,x+side*w*.37,z-d*.25,.92,.56);
+    return;
+  }
+  if(design==='waterGarden'){
+    const rx=w*.31,rz=d*.23;
+    for(const [px,pz,k] of [[x-w*.09,z-d*.08,1],[x+w*.13,z+d*.12,.72]]){
+      m.instance(pondBed,px,.60,pz,rx*k,.14,rz*k,'#b7aa8d');
+      m.instance(pondBed,px,.70,pz,rx*k-.53,.08,rz*k-.52,'#7aaba2');
+      for(let j=0;j<5;j++){
+        const a=j*.83,xx=px+rx*k*.57*Math.cos(a),zz=pz+rz*k*.60*Math.sin(a);
+        m.column(xx,.755,zz,.32+j%2*.12,.045,'#82945c');
+        if(j%2===0)m.oval(xx,.84,zz,.17,.09,.17,'#d9b4a3');
+      }
+    }
+    // Raised timber crossing, with the highest planks over the deeper pool.
+    for(let i=-7;i<=7;i++){
+      const px=x+i*w*.059,y=.64+.58*(1-Math.pow(i/7,2));
+      m.box(px,y,z,w*.0595,.18,1.68,'#b09a76');
+      if(i%2===0)for(const side of [-1,1])m.column(px,y+.34,z+side*.78,.09,.73,'#807761');
+      if(i%2===0&&i<6)for(const side of [-1,1]){
+        const nextY=.64+.58*(1-Math.pow((i+2)/7,2));
+        m.beam(vec(px,y+.72,z+side*.78),vec(px+w*.118,nextY+.72,z+side*.78),.10,'#94856b');
+      }
+    }
+    for(const side of [-1,1]){
+      tree(m,x+side*w*.34,z+side*d*.31,1.14,.54);
+      for(let j=0;j<7;j++){
+        const a=j*2.40;
+        m.oval(x+side*(w*.22+Math.cos(a)*1.15),1.03,z-side*(d*.22+Math.sin(a)*.81),
+          .31+.13*(j%2),.62+.14*(j%3),.30,j%2?'#829060':'#939b6e');
+      }
+    }
+    return;
+  }
+  m.box(x,.59,z,w-.8,.05,1.65,'#d4c9ae');m.box(x,.60,z,1.5,.05,d-.8,'#d4c9ae');
   for(const sign of [-1,1])for(const side of [-1,1]){
     for(let i=0;i<3;i++)tree(m,x+sign*(3+rand()*(w/2-6)),z+side*(2+rand()*(d/2-5)),.76+rand()*.43,.5);
     m.box(x+sign*3,.9,z+side*1.65,2.1,.48,.64,'#a07752');

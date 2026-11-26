@@ -21,7 +21,7 @@ function inventory(seed,kit){
     if(!count)continue;
     const picked=[...styles],repeat=sample(styles.filter(id=>!['crossing','water'].includes(byId.get(id).site)&&!['dog','waterSteps','canoeLanding'].includes(id)),seed+group);
     for(let k=styles.length;k<count;k++){
-      const choices=group==='home'?styles.filter(id=>byId.get(id).site==='land').slice(0,5):group==='access'?styles.filter(id=>byId.get(id).site==='road'):repeat.length?repeat:styles;
+      const choices=group==='home'?styles.filter(id=>byId.get(id).site==='land'):group==='access'?styles.filter(id=>byId.get(id).site==='road'):repeat.length?repeat:styles;
       picked.push(choices[(k-styles.length)%choices.length]);
     }
     const counts=new Map();
@@ -254,7 +254,7 @@ export function scheduleConstruction(plan,paceSeed=plan.seed){
   const priorities=new Map(sample(items,paceSeed+':pace').map((e,i)=>[e.id,i/items.length]));
   const bridge=items.find(e=>e.asset==='logBridge'),dock=items.find(e=>e.asset==='canoeLanding');
   const boat=items.find(e=>e.asset==='cargoCanoe'),marks=plan.kit.landmark.map(id=>items.find(e=>e.asset===id));
-  const reserved=new Map([...founding.map((id,i)=>[i,id]),[20,dock.id],[24,boat.id],[36,marks[0].id],[91,marks[1].id],[153,marks[2].id]]);
+  const reserved=new Map([...founding.map((id,i)=>[i,id]),[20,dock.id],[24,boat.id],[36,marks[0].id],[91,marks[1].id],[items.length-1,marks[2].id]]);
   const keep=new Set(reserved.values());
   const marketIds=new Set(items.filter(e=>e.group==='trade').map(e=>e.id));
   const near=new Map(items.map(e=>[e.id,distance(e,plan.camp)]));

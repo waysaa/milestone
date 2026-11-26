@@ -4,17 +4,42 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {generator,vec,weathering} from './mesh.js';
 import {tree,palm} from './planting.js';
 import {islands,coastPoint} from './island-plan.js';
+import {transformedMeshes} from './survey.js';
 
 export function land(m,outline,color){
   const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
   const geo=new T.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
   m.surface(geo,weathering(new T.MeshStandardMaterial({color,roughness:1}),.12));
 }
-function yacht(m,x,z,yaw,r){
-  const hull='#f0e8cd';m.oval(x,-.96,z,1.1*r,.68*r,3.3*r,hull,yaw);
-  m.box(x,-.31,z,1.6*r,.42,2.5*r,'#c5a582',yaw);
-  m.column(x,2.2*r-.7,z,.06*r,5.6*r,'#dbe1d9');
-  m.beam(vec(x,4.6*r-.7,z),vec(x+Math.sin(yaw)*2.2*r,-.4,z+Math.cos(yaw)*2.2*r),.04,'#dbe1d9');
+function yacht(mesh,x,z,yaw,design){
+  const frame=new T.Matrix4().makeRotationY(yaw).setPosition(x,-1.25,z);
+  const m=transformedMeshes(mesh,frame),timber='#af9068',shell='#ede1c7',pane='#55747f';
+  if(design==='dayCat'){
+    for(const side of [-1,1])m.oval(side*.74,.21,0,.32,.41,3.01,shell);
+    m.box(0,.53,-.40,1.63,.18,4.39,timber);m.box(0,.80,-.75,1.20,.35,1.76,shell);
+  }else{
+    m.oval(0,.23,0,.94,.50,2.91,design==='runabout'?'#995f4d':shell);
+    m.oval(0,.54,0,.88,.14,2.65,timber);
+  }
+  if(design==='sloop'||design==='dayCat'){
+    const top=design==='sloop'?6.3:4.8,rig='#e8e5cf',mastZ=.32;
+    m.column(0,(top+.60)/2,mastZ,.057,top-.60,rig);
+    m.beam(vec(0,1.45,mastZ),vec(0,1.42,-2.07),.105,rig);
+    m.oval(0,1.51,-.82,.17,.19,1.22,design==='sloop'?'#718ca0':'#b98a66');
+    for(const end of [-2.57,2.53])m.beam(vec(0,top-.04,mastZ),vec(0,.66,end),.032,rig);
+    if(design==='sloop'){
+      m.oval(0,.85,-.18,.66,.38,1.32,shell);
+      for(const side of [-1,1])for(const zz of [-.60,.12])m.oval(side*.61,.85,zz,.045,.13,.23,pane);
+    }
+  }else if(design==='cabinCruiser'){
+    m.box(0,1.00,.19,1.47,.76,2.90,shell);m.box(0,1.40,.18,1.50,.47,2.54,pane);
+    m.box(0,1.70,.15,1.66,.15,2.87,shell);m.box(0,1.92,.55,.92,.32,.83,pane);
+    for(const side of [-1,1])for(const zz of [-.58,.38])m.box(side*.74,1.40,zz,.06,.48,.09,shell);
+  }else{
+    for(const zz of [-1.43,-.53])m.box(0,.73,zz,1.24,.33,.33,'#e3cba0');
+    m.box(0,.95,.29,1.40,.55,.10,pane);m.oval(0,.72,1.15,.76,.13,1.21,shell);
+    m.box(0,.56,-2.53,.42,.72,.48,'#485854');
+  }
 }
 export function shoreStrip(m,loop,rows){
   const pos=[],colors=[],uv=[],indices=[];
@@ -120,7 +145,7 @@ export function coast(m,shores=islands,beach=null){
   for(let i=0;i<8;i++)landingHouse(m,i);
   resortShore(m);
 }
-export function resortShore(m,part=()=>m){
+export function resortShore(m,part=()=>m,boats=['sloop','cabinCruiser','dayCat','runabout','sloop','cabinCruiser']){
   const beachColors=['#45aac0','#ed9461','#60b5a9','#ebb657'];
   for(const [i,x] of [-107,-28,5,28,81,111].entries()){
     const z= x> -45 && x<24 ?99:94.8;
@@ -139,7 +164,10 @@ export function resortShore(m,part=()=>m){
   for(const x of [-76,-68,-61,-52,-40])palm(walk,x,94.5,.83,0,x);
   for(let i=0;i<3;i++){
     const m=part('marina',i),x=48+i*8;m.box(x,-.19,113,1.05,.51,18,'#caa57b');
-    for(const s of [-1,1])yacht(part('yacht',i*2+(s+1)/2),x+s*2.0,117-i%2*3,.04*s,.54);
+    for(const s of [-1,1]){
+      const index=i*2+(s+1)/2;
+      yacht(part('yacht',index),x+s*2.0,117-i%2*3,.04*s,boats[index]);
+    }
   }
 }
 export function sea(scene,shores=islands){

@@ -6,7 +6,7 @@ import {generateAncient,catalog,constructionLots,scheduleConstruction,walkingRou
 import {polygonsOverlap} from '../../src/footprints.ts';
 import {bankDistance} from './valley.js';
 import {villageWork,supportedGoods,supportsMarket} from './work.js';
-import {voyage} from './river-life.js';
+import {voyage,dockIds} from './river-life.js';
 import {checkTownPlain} from './plain-check.mjs';
 
 test('each era has a separate mature-town budget and an indexed source for each existing model',()=>{
@@ -19,7 +19,7 @@ test('each era has a separate mature-town budget and an indexed source for each 
     assert.equal(rows.length,[200,202][i]);
   }
   const homes=catalog.filter(a=>a.group==='home');
-  assert.equal(homes.length,28);
+  assert.equal(homes.length,31);
   for(const [group,limits] of Object.entries(budgets))assert.equal(catalog.filter(a=>a.group===group).length,limits[0][0],group);
   for(const a of catalog.filter(a=>a.model)){
     assert.ok(existsSync(new URL((a.collection==='new'?'./models/':'../creek-hamlet/models/')+a.model,import.meta.url)),a.id);
@@ -28,7 +28,7 @@ test('each era has a separate mature-town budget and an indexed source for each 
 });
 
 test('100 different valleys can grow from a single dog to 200 separate elements with all selected buildable styles',()=>{
-  const draws=new Set(),rivers=new Set(),centers=new Set(),landscapes=new Set();
+  const draws=new Set(),rivers=new Set(),centers=new Set(),landscapes=new Set(),landmarks=new Set();
   for(let i=0;i<100;i++){
     const plan=generateAncient(i),lots=constructionLots(plan);
     checkTownPlain(plan,byId);
@@ -57,6 +57,8 @@ test('100 different valleys can grow from a single dog to 200 separate elements 
     assert.equal(plan.kit.home.length,15);
     assert.deepEqual(new Set(plan.scenery.map(e=>e.id)),new Set(plan.kit.scenery));
     assert.equal(lots.filter(e=>e.group==='landmark').length,3);
+    assert.equal(lots.at(-1).asset,plan.kit.landmark[2]);
+    for(const id of plan.kit.landmark)landmarks.add(id);
     for(const [group,ids] of Object.entries(plan.kit)){
       assert.equal(ids.length,budgets[group][0][1]-(group==='access'?3:0),group+' selected');
       if(group==='resident'||group==='scenery')continue;
@@ -91,6 +93,7 @@ test('100 different valleys can grow from a single dog to 200 separate elements 
     }
   }
   assert.equal(draws.size,100);assert.equal(rivers.size,100);assert.equal(centers.size,100);assert.equal(landscapes.size,6);
+  assert.equal(landmarks.size,catalog.filter(a=>a.group==='landmark').length);
 });
 test('stock is collected at a real harvest and carried once to a fireplace with an ingredient shortage',()=>{
   const work=villageWork(),p=generateAncient(137),lots=constructionLots(p).slice(1,4),camp={id:'camp',...p.camp};
@@ -181,4 +184,21 @@ test('each village has one continuous cut edge shared by meadow, river mouths an
     assert.equal(visited,outline.size,'the rim must form a single loop');
     assert.ok(diagonal>length*.75,'a square-grid staircase cannot follow the survey outline');
   }
+});
+
+test('a timber raft loads at a real landing and unloads the same cargo at its peer',()=>{
+  const p=generateAncient(894),boat=p.elements.find(e=>e.asset==='log-raft');
+  const ports=p.elements.filter(e=>dockIds.has(e.asset)).sort((a,b)=>Math.hypot(a.x-boat.x,a.z-boat.z)-Math.hypot(b.x-boat.x,b.z-boat.z));
+  const [source,sink]=ports,work=villageWork(),sail=voyage(p,{...boat,bounds:byId.get(boat.asset).bounds});
+  const hold={visible:false,children:['timber','bundle','jar','catch'].map(name=>({name,visible:false}))};
+  const raft={position:{x:boat.x,z:boat.z},rotation:{y:boat.yaw},userData:{freightHold:hold}};
+  work.stock(source).wood=1;
+  let departed=false;
+  for(let n=0;n<5000&&!work.stock(sink).wood;n++){
+    sail(raft,.12,n*.12,[source,sink],work);
+    if(hold.visible){departed=true;assert.deepEqual(hold.children.filter(p=>p.visible).map(p=>p.name),['timber']);}
+    assert.ok(bankDistance(p.terrain,raft.position.x,raft.position.z)<0);
+  }
+  assert.ok(departed);assert.equal(hold.visible,false);
+  assert.equal(work.stock(source).wood,0);assert.equal(work.stock(sink).wood,1);
 });

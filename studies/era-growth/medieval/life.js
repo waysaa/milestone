@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {footPlacement} from '../../creek-hamlet/source/worker-motion.js';
 import {walkingRoute} from '../streets.js';
-import {idFor} from './catalog.js';
+import {idFor,byId} from './catalog.js';
 import {stream,bankWidth} from './river.js';
 
 // Some of the original occupational portraits have one baked mesh. Bind their lower
@@ -80,30 +80,43 @@ export function townsPerson(root){
 
 export function horseDelivery(plan,cart){
   let here=cart,destination=null,route=[],index=0,halt=0,carrying=false,travel=0;
-  const wheels=[],hooves=[];
+  const wheels=[],hooves=[],good=byId.get(cart.asset)?.freight??'grain';
+  const stations={
+    grain:[[79],[28,113]],
+    flour:[[28,113],[3]],
+    fiber:[[73],[22]],
+  }[good].map(numbers=>numbers.map(idFor));
+  let load,rigged=false;
   return (o,dt,visible,step,work,height)=>{
-    const farm=visible.find(e=>e.asset===idFor(79)),mill=visible.find(e=>e.asset===idFor(28))??visible.find(e=>e.asset===idFor(113));
-    if(!farm||!mill)return;
-    if(!wheels.length&&!hooves.length)o.traverse(part=>{
-      if(/^wheel[LR]/i.test(part.name))wheels.push(part);
-      if(/^hoof\d/i.test(part.name))hooves.push(part);
-    });
+    if(!rigged){
+      o.traverse(part=>{
+        if(/^wheel[LR]/i.test(part.name))wheels.push(part);
+        if(/^hoof\d/i.test(part.name))hooves.push(part);
+        if(part.name==='delivery-load'){load=part;load.visible=false;}
+      });
+      rigged=true;
+    }
     if(halt>0){halt-=dt;return;}
     if(index>=route.length){
+      const [source,sink]=stations.map(ids=>visible.find(e=>ids.includes(e.asset)));
+      if(!source||!sink){halt=.8;return;}
       if(destination){
         here=destination;
-        if(here===farm){
-          const stock=work.stock(farm);
-          if(!(stock.grain>0)){halt=.8;return;}
-          stock.grain--;carrying=true;
+        if(here===source){
+          const stock=work.stock(source);
+          if(!(stock[good]>0)){halt=.8;return;}
+          stock[good]--;carrying=true;
         }else if(carrying){
-          const stock=work.stock(mill);stock.grain=(stock.grain??0)+1;carrying=false;
+          const stock=work.stock(sink);stock[good]=(stock[good]??0)+1;carrying=false;
         }
-        o.userData.freight=carrying?'grain':null;
+        o.userData.freight=carrying?good:null;
+        if(load)load.visible=carrying;
+        destination=null;
       }
-      destination=carrying?mill:farm;
-      const roadStop=e=>({...e,front:e.approach});
-      route=walkingRoute(plan,roadStop(here),roadStop(destination),step);
+      const next=carrying?sink:source,roadStop=e=>({...e,front:e.approach});
+      route=walkingRoute(plan,roadStop(here),roadStop(next),step);
+      if(!route.length){halt=.8;return;}
+      destination=next;
       if(here===cart)route.unshift({x:o.position.x,z:o.position.z});
       index=0;halt=1.45;
       return;

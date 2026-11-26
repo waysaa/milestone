@@ -10,6 +10,7 @@ import {alignToStreet} from './survey.js';
 import {eastWestGreen,regionalDeck} from './road-network.js';
 import {vehicleModel,personModel,bikeModel,trainModel,ferryModel,feederModel} from './mobile-models.js';
 import {generator} from './mesh.js';
+import {homeStyles} from './residential-plan.js';
 
 const roles=['commuter','shopper','student','jogger','worker'];
 const tramY=5.26;
@@ -73,7 +74,7 @@ function walkAlong(route,offset){
     out.position.set(x,y,z);out.rotation.y=Math.atan2(tx-x,tz-z)+(reverse!==back?Math.PI:0);
   };
 }
-function pedestrians(register,walkMaterial,busStops,plan){
+function pedestrians(register,walkMaterial,busStops,plan,households){
   const stage=id=>plan.stage.get(id);
   let ready=0;
   const add=(...args)=>register(...args,ready);
@@ -82,11 +83,12 @@ function pedestrians(register,walkMaterial,busStops,plan){
     for(let i=0;i<count;i++){
       const id=role??roles[Math.floor(rand()*4)],variant=Math.floor(rand()*4),reverse=rand()>.5;
       const phase=rand()*period,speed=(id==='jogger'?1.56:.82)*(.76+rand()*.47),size=.82+rand()*.23;
-      add(id+variant,()=>personModel(id,variant*3+roles.indexOf(id)),walkMaterial,(t,out)=>{
+      const opening=Math.max(ready,households[Math.min(i*2+1,households.length-1)]);
+      register(id+variant,()=>personModel(id,variant*3+roles.indexOf(id)),walkMaterial,(t,out)=>{
         const duration=28+i%13,rest=id==='jogger'?0:2.6+i%4,clock=t+phase;
         const walkingTime=Math.floor(clock/(duration+rest))*duration+Math.min(clock%(duration+rest),duration);
         path(out,(reverse?-1:1)*(phase+speed*walkingTime),reverse,y);alignToStreet(out);out.scale.set(size*(.94+.055*variant),size*(id==='student'?.91:1),size);
-      });
+      },opening);
     }
   }
   for(const [xs,zs] of [[avenues,streets],[avenues,southStreets],[portAvenues,portStreets]]){
@@ -172,6 +174,10 @@ function ferryRoute(){
 }
 export function cityLife(scene,roads,plan,construction){
   const stage=id=>plan.stage.get(id);
+  const housing=new Set(Object.values(homeStyles).flat());
+  const households=plan.lots.flatMap((l,i)=>housing.has(l.kind)?[i]:[]);
+  const firstShop=plan.lots.findIndex(l=>l.kind==='retail');
+  const firstWorks=plan.lots.findIndex(l=>l.kind==='dockWorks'||l.kind==='warehouseWedge');
   const busReady=Math.max(...roads.busStops.map((_,i)=>stage('bus-'+i)),stage('bridge-south-east'));
   const edgeSteps=new WeakMap();
   function edgeStep(edge){
@@ -179,7 +185,8 @@ export function cityLife(scene,roads,plan,construction){
     return edgeSteps.get(edge);
   }
   const groups=new Map(),walkMaterial=animatedMaterial(),out=new T.Object3D();
-  const rand=generator(3803);
+  const rand=generator(plan.seed^3803);
+  const serviceSteps=new Map();
   function add(key,geometry,mat,pose,ready){
     if(!groups.has(key))groups.set(key,{geometry:geometry(),mat,poses:[]});
     groups.get(key).poses.push({pose,ready});
@@ -193,6 +200,9 @@ export function cityLife(scene,roads,plan,construction){
   for(const car of roads.cars){
     const r=rand(),kind=car.bus?'bus':r<.09?'scooter':r<.20?'taxi':r<.29?'van':r<.34?'truck':r<.48?'hatch':r<.61?'suv':r<.70?'wagon':r<.76?'mpv':r<.81?'pickup':'sedan';
     const variant=['taxi','bus','truck'].includes(kind)?0:Math.floor(rand()*4);
+    const demand=households[1+Math.floor(rand()*Math.min(45,households.length-1))];
+    const service={bus:busReady,truck:firstWorks,van:firstShop,taxi:stage('pier-north')};
+    serviceSteps.set(car,Math.max(demand,service[kind]??0));
     add(kind+variant,()=>vehicleModel(kind,variant),body,(_,o)=>{
       const {x,z,yaw}=car;
       const dx=Math.sin(yaw),dz=Math.cos(yaw),halfAxle=car.bus?1.70:1.28;
@@ -200,9 +210,9 @@ export function cityLife(scene,roads,plan,construction){
       o.position.set(x,(front+back)/2,z);o.rotation.y=yaw;
       o.rotation.x=-Math.atan2(front-back,2*halfAxle);
       o.rotation.z=Math.atan2(tireHeight(car,x+dz*.68,z-dx*.68)-tireHeight(car,x-dz*.68,z+dx*.68),1.36);
-    },()=>Math.max(car.bus?busReady:0,edgeStep(car.edge),car.turn?edgeStep(car.next):0));
+    },()=>car.active?edgeStep(car.edge):Infinity);
   }
-  pedestrians(add,walkMaterial,roads.busStops,plan);
+  pedestrians(add,walkMaterial,roads.busStops,plan,households);
   for(let line=0;line<2;line++)for(let k=-1;k<=1;k++){
     add('train'+line+'_'+k,()=>trainModel(line,k),body,(t,o)=>{
       const train=metroPose(t+line*trainCycle*.51+16);
@@ -210,7 +220,7 @@ export function cityLife(scene,roads,plan,construction){
     },stage("harbor-train-"+line));
   }
   const ferry=ferryRoute();
-  for(const [i,offset] of [0,44].entries())add('ferry',ferryModel,body,(t,o)=>ferry(t+offset,o),stage('ferry-'+i));
+  for(const [i,offset] of [0,44].entries())add('ferry'+i,()=>ferryModel(plan.ferries[i]),body,(t,o)=>ferry(t+offset,o),stage('ferry-'+i));
   if(plan.passages.length){
     const services=plan.passages.map(({points})=>{
       const path=new T.CurvePath();
@@ -220,7 +230,7 @@ export function cityLife(scene,roads,plan,construction){
       return {path,duration:path.getLength()/4.1};
     });
     const period=services.reduce((sum,s)=>sum+2*(s.duration+8),0);
-    add('isletFerry',ferryModel,body,(time,o)=>{
+    add('isletFerry',()=>ferryModel(plan.ferries[2]),body,(time,o)=>{
       let t=time%period;
       for(const {path,duration} of services){
         const leg=duration+8;
@@ -268,7 +278,7 @@ export function cityLife(scene,roads,plan,construction){
   shade.addColorStop(0,'rgba(39,48,42,.44)');shade.addColorStop(.55,'rgba(39,48,42,.25)');shade.addColorStop(1,'rgba(39,48,42,0)');
   ctx.fillStyle=shade;ctx.fillRect(0,0,32,32);
   const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false});
-  const shadowMeshes=[...groups.entries()].filter(([key])=>!key.startsWith('airliner')&&!key.startsWith('airMark')&&!key.startsWith('landingGear')&&!key.startsWith('train')&&!key.startsWith('express')&&key!=='ferry'&&key!=='isletFerry'&&key!=='feeder');
+  const shadowMeshes=[...groups.entries()].filter(([key])=>!key.startsWith('airliner')&&!key.startsWith('airMark')&&!key.startsWith('landingGear')&&!key.startsWith('train')&&!key.startsWith('express')&&!key.startsWith('ferry')&&key!=='isletFerry'&&key!=='feeder');
   const shadowCount=shadowMeshes.reduce((sum,[,g])=>sum+g.poses.length,0);
   const shadeMesh=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),shadowMat,shadowCount);
   shadeMesh.frustumCulled=false;shadeMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(shadeMesh);
@@ -283,7 +293,7 @@ export function cityLife(scene,roads,plan,construction){
   return (time,step)=>{
     if(time===previous&&step===previousStep)return;
     if(step!==previousStep){
-      roads.setOpen(edge=>edgeStep(edge)<=step);
+      roads.setOpen(edge=>edgeStep(edge)<=step,car=>serviceSteps.get(car)<=step);
       lamps.count=4*signalSteps.filter(s=>s<=step).length;
       for(let i=0;i<3;i++)if(step<stage('aircraft-'+i))hideAircraftShadow(i);
     }

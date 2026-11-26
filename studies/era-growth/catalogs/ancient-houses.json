@@ -334,5 +334,53 @@
    2.989,
    2.56
   ]
+ },
+ {
+  "id": "smoke-flap",
+  "name": "束杆开烟帐",
+  "group": "home",
+  "site": "land",
+  "model": "smoke-flap.glb",
+  "collection": "new",
+  "bounds": [
+   -1.708,
+   0.01,
+   -1.754,
+   1.708,
+   3.961,
+   1.743
+  ]
+ },
+ {
+  "id": "reed-saddle",
+  "name": "双翘苇篷居",
+  "group": "home",
+  "site": "land",
+  "model": "reed-saddle.glb",
+  "collection": "new",
+  "bounds": [
+   -1.612,
+   0.02,
+   -2.236,
+   1.612,
+   3.372,
+   2.236
+  ]
+ },
+ {
+  "id": "earth-roof",
+  "name": "梯台土顶院",
+  "group": "home",
+  "site": "land",
+  "model": "earth-roof.glb",
+  "collection": "new",
+  "bounds": [
+   -2.02,
+   0.012,
+   -1.82,
+   2.02,
+   2.56,
+   2.496
+  ]
  }
 ]

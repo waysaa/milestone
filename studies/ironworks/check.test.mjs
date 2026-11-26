@@ -13,6 +13,32 @@ const binary=gunzipSync(readFileSync(new URL('greywick.glb.gz',import.meta.url))
 const gltf=JSON.parse(binary.subarray(20,20+binary.readUInt32LE(12)));
 const nodes=new Map(gltf.nodes.map(n=>[n.name,n]));
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+test('moving cameras keep clear of built facades and newly revealed station roofs',async()=>{
+  const T=await import('three'),{followCamera}=await import('./follow-camera.js');
+  const world=new T.Group(),model=new T.Group();world.add(model);
+  const bounds=new T.Box3(new T.Vector3(-4,0,-.75),new T.Vector3(4,10,.75));
+  const placed={built:true,matrix:new T.Matrix4().makeTranslation(0,0,6)};
+  const asset={item:{group:'厂房'},size:bounds.getSize(new T.Vector3()),bounds,locations:[placed]};
+  const roof=new T.Mesh(new T.BoxGeometry(8,1,8));roof.position.set(0,3,6);model.add(roof);
+  roof.geometry.setDrawRange(0,0);world.updateMatrixWorld(true);
+  const camera=followCamera({assets:new Map([['wall',asset]])},model,world);
+  const wallBox=bounds.clone().applyMatrix4(placed.matrix),roofBox=new T.Box3().setFromObject(roof);
+  const target=new T.Vector3(),eye=new T.Vector3(),preferred=new T.Vector3(0,4,12);
+  function sightClear(blocker){
+    const direction=eye.clone().sub(target),distance=direction.length();
+    const hit=new T.Ray(target,direction.normalize()).intersectBox(blocker,new T.Vector3());
+    return !hit||hit.distanceTo(target)>=distance;
+  }
+  for(const x of [-2,-1,0,1,2]){
+    target.set(x,1.3,0);camera.frameVehicle(target,preferred,eye,.8,.1);
+    assert.ok(sightClear(wallBox));
+  }
+  placed.built=false;camera.reset();camera.frameVehicle(target,preferred,eye,.8,0);
+  assert.ok(eye.distanceTo(target.clone().add(preferred))<1e-6);
+  roof.geometry.setDrawRange(0,Infinity);camera.frameVehicle(target,preferred,eye,.8,.1);
+  assert.ok(sightClear(roofBox));
+});
+
 function bounds(model){
   const parts=gltf.meshes[nodes.get('IW_'+model.key).mesh].primitives.map(p=>gltf.accessors[p.attributes.POSITION]);
   return [Math.min(...parts.map(p=>p.min[0])),Math.min(...parts.map(p=>-p.max[2])),Math.max(...parts.map(p=>p.max[0])),Math.max(...parts.map(p=>-p.min[2]))];
@@ -107,7 +133,7 @@ test('a worker and steel consignment stay with their assigned vehicles through b
     let aboard=0,platform=0;
     for(let t=0;t<3*service.period;t+=.17){
       const person=districtTransfer(freight,t,index),vehicle=regionPose(key,t,index);
-      if(person.visible===false||freight&&person.z>1.269&&Math.abs(person.z-1.27)<.00001){
+      if(person.visible===false||freight&&Math.abs(person.z-1.185)<.00001){
         assert.ok(gap(person,vehicle)<3.1);aboard++;
       }
       if(person.visible&&Math.abs(person.z-.18)<.001){
@@ -193,6 +219,37 @@ test('new homes and foundry equipment fit their parcels beside the established b
   assert.ok([...additions].every(key=>seen.some(b=>b.key===key)));
 });
 
+test('the final freight waits at the mill and ships its own load when the last lorry opens',()=>{
+  const clock=trafficClock();
+  clock.dispatchFinal(false);clock.advance(48);
+  const ready=clock.vehicle('district_lorry',3,48).time;
+  const waiting=districtTransfer(true,ready,3),lorry=regionPose('district_lorry',ready,3);
+  assert.ok(waiting.visible&&waiting.z<.2&&gap(waiting,lorry)<6);
+  clock.advance(75);
+  assert.equal(clock.vehicle('district_lorry',3,75).time,ready);
+  clock.dispatchFinal(true);clock.advance(85);
+  const active=clock.vehicle('district_lorry',3,85).time;
+  const loaded=districtTransfer(true,active,3),moving=regionPose('district_lorry',active,3);
+  assert.ok(loaded.visible&&loaded.z>1.18&&gap(loaded,moving)<1.4);
+  assert.ok(gap(moving,lorry)>2);
+  clock.dispatchFinal(false);
+  assert.equal(clock.vehicle('district_lorry',3,85).time,ready);
+});
+
+test('the plant engine bodies share the railway atlas, coupler spacing and animated chassis',()=>{
+  const packed=gunzipSync(readFileSync(new URL('plant-engines.glb.gz',import.meta.url)));
+  const stock=JSON.parse(packed.subarray(20,20+packed.readUInt32LE(12)));
+  assert.deepEqual(new Set(stock.nodes.map(n=>n.name)),new Set(['SaddleTank','Fireless']));
+  assert.ok(stock.materials.every(m=>gltf.materials.some(p=>p.name===m.name)));
+  assert.ok(!stock.images?.length);
+  for(const mesh of stock.meshes){
+    assert.ok(mesh.primitives.every(p=>p.attributes.TEXCOORD_0!==undefined&&p.attributes.COLOR_0!==undefined));
+    const bounds=mesh.primitives.map(p=>stock.accessors[p.attributes.POSITION]);
+    assert.ok(Math.min(...bounds.map(b=>b.min[0]))>=-4.1&&Math.max(...bounds.map(b=>b.max[0]))<=4.1);
+    assert.ok(Math.max(...bounds.map(b=>b.max[1]))<4.2);
+  }
+});
+
 test('industrial seeds retain housing scale, survey real factory parcels and run the extended mineral line',async t=>{
   const {surveyIndustry,industrialConstruction}=await import('./industrial-plan.js');
   const {mappedParcel,overlaps}=await import('./factory-estates.js');
@@ -218,6 +275,17 @@ test('industrial seeds retain housing scale, survey real factory parcels and run
         (i<(p.surveyedCounts[item.key]??0)?seen:additions).push(b);
       });
     }
+    assert.equal(lots.at(-1).id,'district_lorry/3');
+    assert.equal(lots.at(-2).id,'steel_consignment/3');
+    assert.ok(lots.at(-2).name.includes(p.rail.cargoName));
+    const furnaces=p.items.find(item=>item.key==='blast_furnace');
+    assert.deepEqual(furnaces.places.slice(0,2),original.get('blast_furnace').places);
+    assert.equal(new Set(p.centralRoles.filter(r=>['works_hall','blast_furnace','cotton_mill'].includes(r.site)).map(r=>r.id.split('/')[0])).size,3);
+    for(const [facility,service] of [['rail-bridge','passenger/0'],['road_bridge/0','bus/0'],['tram_island/0','tram/0'],
+      ['works-quay','tug/0'],['estuary-quay','river_lighter/0'],['mail_van/0','mailbags/0'],['district_lorry/0','steel_consignment/0']]){
+      assert.ok(stage.get(service)>stage.get(facility),service+' before '+facility);
+    }
+    assert.ok(stage.get('tug/0')<lots.length*.2&&stage.get('bus/0')<lots.length*.45&&stage.get('tram/0')<lots.length*.65);
     assert.ok(stage.has(p.coreHall));
     assert.equal(p.items.find(item=>item.key===p.rail.cargo).name,p.rail.cargoName);
     assert.ok(nodes.has('IW_'+p.rail.cargo));

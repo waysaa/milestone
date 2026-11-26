@@ -211,14 +211,19 @@ function placeExpansion(plan,append,attempt){
   const additions=shuffledFor(newLots,seed+':garden-order'),order=[];
   if(append)order.push(...plan.order,...additions.map(e=>e.id));
   else{
+    const guild=originals.find(e=>e.asset===kit.landmark[2]);
     const built=new Set(),waiting=[...additions];
     for(const [i,id] of plan.order.entries()){
+      if(id===guild.id)continue;
       order.push(id);built.add(id);
       if(i<13||i%2)continue;
       const n=waiting.findIndex(e=>e.requires.every(id=>built.has(id)));
       if(n>=0)order.push(waiting.splice(n,1)[0].id);
     }
     order.push(...waiting.map(e=>e.id));
+    // This landmark has its own guild forecourt. The garden wards depend on
+    // the abbey, not the guild, so its dedication can finish a new charter.
+    order.push(guild.id);
   }
   return {...plan,kit,nodes,links,overview,districtRevision:1,streets:[...plan.streets,...lanes],elements:[...originals,...newLots],order};
 }

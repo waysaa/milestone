@@ -148,9 +148,11 @@ export function surveyHarbor(source,seed){
     const back=source.items.filter(r=>r.ward===w&&r.plan&&r.slot>=5);
     shuffled(back,hash(seed+':upper street:'+w)).forEach((r,i)=>addresses.set(r.id,back[i]));
   }
+  // Commission at most one extra copy of a merchant's preferred design.
+  const secondCopies=new Set();
   const items=source.items.map(row=>{
     const r={...row},address=addresses.get(r.id)??row;
-    fitTrade(r,source.items,trade,shipwright);
+    fitTrade(r,source.items,trade,shipwright,secondCopies);
     let [x,y,z]=address.position;
     if([191,192,193].includes(r.id)){
       const layout={191:[-5,1.7],192:[-1.4,1.9],193:[-5,1.7]};

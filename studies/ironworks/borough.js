@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {animateJoint} from './joints.js';
 import {trafficClock} from './traffic.js';
+import {freightLoad} from './operations.js';
 import {transportPose} from './services.js';
 
 const DEG=Math.PI/180;
@@ -9,13 +10,20 @@ const compose=(m,x,y,z,heading)=>m.makeRotationY(heading).setPosition(x,z,-y);
 
 export function borough(model,scene,plan,construction) {
   const byKey=new Map(),batches=new Map(),live=[],owners=new Map();
+  // The packed carrier predates live cargo and includes a permanent coal mound.
+  const carrier=model.getObjectByName('IW_district_lorry');
+  const fixedCargo=[];
+  carrier.traverse(part=>{if(part.material?.name==='coal')fixedCargo.push(part);});
+  fixedCargo.forEach(part=>part.removeFromParent());
+  const roadStock=freightLoad(model,plan.rail.cargo,[2.64,1.18,1.66]).holder;
+  model.getObjectByName('IW_steel_consignment').removeFromParent();
   for(const item of plan.items){
-    const template=model.getObjectByName('IW_'+item.key);
+    const template=item.key==='steel_consignment'?roadStock:model.getObjectByName('IW_'+item.key);
     if(!template)throw Error('图鉴缺少模型 '+item.key);
     template.removeFromParent();template.updateMatrixWorld(true);
     const bounds=new T.Box3().setFromObject(template,true),center=bounds.getCenter(new T.Vector3());
     const size=bounds.getSize(new T.Vector3());
-    const asset={item,template,center,size,locations:[]};
+    const asset={item,template,bounds,center,size,locations:[]};
     byKey.set(item.key,asset);
     for(const [i,[x,y,z,angle,scale=1]] of item.places.entries()){
       const p=plan.pose({x,y,z,angle:angle*DEG});
@@ -89,6 +97,7 @@ export function borough(model,scene,plan,construction) {
     if(!occluded)return owners.get(hit.object)?.[hit.batchId];
   }
   function stage(step){
+    traffic.dispatchFinal(step>=construction.stage.get('district_lorry/3'));
     for(const asset of byKey.values())for(const p of asset.locations){
       p.built=p.stage<=step;
       for(const part of p.parts)part.batch.setVisibleAt(part.id,p.built&&p.pose?.visible!==false);

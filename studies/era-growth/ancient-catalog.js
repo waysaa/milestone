@@ -10,7 +10,7 @@ const roadStyles=[
 ].map(([id,name])=>({id,name,group:'access',site:'road'}));
 export const catalog=[...base,...houses,...trades,...roadStyles];
 export const byId=new Map(catalog.map(a=>[a.id,a]));
-export const VERSION=10;
+export const VERSION=11;
 export const isBankFixture=id=>['waterSteps','canoeLanding','laundry','fishTrap','fishWeir','flume','irrigation','stake-jetty','reed-pontoon','haul-ramp','bank-stair','mooring-piles'].includes(id);
 const sample=(items,seed)=>shuffled(items,hash(seed));
 
@@ -18,9 +18,27 @@ const sample=(items,seed)=>shuffled(items,hash(seed));
 // Put the local building tradition first in the kit. Founders and later
 // households use these same designs, so the settlement reads as one place.
 const traditions=[
-  {home:['lakehouse','raised-walk','bark-stilt','reed-tunnel','shelter-woven','reed-bell'],industry:['boatRepair','reedWorkshop','smokehouse','fishingNet','netMakingHut'],garden:['rice','lotus','waternut','taro'],marks:['landmark-reed-hall','landmark-reed-barn','shellpost']},
-  {home:['kin-court','clay-beehive','hearth-round','twin-gables','shelter-earth','stepped-sod'],industry:['grainMill','granary','doughHut','oilPressHut','rootCellar'],garden:['millet','wheat','broomcorn','lentil-bed'],marks:['landmark-round-house','landmark-clay-silos','landmark-harvest-house']},
-  {home:['split-log','loft-eaves','ridge-fork','fork-pole','brush-pocket','shelter-branch'],industry:['woodYard','axeHut','barkContainerHut','bowlHut','charcoalPit'],garden:['hazel','berries','herbs','yam-mound'],marks:['landmark-branch-arbor','landmark-basket-store','logdrum']},
+  {
+    name:'苇编聚落',
+    home:['reed-saddle','lakehouse','raised-walk','bark-stilt','reed-tunnel','shelter-woven','reed-bell'],
+    industry:['boatRepair','reedWorkshop','smokehouse','fishingNet','netMakingHut'],garden:['rice','lotus','waternut','taro'],
+    vessels:['reed-freighter','net-coracle'],carriers:['basket-yoke','litter'],
+    marks:[[147,149],[154,156],[161,163,196]],
+  },
+  {
+    name:'谷作聚落',
+    home:['earth-roof','kin-court','clay-beehive','hearth-round','twin-gables','shelter-earth','stepped-sod'],
+    industry:['grainMill','granary','doughHut','oilPressHut','rootCellar'],garden:['millet','wheat','broomcorn','lentil-bed'],
+    vessels:['skinboat','reed-freighter'],carriers:['grain-sledge','basket-yoke'],
+    marks:[[147,150,151],[155,157,158],[148,152,159,194]],
+  },
+  {
+    name:'林木聚落',
+    home:['smoke-flap','split-log','loft-eaves','ridge-fork','fork-pole','brush-pocket','shelter-branch'],
+    industry:['woodYard','axeHut','barkContainerHut','bowlHut','charcoalPit'],garden:['hazel','berries','herbs','yam-mound'],
+    vessels:['log-raft','bark-boat'],carriers:['travois','litter'],
+    marks:[[147,151,153],[154,157],[160,162,163,195]],
+  },
 ];
 export function ancientTradition(seed){
   const water=random(hash(seed+':waterfront:ancient'))();
@@ -41,6 +59,10 @@ export function selectKit(seed,terrain){
     const fixed=[...(required[group]??[])];
     const preferred=sample(tradition[group]??[],seed+':tradition:'+group);
     if(group==='home'||group==='industry')fixed.push(...preferred.filter(id=>!fixed.includes(id)));
+    if(group==='access')fixed.push(pool.find(a=>['stake-jetty','reed-pontoon','haul-ramp','mooring-piles'].includes(a.id)).id);
+    if(group==='transport'){
+      fixed.push(sample(tradition.vessels,seed+':local-boat')[0],sample(tradition.carriers,seed+':local-carrier')[0]);
+    }
     if(group==='garden'){
       fixed.push(...preferred);
       for(const families of [['millet','rice','wheat','buckwheat','broomcorn'],['berries','grape','orchard'],['hazel','sesame','waternut'],['flax','hemp','ramie-row']]){
@@ -53,8 +75,7 @@ export function selectKit(seed,terrain){
         fixed.push(pool.find(a=>family.includes(a.id)).id);
     }
     if(group==='landmark'){
-      const families=[[147,149,150,151,153],[154,155,156,157,158],[148,152,159,160,161,162,163,194,195]];
-      kit[group]=families.map(ids=>(pool.find(a=>ids.includes(a.number)&&tradition.marks.includes(a.id))??pool.find(a=>ids.includes(a.number))).id);
+      kit[group]=tradition.marks.map(family=>pool.find(a=>family.includes(a.number)).id);
     }else{
       kit[group]=[...new Set([...fixed,...pool.map(a=>a.id)])].slice(0,limits[0][1]);
     }

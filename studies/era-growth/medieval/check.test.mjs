@@ -20,7 +20,7 @@ import {towns} from '../eras.js';
 import {checkTownPlain} from '../plain-check.mjs';
 
 test('the twelve medieval pools meet their own source quotas with loadable GLBs and surveyed paving',()=>{
-  assert.equal(catalog.length,393);assert.equal(byId.size,393);
+  assert.equal(catalog.length,399);assert.equal(byId.size,399);
   for(const [group,limits] of Object.entries(budgets))assert.equal(catalog.filter(e=>e.group===group).length,limits[1][0]);
   for(const a of catalog.filter(e=>e.model)){
     const url=new URL(towns.medieval.model(a),new URL('../',import.meta.url));assert.ok(existsSync(url),url.pathname);
@@ -50,7 +50,7 @@ function builtArea(lots){
 
 test('100 charters reproduce a buildable town, three open landmark approaches, and an independent road to each bank',t=>{
   const areas=[];
-  const draws=new Set(),shapes=new Set(),lanes=new Set(),landscapes=new Set();
+  const draws=new Set(),shapes=new Set(),lanes=new Set(),landscapes=new Set(),landmarks=new Set();
   for(const seed of [137,894,2701,0xffffffff,...Array.from({length:96},(_,i)=>Math.imul(i,2654435761)>>>0)]){
     const p=generateMedieval(seed),lots=constructionLots(p),visible=new Set(),polys=[];
     checkTownPlain(p,byId);
@@ -72,6 +72,8 @@ test('100 charters reproduce a buildable town, three open landmark approaches, a
     assert.equal(lots[0].asset,DOG);assert.equal(lots[1].group,'home');assert.equal(lots[11].asset,BRIDGE);assert.ok(lots.every(e=>e.site!=='road'));
     assert.ok(lots.slice(0,11).every(e=>e.side===-1));
     assert.equal(lots.filter(e=>e.forecourt).length,3);
+    assert.equal(lots.at(-1).asset,p.kit.landmark[2]);
+    for(const id of p.kit.landmark)landmarks.add(id);
     assert.equal(lots.find(e=>e.asset===HALL).forecourt.length,4);
     for(const [group,ids] of Object.entries(p.kit)){
       const ways=original.filter(e=>e.site==='road');
@@ -116,6 +118,7 @@ test('100 charters reproduce a buildable town, three open landmark approaches, a
   areas.sort((a,b)=>a-b);
   t.diagnostic('Built-area ratio min / median / max: '+[areas[0],(areas[49]+areas[50])/2,areas.at(-1)].map(r=>r.toFixed(3)).join(' / '));
   assert.ok(areas[49]>1.38);
+  assert.equal(landmarks.size,catalog.filter(a=>a.group==='landmark').length);
   assert.equal(shapes.size,4);assert.ok(lanes.size>=3);assert.equal(draws.size,100);assert.equal(landscapes.size,6);
   const p=generateMedieval(894);assert.deepEqual(p,generateMedieval(894));assert.deepEqual(p,JSON.parse(JSON.stringify(p)));
 });
@@ -219,5 +222,27 @@ test('a junction occupies one surface at every build stage and both travel direc
     assert.equal(mesh.userData.pickLot({point:{x:-2,z}})?.id,'main');
     assert.ok(mesh.geometry.attributes.finish.array.every(Number.isFinite));
     mesh.geometry.dispose();mesh.material.dispose();
+  }
+});
+
+test('the mill and weaving wagons show the goods they actually deliver',()=>{
+  for(const [seed,good] of [[0,'flour'],[4,'fiber']]){
+    const p=generateMedieval(seed),lots=constructionLots(p),cart=lots.find(e=>byId.get(e.asset).freight===good);
+    const sourceNumbers=good==='flour'?[28,113]:[73],sinkNumber=good==='flour'?3:22;
+    const source=lots.find(e=>sourceNumbers.includes(byId.get(e.asset).number)),sink=lots.find(e=>byId.get(e.asset).number===sinkNumber);
+    const work=villageWork(towns.medieval.work),load={name:'delivery-load',visible:true};
+    const wagon={position:{x:cart.x,y:0,z:cart.z},rotation:{y:cart.yaw},userData:{},traverse(fn){fn(load);}};
+    const deliver=horseDelivery(p,cart);
+    work.stock(source)[good]=1;
+    const run=(visible,step)=>deliver(wagon,.12,visible,step,work,(x,z)=>ground(p.terrain,x,z));
+    for(let n=0;n<500;n++)run([cart,source],299);
+    assert.equal(work.stock(source)[good],1);assert.equal(load.visible,false);
+    let loaded=false;
+    for(let n=0;n<7000&&!work.stock(sink)[good];n++){
+      run(lots,299);
+      if(load.visible){loaded=true;assert.equal(wagon.userData.freight,good);}
+    }
+    assert.ok(loaded);assert.equal(load.visible,false);
+    assert.equal(work.stock(sink)[good],1);assert.equal(work.stock(source)[good],0);
   }
 });

@@ -12,7 +12,12 @@ export function makeSky(){
   const material=new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,toneMapped:false,
     uniforms:{high:{value:new T.Color()},low:{value:new T.Color()},cloud:{value:new T.Color()}},
-    vertexShader:`varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    // Both the main and the reflected sky stay at infinity as the overview pulls back.
+    vertexShader:`varying vec3 ray;void main(){
+      ray=position;
+      vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+      gl_Position=clip.xyww;
+    }`,
     fragmentShader:`varying vec3 ray; uniform vec3 high,low,cloud;
     ${noise}
     void main(){
@@ -25,7 +30,7 @@ export function makeSky(){
       #include <colorspace_fragment>
     }`});
   const sky=new T.Mesh(new T.SphereGeometry(455,40,24),material);
-  sky.renderOrder=-100;
+  sky.frustumCulled=false;sky.renderOrder=-100;
   return sky;
 }
 

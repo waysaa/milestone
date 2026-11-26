@@ -5,6 +5,7 @@ import catalog from './catalog.json' with {type:'json'};
 import {roadsideWorks,mappedParcel,overlaps,fitTerminals,plantValley} from './factory-estates.js';
 import {circuit} from './rail-circuits.js';
 import {timetable} from './timetable.js';
+import {motorKeys} from './services.js';
 
 const industries=[
   {key:'coal_washery',name:'阶梯洗煤楼',town:'洗煤矿区',stockName:'袋装精煤',detail:'煤从筛分楼经斜栈桥送入装车场。',partners:['mine_head','coal_bunker','north_boiler','sacks','coal_conveyor','beam_engine']},
@@ -87,11 +88,12 @@ export function surveyIndustry(seed){
   register(westType,primary.town);
   const [hall,bulk,utility,stock,machine,work]=primary.partners;
   if(primary.stockName)byKey.get(stock).name=primary.stockName;
+  const feeder=['coal_conveyor','cotton_mill','switchyard','limekiln','pattern_shop','gas_retort'][westType];
   const replacements=new Map([
-    ['works_hall',primary.key],['cotton_mill',primary.key],['forge_bay',hall],
-    ['blast_furnace',primary.key],['gasholder',bulk],['boiler_island',utility],
+    ['works_hall',primary.key],['cotton_mill',feeder],['forge_bay',hall],
+    ['blast_furnace','blast_furnace'],['gasholder',bulk],['boiler_island',utility],
     ['converter',machine],['drop_hammer',work],['blooming',machine],
-    ['planer',work],['lathe',machine],['skip_lift',work],
+    ['planer',work],['lathe',machine],['skip_lift','skip_lift'],
     ['ore',stock],['ingots',stock],['beams',stock],['coke',stock],
   ]);
   const surveyedSites=items.map(item=>({item,places:item.places,wards:item.wards}));
@@ -107,6 +109,9 @@ export function surveyIndustry(seed){
       if(refit)centralRoles.push({id:key+'/'+index,site:item.key,x,y});
     });
   }
+  const shipment=byKey.get('steel_consignment');
+  shipment.name='外运'+byKey.get(stock).name;
+  shipment.detail='在东原装车场装上跨区货车，运抵河口仓储港，卸货后等候返程。';
   const coreHall=centralRoles.find(r=>r.site==='works_hall').id;
   const surveyedCounts=Object.fromEntries(items.map(item=>[item.key,item.places.length]));
   function terminal(side,bank,type){
@@ -191,7 +196,8 @@ export function surveyIndustry(seed){
     wards[kept.length]=trees.wards[i]??trees.ward;kept.push(p);
   });trees.places=kept;trees.wards=wards;
   plantValley(items,map,pose,routes,connections,estates,rnd);
-  const rail={points,turns,extensions:[west.points,east.points],mineralPose,stops,cargo:stock,cargoName:byKey.get(stock).name,period:schedule.duration};
+  const mineralEngine=['SaddleTank','Fireless','Locomotive','Fireless','SaddleTank','Locomotive'][westType];
+  const rail={points,turns,mineralEngine,extensions:[west.points,east.points],mineralPose,stops,cargo:stock,cargoName:byKey.get(stock).name,period:schedule.duration};
   return {name,family,seed,angle,map,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
 }
 
@@ -243,6 +249,30 @@ export function industrialConstruction(plan){
       candidates.push({id,name:item.name,x,y,priority,structure});
     });
   }
+  // Local services open with their actual bridge, stop, quay or station. The trunk
+  // railway retains its own construction step, and regional buses need the outer roads.
+  const byId=new Map(candidates.map(c=>[c.id,c]));
+  function commission(id,after,delay){
+    byId.get(id).priority=Math.max(...after.map(dep=>byId.get(dep).priority))+delay;
+  }
+  for(const [index,key] of motorKeys.entries()){
+    const workplaces={bus:'busstop',taxi:'central_station',mail_van:'post',baker_van:'bakehouse'};
+    const prerequisites=['road_bridge/0',...(workplaces[key]?[workplaces[key]+'/0']:[])];
+    commission(key+'/0',prerequisites,4+index*4.2);
+  }
+  commission('tram/0',['road_bridge/0','tram_island/0','tramstop/0','tram_pole/0'],3);
+  commission('passenger/0',['rail-bridge','central_station/0','station_platform/0'],2);
+  commission('passenger/1',['passenger/0','east_halt/0'],3);
+  commission('tug/0',['works-quay'],9);
+  commission('river_lighter/0',['estuary-quay'],8);
+  commission('river_lighter/1',['estuary-quay','river_lighter/0'],36);
+  commission('mailbags/0',['mail_van/0'],1);
+  const consignments=plan.items.find(item=>item.key==='steel_consignment');
+  consignments.places.slice(0,3).forEach((_,i)=>commission('steel_consignment/'+i,['district_lorry/'+i],.3));
+  const lastPriority=Math.max(...candidates.map(lot=>lot.priority));
+  const finalLorry=byId.get('district_lorry/3');
+  byId.get('steel_consignment/3').priority=lastPriority+1;
+  finalLorry.priority=lastPriority+2;finalLorry.name='河口外运货班';
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
   for(const c of candidates){
     stage.set(c.id,lots.length);if(c.structure)anchors.push(c);
@@ -254,7 +284,9 @@ export function industrialConstruction(plan){
     return stage.get(lot.id);
   }
   for(const item of plan.items)if(item.group==='人物')item.places.forEach(([x,y],i)=>{
-    stage.set(item.key+'/'+i,nearest(x,y));
+    const transport={ride:({marketwife:'bus/0',commuter:'tram/0',rail_traveller:'passenger/0'})[item.key],
+      districtRide:'district_bus/'+i,postclerk:'mail_van/0'}[item.service];
+    stage.set(item.key+'/'+i,Math.max(nearest(x,y),transport?stage.get(transport):0));
   });
   return {lots,stage,nearest};
 }

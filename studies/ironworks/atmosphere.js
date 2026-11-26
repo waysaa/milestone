@@ -89,26 +89,30 @@ function smoke(scene,plan,construction) {
   const mineralPose=plan.rail.mineralPose;
   // Each puff remembers the funnel's position at emission, including for moving trains.
   const vents=[
-    {key:'works_hall/0',x:-28,y:25.5,z:25.75,r:1.05,life:11.5,dx:1.15,lift:.91,dark:.75},
+    ...(plan.family===4?[{key:plan.coreHall,x:-28,y:25.5,z:25.75,r:1.05,life:11.5,dx:1.15,lift:.91,dark:.75}]:[]),
     {key:'blast_furnace/0',x:22,y:26,z:23.05,r:.87,life:12,dx:1.15,lift:.86,dark:.55},
-    ...[[mainPose,'rail-bridge',.46,6,.85],[activeShunter,'rail-bridge',.38,5.5,.5],
-        [passengerPose,'rail-bridge',.39,6.4,.72],[mineralPose,'mineral-bridge',.39,6.1,.81]].map(
-      ([pose,key,r,life,dark])=>({key,funnel:t=>{
-        const p=pose(t);
-        return [p.x+2.62*Math.cos(p.angle),p.y+2.62*Math.sin(p.angle),p.z+4.04];
-      },r,life,dx:.86,lift:.70,dark})
-    ),
+    ...[[mainPose,'rail-bridge','Locomotive'],[activeShunter,'rail-bridge','Fireless'],
+        [passengerPose,'passenger/0','SaddleTank'],[mineralPose,'mineral-bridge',plan.rail.mineralEngine]].map(
+      ([pose,key,engine])=>{
+        const fireless=engine==='Fireless';
+        const along=fireless?2.54:2.64,lateral=fireless?.98:0;
+        const funnel=t=>{
+          const p=pose(t),c=Math.cos(p.angle),s=Math.sin(p.angle);
+          return [p.x+along*c-lateral*s,p.y+along*s+lateral*c,p.z+(fireless?.84:4.04)];
+        };
+        return {key,funnel,r:fireless?.16:.43,life:fireless?2.4:6.1,dx:.86,lift:.70,dark:fireless?.03:.8};
+      }),
   ];
   const stacks={boiler_stack:[31.1,1.35,.93],mill_stack:[24.6,.78,.68],chemical_chimney:[31.1,1.05,.72],
     cupola:[15.8,.49,.62],cooling_tower:[23.6,1.28,.05],glass_cone:[29.4,.63,.52],coke_ovens:[22,.72,.85]};
   for(const building of plan.items){
     const spec=stacks[building.key];if(!spec)continue;
-    building.places.forEach(([x,y,,angle],i)=>{
+    building.places.forEach(([x,y,base,angle,scale=1],i)=>{
       const p=plan.pose({x,y,angle:angle*Math.PI/180}),c=Math.cos(p.angle),s=Math.sin(p.angle);
       const coke=building.key==='coke_ovens',v=coke?1.2:0;
       for(const u of coke?[-11,11]:[0]){
-        vents.push({key:building.key+'/'+i,mapped:true,x:p.x+u*c-v*s,y:p.y+u*s+v*c,z:spec[0],
-          r:spec[1],life:12,dx:1.05,lift:.94,dark:spec[2]});
+        vents.push({key:building.key+'/'+i,mapped:true,x:p.x+scale*(u*c-v*s),y:p.y+scale*(u*s+v*c),z:base+spec[0]*scale,
+          r:spec[1]*scale,life:12,dx:1.05,lift:.94,dark:spec[2]});
       }
     });
   }

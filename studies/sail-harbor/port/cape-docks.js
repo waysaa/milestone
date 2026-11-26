@@ -64,7 +64,7 @@ export function surveyCapeDocks(shore,items,wards,trade){
         position:[p[0],y,p[1]],heading:heading+turn,size:[1,1,1],terminal:docks.length,
         detail:dock.name+' · '+name};
       if(typeof model==='number')r.sourceId=model;
-      else if(['apron','navalPier','cargoPier','sheers','transitShed','navalFlag','crates','barrels','capstan','customs','cargoCrane','watchPost'].includes(model))r.dockModel=model;
+      else if(['apron','navalPier','cargoPier','sheers','timberHall','clothLoft','victualVault','navalFlag','sparStack','baleStack','barrels','capstan','customs','cargoCrane','quayDerrick','watchPost'].includes(model))r.dockModel=model;
       else r.tradeModel=model;
       buildings.push(r);rows.push(r);return r;
     }
@@ -91,12 +91,15 @@ export function surveyCapeDocks(shore,items,wards,trade){
       add('护航舰领料台',8.9,16.1,'provisioning');add('舰队备用缆盘',8.9,28,162);
       add('军港航标灯',8.9,39.7,'beacon');
     }else{
-      add('转运货棚',-5,3.2,'transitShed');add('海关验货廊',8.3,3.1,'customs');
+      const [store,label]=trade.store;
+      add(label,-5,3.2,store);add('海关验货廊',8.3,3.1,'customs');
+      dock.freight=trade.freight;
       add('外贸泊位踏轮起重机',-8.9,15,'cargoCrane',quayHeight,180);
-      add('内贸泊位踏轮起重机',8.9,18,'cargoCrane');
+      add('内贸泊位转臂绞车',8.9,18,'quayDerrick');
       add('商栈吊盘秤',8.9,10.4,'scale',quayHeight,90);
-      add('出口捆箱',-8.9,23,'crates');add('到港酒桶垛',8.9,24,'barrels');
-      const [gear,label]=trade?.cargo??[166,'待验香料包'];add(label,1.7,5.9,gear);add('卸货栈头绞盘',-8.9,30,'capstan');
+      const [stock,stockName]=trade.stock;
+      add(stockName,-8.9,23,stock);add('到港酒桶垛',8.9,24,'barrels');
+      const [gear,gearName]=trade.cargo;add(gearName,1.7,5.9,gear);add('卸货栈头绞盘',-8.9,30,'capstan');
     }
     docks.push(dock);
   }

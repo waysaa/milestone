@@ -1,5 +1,5 @@
 import {motorAt,motorKeys} from './services.js';
-import {regionPose,regionalFleet} from './region-traffic.js';
+import {regionPose,regionalFleet,millDispatchTime} from './region-traffic.js';
 
 const step=.12;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -30,6 +30,12 @@ export function trafficClock(){
   }
   for(const key of motorKeys)add(key,0,key==='bus'?3.1:key.endsWith('lorry')?2.66:1.97,t=>motorAt(key,t));
   for(const [key,list] of Object.entries(regionalFleet))list.forEach((_,i)=>add(key,i,key==='district_bus'?3.1:2.66,t=>regionPose(key,t,i)));
+  const finalLorry=keys.get('district_lorry3');
+  function dispatchFinal(ready){
+    if(finalLorry.parked===!ready)return;
+    finalLorry.parked=!ready;
+    finalLorry.previous=finalLorry.elapsed=millDispatchTime(3);finalLorry.pace=1;
+  }
   let ticks=0;
   function advance(time){
     while((ticks+1)*step<=time){
@@ -37,8 +43,9 @@ export function trafficClock(){
         car.p=car.sample(car.elapsed);car.c=Math.cos(car.p.angle);car.s=Math.sin(car.p.angle);
       }
       for(const car of cars){
+        if(car.parked)continue;
         let pace=1;
-        if(!car.p.stopped)for(const peer of cars)if(peer!==car)pace=Math.min(pace,safePace(car,peer));
+        if(!car.p.stopped)for(const peer of cars)if(peer!==car&&!peer.parked)pace=Math.min(pace,safePace(car,peer));
         car.pace=pace;car.previous=car.elapsed;car.elapsed+=step*pace;
       }
       ticks++;
@@ -59,6 +66,6 @@ export function trafficClock(){
     }
     return {time,yielding:false};
   }
-  return {advance,clockFor,vehicle};
+  return {advance,clockFor,vehicle,dispatchFinal};
 }
 

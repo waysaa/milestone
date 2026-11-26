@@ -40,7 +40,7 @@ export function villageWork(rules={}){
   const stores=new Map();
   function stock(e){if(!stores.has(e.id))stores.set(e.id,{});return stores.get(e.id);}
   function need(e,good){
-    if(e.site==='dock'&&rules.quayGoods?.includes(good))return (stock(e)[good]??0)<1;
+    if((rules.isDock?.(e)??(e.site==='dock'))&&rules.quayGoods?.includes(good))return (stock(e)[good]??0)<1;
     if(goodsFor(e.asset).includes(good))return (stock(e)[good]??0)<2;
     return (make(e.asset)?.needs[good]??0)>(stock(e)[good]??0);
   }

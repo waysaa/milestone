@@ -10,7 +10,7 @@ import {selectKit,byId,DOG,HALL,BRIDGE,GATE,DOCK,idFor,recipe,serves} from './ca
 import {riverSurvey,stream,bankWidth,bankDistance} from './river.js';
 import {layouts,survey,townOutline} from './survey.js';
 
-export const VERSION=3;
+export const VERSION=4;
 class NoFrontage extends Error {}
 const sample=(items,key)=>shuffled(items,hash(key));
 function lotsFor(seed,kit){
@@ -18,8 +18,8 @@ function lotsFor(seed,kit){
   for(const [group,styles] of Object.entries(kit)){
     const count=(budgets[group][1][2]??0)-(medievalExtension[group]??0);if(!count)continue;
     const repeat=styles.filter(id=>group==='access'?byId.get(id).site==='road':
-      ![DOG,HALL,idFor(9),idFor(4),idFor(112),idFor(113)].includes(id)&&byId.get(id).site!=='water');
-    const extra=sample(group==='home'?styles.slice(0,8):repeat,seed+':repeat:'+group),copies=new Map();
+      ![DOG,HALL,idFor(9),idFor(4),idFor(112),idFor(113)].includes(id)&&!byId.get(id).freight&&byId.get(id).site!=='water');
+    const extra=sample(repeat,seed+':repeat:'+group),copies=new Map();
     for(let i=0;i<count;i++){
       const asset=styles[i]??extra[(i-styles.length)%extra.length],copy=(copies.get(asset)??0)+1;
       copies.set(asset,copy);lots.push({asset,id:asset+'~'+copy,copy,group,site:byId.get(asset).site,requires:[]});
@@ -152,7 +152,7 @@ function parcels(seed,t,s,lots,kit){
   const founders=[firstHome,grain,mill,firstFurniture,one(kit.home[1])],quay=one(idFor(4))??one(idFor(128));
   const preferences=new Map();
   const groupPriorities={landmark:0,home:2,industry:3,trade:4,civic:5,access:6,garden:7,transport:8,animal:9,furniture:10};
-  const land=lots.filter(e=>e.node===undefined);
+  const land=lots.filter(e=>e.node===undefined),builtHomes=[];
   for(const e of land){
     const opening=founders.includes(e)||!one(DOCK)&&['burgh-access-4-0',idFor(94)].includes(e.asset),a=byId.get(e.asset);
     let side=-1,row=1,x=s.marketX,district='市政广场';
@@ -175,7 +175,9 @@ function parcels(seed,t,s,lots,kit){
   land.sort((a,b)=>preferences.get(a).rank-preferences.get(b).rank||preferences.get(a).noise-preferences.get(b).noise);
   for(const e of land){
     const pref=preferences.get(e),a=byId.get(e.asset),b=a.bounds,mark=e.group==='landmark',scale=pref.scale;
-    const score=c=>Math.abs(c.p.x-pref.x)*.78+Math.abs(c.row-pref.row)*10+(pref.side===c.side?0:31);
+    const nearbyHomes=e.group==='home'?builtHomes.filter(home=>home.asset===e.asset):[];
+    const score=c=>Math.abs(c.p.x-pref.x)*.78+Math.abs(c.row-pref.row)*10+(pref.side===c.side?0:31)+
+      (nearbyHomes.some(home=>home.street===c.street&&distance(home.approach,c.p)<12)?15:0);
     const candidates=s.frontages.filter(c=>!(pref.opening&&c.side!==-1)&&!(e===quay&&(c.side!==-1||c.row>1))).map(c=>({c,score:score(c)+r()*1.24})).sort((a,b)=>a.score-b.score);
     let found=false;
     for(const {c} of candidates){
@@ -194,6 +196,7 @@ function parcels(seed,t,s,lots,kit){
         if(occupied.some(s=>polygonsOverlap(s,court,.12))||courts.some(s=>polygonsOverlap(s,court,.15)))continue;
       }
       place(e,p,yaw,scale,c.node,pref.district,c.p,front);e.street=c.street;
+      if(e.group==='home')builtHomes.push(e);
       if(court){courts.push(court);e.forecourt=court;}
       if(!pref.opening)e.requires.push(owner.get(c.street));
       occupied.push(shape);found=true;break;

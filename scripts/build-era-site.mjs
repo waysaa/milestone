@@ -7,7 +7,8 @@ const root = new URL('../', import.meta.url);
 const output = new URL('dist/client/', root);
 const era = 'studies/creek-hamlet/';
 const files = [
-  'index.html','settlement.html','source/era-shell.js','source/clear-preview-seeds.js','sailing/index.html','industrial/index.html','modern/index.html',
+  'index.html','settlement.html','source/era-shell.js','source/clear-preview-seeds.js',
+  'source/construction-panel.js','source/construction-panel.css','sailing/index.html','industrial/index.html','modern/index.html',
 ];
 
 rmSync(output, { recursive: true, force: true });

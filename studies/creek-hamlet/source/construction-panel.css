@@ -1,0 +1,18 @@
+#town-tasks{position:absolute;right:12px;top:65px;z-index:4;width:min(360px,calc(100% - 24px));max-height:calc(100% - 77px);display:flex;flex-direction:column;background:#faf8ef;border:1px solid #bbbda9;border-radius:6px;box-shadow:0 5px 24px #28382b33;color:#303b34}
+.task-head,.task-site,.task-status,.task-body{padding:10px 14px}
+.task-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbca}
+.task-head h2,.task-body h3{font:600 18px/1.35 "Songti SC",Georgia,serif;margin:0;overflow-wrap:anywhere}
+.task-head button{font-size:19px;line-height:1;padding:4px 7px}
+.task-status{color:#516a55;font-size:12px;padding-bottom:3px}
+.task-site{display:flex;gap:5px;flex-wrap:wrap;padding-block:4px 8px}
+.task-site:empty{display:none}.task-site button,.task-body button:not(.task-row):not(.task-back){background:#e5e9dd;color:#36533f;border-radius:4px}
+.task-site button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.task-body{overflow:auto;overscroll-behavior:contain;border-top:1px solid #dedbca}
+.task-body input,.task-grouping select{width:100%;border:1px solid #c8c9b7;border-radius:4px;background:#fffdf7;color:inherit;padding:6px 8px;font:inherit}
+.task-body>select{margin-bottom:6px;padding:4px 6px;border:1px solid #c8c9b7;border-radius:4px;background:#fffdf7;color:inherit;font:inherit}
+.task-body h4{margin:13px 0 5px;font-size:12px;color:#47654e}.task-body h3{margin:8px 0}
+.task-meta,.task-turn small,.task-row small{font-size:12px;color:#687060;overflow-wrap:anywhere}
+.task-row{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:8px;text-align:left;padding:7px 2px;white-space:normal;border-bottom:1px solid #e8e5d8}
+.task-row span{overflow-wrap:anywhere}.task-row small{flex:none}.task-turn{margin:6px 0 10px;padding:8px;background:#efeee3;border-radius:4px}
+.task-turn p{font-size:13px;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.task-grouping{font-size:12px;color:#596556;margin-top:6px}.task-grouping summary{cursor:pointer}.task-grouping select{margin-top:5px}.task-back{padding:2px;color:#47654e}
+@media(max-width:685px){#town-tasks{top:auto;bottom:8px;right:8px;width:calc(100% - 16px);max-height:58dvh}.task-head,.task-site,.task-status,.task-body{padding-inline:12px}.task-head{padding-block:6px}}

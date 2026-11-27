@@ -8,6 +8,9 @@
   "packageManager": "pnpm@11.25.0",
   "type": "module",
   "scripts": {
+    "construction:bind": "node runtime/construction-cli.mjs bind",
+    "construction:status": "node runtime/construction-cli.mjs status",
+    "test:construction": "node --test tests/construction*.test.mjs",
     "dev": "node studies/creek-hamlet/seed-bookmarks.mjs && vite",
     "build": "node studies/creek-hamlet/seed-bookmarks.mjs && node scripts/build-era-site.mjs",
     "test": "node --experimental-strip-types --test src/*.test.ts",

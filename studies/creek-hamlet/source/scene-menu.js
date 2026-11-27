@@ -34,12 +34,15 @@ export function connectSceneMenu(read, act, clockState) {
       });
     }
   }
-  addEventListener('message', async event => {
+  let actionQueue = Promise.resolve();
+  addEventListener('message', event => {
     if (event.source !== parent || event.origin !== origin || event.data?.type !== 'era-menu-command') return;
     const {action, value} = event.data;
-    if (action !== 'hour') focusedStep = action === 'milestone' ? Number(value) : null;
-    await act(action, value);
-    sync();
+    actionQueue = actionQueue.then(async () => {
+      if (action !== 'hour' && action !== 'workState') focusedStep = action === 'milestone' ? Number(value) : null;
+      await act(action, value);
+      sync();
+    }).catch(error => console.error('场景操作失败', error));
   });
   sync();
   return sync;

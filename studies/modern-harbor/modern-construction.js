@@ -112,10 +112,22 @@ function building(mesh,mats,lot){
 
 // Store every physical part in construction order within its usual material
 // batch. Viewing another stage only changes draw counts and ranges.
-function bindStages(scene,buckets){
+function bindStages(scene,buckets,plan){
   const city=new CityMeshes(),when=new WeakMap(),changes=[];
+  const bounds=new Map(),targets=[],box=new T.Box3();
   for(const [step,source] of buckets.entries()){
     if(!source)continue;
+    if(step&&!plan.lots[step].block){
+      const extent=new T.Box3();
+      for(const [geometry,list] of source.batches){
+        if(!geometry.boundingBox)geometry.computeBoundingBox();
+        for(const [matrix] of list)extent.union(box.copy(geometry.boundingBox).applyMatrix4(matrix));
+      }
+      for(const list of source.surfaces.values())for(const geometry of list){
+        geometry.computeBoundingBox();extent.union(geometry.boundingBox);
+      }
+      if(!extent.isEmpty())bounds.set(step,extent);
+    }
     for(const [from,to] of [[source.batches,city.batches],[source.surfaces,city.surfaces]]){
       for(const [key,list] of from){
         if(!to.has(key))to.set(key,[]);
@@ -134,9 +146,16 @@ function bindStages(scene,buckets){
       else ranges.push({step,count});
     }
     if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
+    if(ranges.some(r=>r.step>0)){
+      mesh.userData.stepAtHit=hit=>{
+        const slot=mesh.isInstancedMesh?hit.instanceId:hit.faceIndex*3;
+        return ranges.find(r=>r.count>slot)?.step;
+      };
+      targets.push(mesh);
+    }
     changes.push({mesh,ranges});
   });
-  return step=>{
+  function show(step){
     for(const {mesh,ranges} of changes){
       let lo=0,hi=ranges.length;
       while(lo<hi){const mid=(lo+hi)>>>1;if(ranges[mid].step<=step)lo=mid+1;else hi=mid;}
@@ -145,7 +164,31 @@ function bindStages(scene,buckets){
       if(mesh.isInstancedMesh)mesh.count=count;
       else mesh.geometry.setDrawRange(0,count);
     }
-  };
+  }
+  function assembly(index){
+    const group=new T.Group(),matrix=new T.Matrix4(),color=new T.Color(),disposers=[];
+    for(const {mesh,ranges} of changes){
+      const i=ranges.findIndex(r=>r.step===index);if(i<0)continue;
+      const first=i?ranges[i-1].count:0,count=ranges[i].count-first;
+      let replica;
+      if(mesh.isInstancedMesh){
+        replica=new T.InstancedMesh(mesh.geometry,mesh.material,count);
+        for(let n=0;n<count;n++){
+          mesh.getMatrixAt(first+n,matrix);replica.setMatrixAt(n,matrix);
+          if(mesh.instanceColor){mesh.getColorAt(first+n,color);replica.setColorAt(n,color);}
+        }
+        disposers.push(()=>replica.dispose());
+      }else{
+        const g=new T.BufferGeometry();
+        for(const [name,attr] of Object.entries(mesh.geometry.attributes))g.setAttribute(name,attr);
+        g.setIndex(mesh.geometry.index);g.setDrawRange(first,count);
+        replica=new T.Mesh(g,mesh.material);disposers.push(()=>g.dispose());
+      }
+      replica.castShadow=replica.receiveShadow=true;replica.frustumCulled=false;group.add(replica);
+    }
+    group.userData.dispose=()=>disposers.forEach(f=>f());return group;
+  }
+  return {show,bounds,targets,assembly};
 }
 
 export function constructModern(scene,mats,plan,traffic){
@@ -232,8 +275,9 @@ export function constructModern(scene,mats,plan,traffic){
   const wheel=new T.Group();scene.add(wheel);
   const turnWheel=promenadeWheel(part('wheel'),wheel);
   const lightStreets=streetlights(nature,scene,null,{at,stage,...streets});
-  const show=bindStages(scene,buckets);
-  return {streets,signalStep,cycleStep,turnWheel,lightStreets,founderGate,show(step){
+  const {show,bounds,targets,assembly}=bindStages(scene,buckets,plan);
+  wheel.userData.stepAtHit=()=>stage('wheel');targets.push(wheel);
+  return {streets,bounds,targets,assembly,signalStep,cycleStep,turnWheel,lightStreets,founderGate,show(step){
     show(step);wheel.visible=step>=stage('wheel');lightStreets.stage(step);
   }};
 }

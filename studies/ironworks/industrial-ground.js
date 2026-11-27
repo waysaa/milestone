@@ -49,8 +49,12 @@ export function fitValley(model,plan,construction){
         order.forEach(([,from],j)=>index.array.set(source.subarray(from,from+3),j*3));
         index.needsUpdate=true;
         const breaks=[];for(let j=0;j<order.length;j++)if(!j||order[j][0]!==order[j-1][0])breaks.push([order[j][0],j*3]);
+        node.userData.stepAtFace=face=>breaks.findLast(([,start])=>start<=face*3)?.[0];
         groups.push(step=>{const after=breaks.find(([s])=>s>step);g.setDrawRange(0,after?.[1]??index.count);node.visible=g.drawRange.count>0;});
-      }else if(!landscape)groups.push(step=>{node.visible=step>=(fixedStage??1);});
+      }else if(!landscape){
+        if(fixedStage!==undefined)node.userData.stepAtFace=()=>fixedStage;
+        groups.push(step=>{node.visible=step>=(fixedStage??1);});
+      }
       const survey=node.material.name==='valley'?new Float32Array(pos.count*2):null;
       for(let i=0;i<pos.count;i++){
         v.fromBufferAttribute(pos,i).applyMatrix4(node.matrixWorld);

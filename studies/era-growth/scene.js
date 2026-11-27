@@ -1,3 +1,4 @@
+import {constructionSites,revealBuilt} from '../creek-hamlet/source/construction-sites.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -54,6 +55,7 @@ export function settlementScene(canvas,onInspect,era){
     return cache.get(id);
   }
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  renderer.localClippingEnabled=true;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.01;
@@ -67,6 +69,20 @@ export function settlementScene(canvas,onInspect,era){
   scene.add(sun,sun.target);
   const fixed=new T.Group(),buildings=new T.Group(),people=new T.Group();scene.add(fixed,buildings,people);
   let plan,terrain,step=-1,version=0,life=0,environment,viewTime=0,work=villageWork(era.work),visibleLots=[],workplaces=[],stalls=[],docks=[],selected;
+  const sites=constructionSites(scene,era.id,index=>{
+    const lot=constructionLots(plan)[index];if(!lot)return null;
+    const asset=byId.get(lot.asset),b=asset.bounds;
+    let y=ground(plan.terrain,lot.x,lot.z);
+    if(lot.site==='water'||lot.site==='crossing')y=.03;
+    if(city&&lot.site==='dock')y=plan.terrain.quayRise-.26;
+    return {x:lot.x,y,z:lot.z,yaw:lot.yaw,unit:city?.91:.87,resident:city?null:actors[0]?.constructionSource,
+      width:(b[3]-b[0])*lot.scale,depth:lot.span??(b[5]-b[2])*lot.scale,
+      height:(b[4]-b[1])*lot.scale,kind:lot.group,name:asset.name};
+  },(index,site)=>{
+    const object=objects.get(plan.order[index]);if(!object)return false;
+    const levels=new T.Box3().setFromObject(object,true);
+    return revealBuilt([object],levels.min.y,Math.max(.2,levels.max.y-levels.min.y)+.05);
+  });
   let pavement,pavementKey='';
   const objects=new Map(),actors=[],ray=new T.Raycaster(),pointer=new T.Vector2(),matrix=new T.Object3D();
   const focusRing=new T.Mesh(new T.RingGeometry(.955,1,64),new T.MeshBasicMaterial({color:'#f7da80',side:T.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
@@ -158,7 +174,10 @@ export function settlementScene(canvas,onInspect,era){
   canvas.addEventListener('pointerup',e=>{
     if(e.button!==0||Math.hypot(e.clientX-startPointer.x,e.clientY-startPointer.y)>5)return;
     const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);
-    ray.setFromCamera(pointer,camera);let hit,roadLot;
+    ray.setFromCamera(pointer,camera);
+    const workStep=sites.hit(ray);
+    if(workStep!==null){sites.select(workStep);return;}
+    let hit,roadLot;
     for(const result of ray.intersectObjects([...people.children,...buildings.children],true)){
       hit=result.object;
       if(hit.userData.pickLot){roadLot=hit.userData.pickLot(result);if(roadLot?.site!=='road'&&roadLot)break;roadLot=null;hit=null;continue;}
@@ -168,7 +187,11 @@ export function settlementScene(canvas,onInspect,era){
     if(hit?.userData.inhabitant){
       const a=hit.userData.inhabitant;select({id:'resident-'+a.index,asset:a.asset,group:'resident',x:a.root.position.x,z:a.root.position.z,
         activity:a.job.label??(city?'沿街散步':'沿溪散步')});
-    }else select(roadLot??hit?.userData.lot);
+    }else{
+      const lot=roadLot??hit?.userData.lot;
+      select(lot);
+      if(lot)sites.select(plan.order.indexOf(lot.id));
+    }
   });
   function clear(){
     environment?.dispose();environment=null;
@@ -315,6 +338,7 @@ export function settlementScene(canvas,onInspect,era){
     const o=source.clone(true),actor=city?townsPerson(o):bindActor(o.getObjectByProperty('isMesh',true),'villager');
     o.traverse(part=>{if(part.isMesh){part.castShadow=true;part.receiveShadow=true;}});
     people.add(o);Object.assign(actor,{index:i,asset,lookAhead:0,yaw:0,job:{task:'rest',pace:.82+.035*(i%5)},speed:0,loadBlend:0,stridePhase:i*.37,distance:0,hold:0,trip:0,here:null,route:null});
+    actor.constructionSource=source;
     o.userData.inhabitant=actor;
     const basket=basketSource?basketSource.clone(true):new T.Mesh(new T.CylinderGeometry(.16,.105,.19,10),new T.MeshStandardMaterial({color:'#b68a50'}));
     basket.userData.sharedCargo=Boolean(basketSource);
@@ -460,7 +484,8 @@ export function settlementScene(canvas,onInspect,era){
   renderer.setAnimationLoop(ms=>{
     const dt=Math.min(.08,(ms-viewTime)/1000);viewTime=ms;
     if(document.hidden||!plan)return;
-    environment.clock.advance(dt);environment.tick();
+    environment.clock.advance(dt);environment.tick();sites.animate(environment.clock.state.time);
+    if(actors[0])actors[0].root.visible=!sites.get(1);
     if(!environment.clock.state.paused){
       const elapsed=dt*Number(environment.clock.state.speed);life=environment.clock.state.time;
       terrain.tick(life);for(const a of actors)tickActor(a,elapsed);
@@ -614,7 +639,22 @@ export function settlementScene(canvas,onInspect,era){
     const width=subject?Math.max(12,span*2.3):asset==='market'?15:asset==='item-087'?34:38;
     fit(points,width);
   }
-  return {show,overview,comparison,opening,select,streetView,zoom,clockState:()=>environment?.clock.state,
+  function locateWork(index){
+    sites.mark(index);const site=sites.get(index),lot=constructionLots(plan)[index];
+    if(!lot)return;
+    followedTransport=null;
+    if(site){
+      select(null);
+      const center=site.focus();if(site.height<4)center.y+=site.height*.10;
+      const width=Math.max(site.unit*5.8,Math.min(9,site.span*1.45));
+      const angle=site.root.rotation.y+.65;
+      far=false;frame({center,direction:new T.Vector3(Math.sin(angle),.74,Math.cos(angle)).normalize(),width,height:width*.63});
+      notify();
+    }else if(index<=step){
+      streetView(({home:'homes',transport:'transport'})[lot.group]??lot.asset,lot);select(lot);
+    }
+  }
+  return {sites,locateWork,show,overview,comparison,opening,select,streetView,zoom,clockState:()=>environment?.clock.state,
     state(){const clock=environment?.clock;return {live:!!clock,paused:clock?.state.paused,drag:clock?.state.dragMode,
       atFar:far,atNear:!!whole&&height()<=fullHeight()/1.49**6+.001,climate:clock?.controls()};},
     drag(mode){environment.clock.set('dragMode',mode);setReviewDragMode(controls,mode);notify();},

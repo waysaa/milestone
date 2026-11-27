@@ -1,3 +1,4 @@
+import {constructionSites,revealBuilt} from '../../creek-hamlet/source/construction-sites.js';
 import {connectSceneMenu,sceneVisit} from '../../creek-hamlet/source/scene-menu.js';
 import {harborStops} from '../../creek-hamlet/source/growth-stops.js';
 import {climateControls} from '../../creek-hamlet/source/simulation-clock.js';
@@ -84,6 +85,7 @@ function coastShader(){
 }
 async function start(){
   const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,powerPreference:'high-performance'});
+  renderer.localClippingEnabled=true;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   const scene=new T.Scene(),world=new T.Group(),studio=new T.Group();
@@ -319,6 +321,40 @@ async function start(){
     });boats.push([r,obj]);
   }
   climate=portClimate({world,model,sky,sea,scene,sun,fill,direction,items});
+  const memberSteps=new Map(lots.flatMap((lot,index)=>lot.members.map(id=>[id,index])));
+  function placement(index){
+    const id=lots[index]?.members[0],r=items[id-1];if(!r)return null;
+    const mesh=byId.get(id),size=mesh.geometry.boundingBox.getSize(vec()),center=mesh.geometry.boundingBox.getCenter(vec());
+    const yaw=T.MathUtils.degToRad(r.heading);
+    center.applyAxisAngle(T.Object3D.DEFAULT_UP,yaw);
+    const [x,z]=r.route?.[0]??[r.position[0],r.position[2]];
+    const bottom=r.position[1]+mesh.geometry.boundingBox.min.y;
+    // The bottom of a pier mesh includes its submerged piles. Float the
+    // working deck at the waterline, where the carpenter can stand on it.
+    const waterWork=r.hull||r.fit==='float'||['navalPier','cargoPier','workPontoon'].includes(r.dockModel);
+    const deckY=waterWork?Math.max(sea.position.y+.16,r.hull?0:bottom):bottom;
+    return {x:x+center.x,y:deckY,z:z+center.z,
+      yaw,unit:.86,width:size.x,depth:size.z,height:size.y,name:lots[index].name};
+  }
+  const sites=constructionSites(world,'sailing',placement,(index,site)=>{
+    const parts=lots[index].members.map(id=>byId.get(id)).filter(Boolean);
+    const r=items[lots[index].members[0]-1];
+    // A vessel is fitted at its berth and then released into its travel schedule.
+    const floor=r.hull?-.2:site.root.position.y;
+    return revealBuilt(parts,floor,Math.max(.55,r.size[1],site.height)*1.15);
+  });
+  function locateWork(index){
+    sites.mark(index);const lot=lots[index];if(!lot)return;
+    const site=sites.get(index);
+    if(!site&&index>step)return;
+    setBook(false);fromWorld();syncCameraTools();
+    if(site){
+      const p=site.focus();
+      const dir=vec(.44,.71,1).applyAxisAngle(T.Object3D.DEFAULT_UP,site.root.rotation.y);
+      aim(p,dir,Math.max(4.8,Math.min(9,site.span*1.35))*Math.max(1,1.22/camera.aspect));
+    }else if(index===0)view('camp');
+    else inspect(items[lot.members[0]-1],false);
+  }
   function updateStage(value){
     step=Math.max(0,Math.min(lots.length-1,Math.floor(value)));
     visible=new Set(lots.slice(0,step+1).flatMap(l=>l.members));
@@ -390,6 +426,12 @@ async function start(){
     follow:{choices:[['','自由视角'],...followers.filter(r=>r.hull?visible.has(r.id):byId.get(r.id).visible).map(r=>[String(r.id),r.name])],value:String(focus?.userData.id??'')},
     build:{seed,seeds,step,milestones,max:lots.length-1,progress,land:data.name,event:step?lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
   }),(action,value)=>{
+    if(action==='workState'&&Number(value?.seed)===seed){
+      sites.state(value);
+      if(value.live){progress=Math.max(0,Math.min(lots.length-1,value.progress));if(step!==progress)updateStage(progress);}
+      redrawStill();
+    }
+    if(action==='workLocate'&&sites.live&&Number(value?.seed)===seed)locateWork(value.step);
     if(action==='view'){setBook(false);view(value);}
     if(action==='hour')setHour(value);
     if(action==='book'){if(document.body.dataset.tab==='asset'){setBook(false);view(locationKey);}else{setBook(true);inspect(selected??items[0],true);}}
@@ -413,7 +455,9 @@ async function start(){
     if(!orbit||!down||e.button!==0||solo||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const rect=$('view').getBoundingClientRect();
     rays.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
+    const workStep=sites.hit(rays);if(workStep!==null){sites.select(workStep);return;}
     const hit=rays.intersectObjects(selectable,false).find(h=>h.object.visible),id=hit?.object.userData.id;
+    if(id&&sites.select(memberSteps.get(id)))return;
     if(id){setBook(true);inspect(items[id-1],false,hit.object);}
   });
   if(parent!==window&&window.name==='town-era-scene'){
@@ -437,6 +481,7 @@ async function start(){
     const time=clock.time;
     if(now-lastSave>4000){saveClock(clock);lastSave=now;}
     if(!solo){
+      sites.animate(time);founder.visible=!visible.has(72)&&!sites.get(1);
       for(const move of motions)move(time);
       for(const animate of bodies)animate(time,lifeDt,visible);
       for(const [r,obj] of boats){

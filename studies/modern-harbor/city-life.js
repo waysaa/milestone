@@ -253,6 +253,10 @@ export function cityLife(scene,roads,plan,construction){
   for(const [name,g] of groups){
     g.poses.sort((a,b)=>(Number(a.ready)||0)-(Number(b.ready)||0));
     g.mesh=new T.InstancedMesh(g.geometry,g.mat,g.poses.length);g.mesh.name=name;g.mesh.frustumCulled=false;
+    if(/^(?:train\d|ferry\d|express-?\d|isletFerry|feeder|airliner\d|airMark\d|landingGear\d)/.test(name)){
+      g.mesh.userData.workSteps=new Int32Array(g.poses.length);
+      g.mesh.userData.stepAtHit=hit=>g.mesh.userData.workSteps[hit.instanceId];
+    }
     g.mesh.receiveShadow=true;g.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(g.mesh);
     if(g.mat===walkMaterial){
       const n=g.poses.length;
@@ -328,6 +332,7 @@ export function cityLife(scene,roads,plan,construction){
           }
           old[k]=px;old[k+1]=pz;old[k+2]=out.rotation.y;
         }
+        if(g.mesh.userData.workSteps)g.mesh.userData.workSteps[count]=ready;
         out.updateMatrix();g.mesh.setMatrixAt(count++,out.matrix);
         if(g.shadow){
           shadePose.position.copy(out.position);shadePose.position.y+=.038;

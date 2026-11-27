@@ -1,3 +1,4 @@
+import {constructionSites,revealBuilt} from '../creek-hamlet/source/construction-sites.js';
 import {connectSceneMenu,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
 import {industryStops} from '../creek-hamlet/source/growth-stops.js';
 import {connectSceneControls,setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
@@ -56,6 +57,7 @@ const views=[
 const params=new URLSearchParams(location.search);
 async function start() {
   const canvas=$('scene'),renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  renderer.localClippingEnabled=true;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -148,6 +150,7 @@ async function start() {
     if(preset?.key==='valley'&&!selection&&clockPrevious===undefined)choose(preset,true);
   }
   function target(out) {
+    if(!selection&&preset.key==='construction')return world.localToWorld(out.fromArray(preset.at));
     if(selection)return solo?out.copy(selection.asset.center):world.localToWorld(town.worldCenter(selection,out));
     if(preset.key==='valley')return out.copy(overview.center);
     if(preset.key==='camp')return world.localToWorld(out.fromArray(preset.at));
@@ -224,13 +227,60 @@ async function start() {
     follow:p=>focus(p,false),changed:open=>{if(open){if(solo)choose(preset,true);$('guide').hidden=true;}layout();}});
   const catalog=guide(town,{inspect:p=>focus(p,true),onLocate:p=>focus(p,false),onOpen:()=>{network.setOpen(false);layout();},
     onClose:()=>{layout();if(selection)choose(preset);}});
+  const siteRay=new T.Raycaster();
+  function placement(index){
+    const lot=construction.lots[index];if(!lot)return null;
+    const [key,n]=lot.id.split('/'),asset=town.assets.get(key),item=asset?.item;
+    const raw=item?.places[n];
+    if(raw){
+      const [x,y,height,heading,scale=1]=raw,p=plan.pose({x,y,angle:T.MathUtils.degToRad(heading)});
+      const offset=asset.center.clone().multiplyScalar(scale).applyAxisAngle(T.Object3D.DEFAULT_UP,p.angle);
+      return {x:p.x+offset.x,y:height+asset.bounds.min.y*scale,z:-p.y+offset.z,yaw:p.angle,
+        width:asset.size.x*scale,depth:asset.size.z*scale,height:asset.size.y*scale,name:lot.name};
+    }
+    if(lot.id==='dog')return {x:-7,y:.14,z:4,name:lot.name};
+    const [x,y]=plan.map(lot.x,lot.y);
+    return {x,y:.15,z:-y,width:5,depth:14,height:3,name:lot.name};
+  }
+  const sites=constructionSites(world,'industrial',placement,(index,site)=>{
+    const [key,n]=construction.lots[index].id.split('/'),asset=town.assets.get(key);
+    if(!asset)return;
+    const p=asset.locations[n];
+    const replica=asset.template.clone(true);
+    replica.applyMatrix4(p.matrix);replica.visible=true;world.add(replica);
+    const bounds=new T.Box3().setFromObject(replica,true);
+    return revealBuilt([replica],bounds.min.y,Math.max(.18,bounds.max.y-bounds.min.y)+.05,()=>replica.removeFromParent());
+  });
+  function locateWork(index){
+    sites.mark(index);const lot=construction.lots[index];if(!lot)return;
+    const [key,n]=lot.id.split('/'),p=town.assets.get(key)?.locations[n],site=sites.get(index);
+    if(p&&!site&&index<=step){focus(p,false,true);return;}
+    if(!site&&index>step)return;
+    const pos=placement(index),span=site?.span??Math.max(pos.width??4,pos.depth??4);
+    const a=(pos.yaw??0)+.65,at=site?site.focus().toArray():[pos.x,pos.y+1,pos.z];
+    choose({key:'construction',name:lot.name,note:lot.name,at,offset:[Math.sin(a),.64,Math.cos(a)],
+      span:site?Math.max(4.8,Math.min(8,span)):Math.max(5,span*1.55)},true);
+  }
   let down;
   canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
   canvas.addEventListener('pointerup',e=>{
     if(solo||!down||e.button!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const b=canvas.getBoundingClientRect();
-    const p=town.pick(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),camera,model);
-    if(p)catalog.open(p);
+    const point=new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);
+    siteRay.setFromCamera(point,camera);
+    const workStep=sites.hit(siteRay);if(workStep!==null){sites.select(workStep);return;}
+    const p=town.pick(point,camera,model);
+    if(p){
+      if(sites.select(construction.stage.get(p.asset.item.key+'/'+p.index)))return;
+      catalog.open(p);
+    }else if(sites.live){
+      for(const hit of siteRay.intersectObject(model,true)){
+        if(!hit.object.visible)continue;
+        const index=hit.object.userData.stepAtFace?.(hit.faceIndex);
+        if(index!==undefined)sites.select(index);
+        break;
+      }
+    }
   });
   const foliage=['leaf','scrub','grass'].map(name=>paints.get(name)).filter(Boolean).map(mat=>[mat,mat.color.clone()]);
   let cloudCover=0,rainfall=0,foggy=false;
@@ -277,16 +327,20 @@ async function start() {
   let step=0,progress=visit?.progress??0;
   const seeds=[[0,'西岭煤谷'],[1,'双湾纺织城'],[10,'冷却塔工业带'],[21,'北岸玻璃城'],[8,'机车制造河谷'],[4,'焦炉联合厂区']];
   const full=construction.lots.length-1,milestones=industryStops(construction,plan);
-  function showStage(value){
-    step=Math.min(full,Math.max(0,Math.floor(value)));town.stage(step);landscape(step);terminals(step);
+  let presented=-1;
+  function drawConstruction(step){
+    presented=step;town.stage(step);landscape(step);terminals(step);
     running.visible=step>=construction.stage.get('rail-bridge');
     worksBuilt.value=step>=construction.stage.get(plan.coreHall)?1:0;
     environment.stage(step);stops.visible=step>=construction.stage.get('busstop/0');
     founder.visible=step<construction.stage.get('mechanic/0');
     if(selection&&!solo&&!selection.built)choose(views.find(v=>v.key==='valley'),true);
     town.update(time);lastSim=-1;renderer.shadowMap.needsUpdate=true;
-    syncMenu();
     catalog.refresh();
+  }
+  function showStage(value){
+    step=Math.min(full,Math.max(0,Math.floor(value)));
+    drawConstruction(sites.visualStep(step));syncMenu();
   }
   function changeSeed(n){
     const url=new URL(location.href);url.searchParams.set('seed',n);
@@ -300,6 +354,11 @@ async function start() {
     actions:[['network','河谷线路图'],['guide','城镇图鉴']],
     build:{seed,seeds,step,milestones,max:full,progress,land:plan.name+' · '+plan.river.name,event:step?construction.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
   }),(action,value)=>{
+    if(action==='workState'&&Number(value?.seed)===seed){
+      sites.state(value);
+      if(value.live){progress=Math.max(0,Math.min(full,value.progress));if(step!==progress)showStage(progress);}
+    }
+    if(action==='workLocate'&&sites.live&&Number(value?.seed)===seed)locateWork(value.step);
     if(action==='view')choose(views.find(p=>p.key===value));
     if(action==='hour')climate.jump(value);
     if(action==='network')network.setOpen($('network').hidden);
@@ -331,8 +390,10 @@ async function start() {
   function render(now) {
     if(document.hidden)return;
     const dt=clockPrevious===undefined?0:Math.min((now-clockPrevious)/1000,.25);
-    clockPrevious=now;climate.advance(dt);time=climate.state.time;
-    if(time!==lastSim){if(running.visible)run(time,step>=construction.stage.get('mineral-bridge'),step>=construction.stage.get('passenger/0'));town.update(time);}
+    clockPrevious=now;climate.advance(dt);time=climate.state.time;sites.animate(time);
+    const physical=sites.visualStep(step);if(physical!==presented)drawConstruction(physical);
+    founder.visible=physical<construction.stage.get('mechanic/0')&&!sites.get(1);
+    if(time!==lastSim){if(running.visible)run(time,physical>=construction.stage.get('mineral-bridge'),physical>=construction.stage.get('passenger/0'));town.update(time);}
     if(time!==lastSim||light!==lastLight)environment(time,light,cloudCover,rainfall,foggy);
     lastSim=time;lastLight=light;
     if(goal) {

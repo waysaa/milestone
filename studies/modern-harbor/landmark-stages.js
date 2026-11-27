@@ -20,7 +20,7 @@ export function landmarkStages(model,scene,plan){
       parts.get(key).push(a,indices?indices[i+1]:i+1,indices?indices[i+2]:i+2);
     }
     for(const [key,index] of parts){
-      if(!groups.has(key)){const group=new T.Group();scene.add(group);groups.set(key,group);}
+      if(!groups.has(key)){const group=new T.Group();scene.add(group);group.userData.stepAtHit=()=>plan.stage.get(key);groups.set(key,group);}
       const g=new T.BufferGeometry();
       for(const [name,attr] of Object.entries(geometry.attributes))g.setAttribute(name,attr);
       g.setIndex(index);
@@ -28,5 +28,5 @@ export function landmarkStages(model,scene,plan){
       groups.get(key).add(mesh);
     }
   });
-  return {lens,show(step){for(const [id,group] of groups)group.visible=step>=plan.stage.get(id);}};
+  return {lens,groups,show(step){for(const [id,group] of groups)group.visible=step>=plan.stage.get(id);}};
 }

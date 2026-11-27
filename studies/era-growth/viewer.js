@@ -55,6 +55,7 @@ async function display(at){
   finally{if(generation===request){busy=false;syncMenu();}}
 }
 async function changeSeed(choice,at){
+  scene?.sites.state(null);
   ++request;retry=()=>changeSeed(choice,at);$('retry').hidden=true;busy=true;viewKey='';
   const nextSeed=choice==='own'?ownSeed:Number(choice);
   const visit=sceneVisit(nextSeed);
@@ -98,6 +99,20 @@ async function start(){
     build:{seed,seeds,step,milestones,max:town.plan.order.length-1,progress:town.step,develop:developer,busy:busy||!rendered,land,nextLabel:step<town.step?'查看下一步':step>town.step?'回到建设进度':'建设下一项',
       event:step?byId.get(constructionLots(town.plan)[step].asset).name:'一人一犬'}
   }),async(action,value)=>{
+    if(action==='workState'){
+      if(Number(value?.seed)!==seed)return;
+      scene.sites.state(value);
+      if(value.live){
+        const target=Math.min(town.plan.order.length-1,Math.max(0,value.progress));
+        town.step=target;
+        if(step!==target||busy)await display(target);
+      }
+      return;
+    }
+    if(action==='workLocate'){
+      if(!busy&&scene.sites.live&&Number(value?.seed)===seed)scene.locateWork(value.step);
+      return;
+    }
     if(action==='hour'){if(rendered)scene.jump(value);return;}
     if(busy)return;
     if(action==='view'){viewKey=value;if(value==='overview')scene.overview();else if(value==='camp')scene.opening();else scene.streetView(value);}

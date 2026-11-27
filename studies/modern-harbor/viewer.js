@@ -1,3 +1,4 @@
+import {constructionSites,revealBuilt} from '../creek-hamlet/source/construction-sites.js';
 import {cityStops} from '../creek-hamlet/source/growth-stops.js';
 import {onBlock} from './borough-streets.js';
 import {connectSceneMenu,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
@@ -14,7 +15,7 @@ import {materials} from './materials.js';
 import {sea} from './bay.js';
 import {constrainCityTarget,overviewTarget,residentialCamera} from './camera-bounds.js';
 import {streetTraffic,surveyBusStops} from './road-network.js';
-import {surveyed} from './survey.js';
+import {surveyed,surveyFrame} from './survey.js';
 import {cityLife} from './city-life.js';
 import {surveyModern,modernFamily} from './modern-plan.js';
 import {seededCity} from './modern-construction.js';
@@ -81,6 +82,7 @@ function cityReflections(renderer,scene,actors,water){
 }
 async function start(){
   const canvas=$('city'),renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  renderer.localClippingEnabled=true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.toneMapping=T.NeutralToneMapping;
   const scene=new T.Scene();scene.fog=new T.Fog('#bed4d3',400,990);
@@ -133,8 +135,10 @@ async function start(){
   const boundary=[[xmin,zmin],[xmax,zmin],[xmax,zmax],[xmin,zmax]];
   const bearing=[.81,1.30,.55][plan.family]+.19*Math.sin(plan.geography.phase);
   presets.overview={at:focus,offset:[Math.cos(bearing),.99,Math.sin(bearing)]};
-  function drawStage(){
-    city.show(step);landmarksByStage.show(step);move(lifeTime,step);
+  let physicalStep=step;
+  function drawStage(visible=step){
+    physicalStep=visible;
+    city.show(visible);landmarksByStage.show(visible);move(lifeTime,visible);
     const founded=step>=1;resident.position.y=dog.position.y=founded?.40:0;
     renderer.shadowMap.needsUpdate=true;
     if(skyMode!==null)reflect(skyMode,currentWeather,step);
@@ -165,7 +169,7 @@ async function start(){
   const trackedMatrix=new T.Matrix4(),trackedPosition=vec(),lastPosition=vec();
   let syncMenu=()=>{};
   function place(key,instant=false){
-    framedView=key;tracked=null;
+    framedView=key;tracked=null;controls.minDistance=key==='work'?4:24;
     const p=presets[key],at=vec(...p.at),eye=vec(...p.offset);
     if(['market','park','culture','post'].includes(key)){
       const [x,z]=surveyed(at.x,at.z);at.x=x;at.z=z;
@@ -221,9 +225,99 @@ async function start(){
     zoom(closer){zoom(closer?.78:1/.78);}
   });
   const milestones=cityStops(plan);
+  const subjectMeshes=actors.children.filter(o=>o.userData.workSteps);
+  const liveParts=[...city.targets,...landmarksByStage.groups.values(),...subjectMeshes,dog];
+  dog.userData.stepAtHit=()=>0;
+  function vehicle(index){
+    for(const mesh of subjectMeshes){
+      if(!mesh.count)continue;
+      const slot=mesh.userData.workSteps.subarray(0,mesh.count).indexOf(index);
+      if(slot>=0)return {mesh,slot};
+    }
+  }
+  function placement(index){
+    const lot=plan.lots[index];if(!lot)return null;
+    const b=lot.block,p=lot.plot;
+    if(b){
+      const pos=vec(p?.x??b.x+lot.dx,.42,p?.z??b.z+lot.dz+(b.region==='island'&&b.j===1?4.7:0));
+      if(b.region==='south')pos.applyMatrix4(surveyFrame(b.x,b.z));
+      const tower=b.highrise||/塔楼|高楼|大厦/.test(lot.name);
+      return {x:pos.x,y:pos.y,z:pos.z,yaw:p?.angle??(lot.front??(lot.dx<0?3:1))*Math.PI/2,
+        width:p?.width??lot.w??Math.min(15,b.w*.46),depth:p?.depth??lot.d??Math.min(13,b.d*.60),
+        height:tower?38:lot.kind==='midrise'?13:6,name:lot.name};
+    }
+    const point=vec(),bounds=city.bounds.get(index);
+    let width=8,depth=7,height=4;
+    const landmark=landmarksByStage.groups.get(lot.id);
+    if(lot.site){
+      const s=lot.site;
+      return {x:s.x,y:.44,z:s.z,yaw:s.yaw-Math.PI/2+(s.side>0?Math.PI:0),width:s.width,depth:s.depth,height:6,name:lot.name};
+    }
+    if(lot.id==='dog')point.copy(dog.position);
+    else if(lot.id==='station')point.set(-14,.40,388);
+    else if(lot.id==='metro')point.set(-63,.35,-60);
+    else if(lot.id==='islet-ferry')point.set(285,-1.2,-60);
+    else if(lot.id.startsWith('ferry-'))point.set(lot.id==='ferry-0'?-30:36,-1.22,lot.id==='ferry-0'?118.9:126.8);
+    else if(lot.id.startsWith('harbor-train-'))point.set(-99,5.25,-55.8+(lot.id.endsWith('0')?-1.18:1.18));
+    else if(lot.id.startsWith('express-'))point.set(-14,.60,390);
+    else if(lot.id.startsWith('aircraft-'))point.set(lot.id==='aircraft-2'?313:345,.31,lot.id==='aircraft-2'?299.8:304.8);
+    else if(lot.id==='feeder')point.set(295,-1.24,-81);
+    else if(bounds||landmark){
+      const box=bounds??new T.Box3().setFromObject(landmark,true);
+      box.getCenter(point);point.y=box.min.y+.03;
+      const size=box.getSize(vec());width=size.x;depth=size.z;height=size.y;
+    }else return null;
+    return {x:point.x,y:point.y,z:point.z,width,depth,height,name:lot.name};
+  }
+  const sites=constructionSites(actors,'modern',placement,(index,site)=>{
+    const replica=city.assembly(index),landmark=landmarksByStage.groups.get(plan.lots[index].id);
+    if(landmark){const shell=landmark.clone(true);shell.visible=true;replica.add(shell);}
+    scene.add(replica);
+    // Lots are commissioned as one range, even when the same settlement packet
+    // also finishes its nearby furnishings. Only the foreground site is replayed.
+    const floor=site.root.position.y;
+    const lot=plan.lots[index],tower=lot.block?.highrise||landmark;
+    const high=tower?145:Math.max(site.height*1.8,20);
+    return revealBuilt([replica],floor,high,()=>{replica.removeFromParent();replica.userData.dispose();});
+  });
+  let workTrack=null;
+  function locateWork(index){
+    sites.mark(index);const site=sites.get(index);
+    if(!site&&index>step)return;
+    const pos=placement(index);if(!pos)return;
+    const subject=site?null:vehicle(index);
+    const point=site?site.focus():vec(pos.x,pos.y+Math.min(14,pos.height??2)*.55,pos.z);
+    if(subject){
+      subject.mesh.getMatrixAt(subject.slot,trackedMatrix);point.setFromMatrixPosition(trackedMatrix);
+    }
+    const span=site?.span??Math.min(145,Math.max(pos.width??4,pos.depth??4,pos.height??4));
+    const a=(pos.yaw??0)+.65,dist=(site?Math.min(12,Math.max(6,span)):Math.max(24,span*2.1))*Math.max(1,1.2/camera.aspect);
+    presets.work={at:point.toArray(),offset:vec(Math.sin(a),.78,Math.cos(a)).setLength(dist).toArray()};
+    place('work',true);
+    if(subject){lastPosition.copy(point);workTrack=index;}
+  }
+  const rays=new T.Raycaster();let down=null;
+  canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+  canvas.addEventListener('pointerup',e=>{
+    if(!sites.live||!down||e.button!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+    const b=canvas.getBoundingClientRect();rays.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),camera);
+    const work=sites.hit(rays);if(work!==null){sites.select(work);return;}
+    for(const hit of rays.intersectObjects(liveParts.filter(o=>o.visible),true)){
+      let obj=hit.object;while(obj&&!obj.userData.stepAtHit)obj=obj.parent;
+      const index=obj?.userData.stepAtHit(hit);
+      if(index>0||index===0&&obj===dog)sites.select(index);
+      break;
+    }
+  });
   syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['commons', '社区公园'], ['marina', '游艇港'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅']].filter(([key])=>Object.hasOwn(presets,key)),view:framedView,
     build:{seed,step,max,milestones,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
   }),(action,value)=>{
+    if(action==='workState'&&Number(value?.seed)===seed){
+      sites.state(value);
+      if(value.live){progress=Math.max(0,Math.min(max,value.progress));if(step!==progress)showStage(progress);}
+      if(!value.live)workTrack=null;
+    }
+    if(action==='workLocate'&&sites.live&&Number(value?.seed)===seed)locateWork(value.step);
     if(action==='view'&&Object.hasOwn(presets,value))place(value);
     if(action==='hour')climate.jump(value);
     if(action==='step'||action==='stage')showStage(Number(value));
@@ -269,7 +363,7 @@ async function start(){
   },()=>climate.state);
   function showStage(value){
     if(!Number.isFinite(value))return;
-    tracked=null;step=Math.max(0,Math.min(max,Math.floor(value)));drawStage();syncMenu();
+    tracked=null;step=Math.max(0,Math.min(max,Math.floor(value)));drawStage(sites.visualStep(step));syncMenu();
   }
   parent.postMessage({type:'era-location',townName:plan.name,...(explicit?{seed}:{}),step:query.get('step')},location.origin);
   function frame(now){
@@ -288,7 +382,17 @@ async function start(){
     const near=T.MathUtils.clamp(distance*.018,.30,12);
     if(Math.abs(camera.near-near)>.01){camera.near=near;camera.updateProjectionMatrix();}
     scene.fog.near=foggy?distance*.39:distance*.82+90-haze*55;scene.fog.far=distance+(foggy?155:720-haze*365);
-    lifeTime=elapsed;move(elapsed,step);
+    lifeTime=elapsed;sites.animate(elapsed);
+    const presented=sites.visualStep(step);if(physicalStep!==presented)drawStage(presented);
+    move(elapsed,presented);resident.visible=!sites.get(1);
+    if(framedView!=='work')workTrack=null;
+    if(workTrack!==null){
+      const actor=vehicle(workTrack);
+      if(actor){
+        actor.mesh.getMatrixAt(actor.slot,trackedMatrix);trackedPosition.setFromMatrixPosition(trackedMatrix);
+        delta.subVectors(trackedPosition,lastPosition);camera.position.add(delta);controls.target.add(delta);lastPosition.copy(trackedPosition);
+      }
+    }
     if(tracked?.count){
       tracked.getMatrixAt(0,trackedMatrix);trackedPosition.setFromMatrixPosition(trackedMatrix);
       delta.subVectors(trackedPosition,lastPosition);camera.position.add(delta);controls.target.add(delta);

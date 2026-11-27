@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -10,10 +10,13 @@ import {LIVING_SEED_BASE} from '../src/terrain.ts';
 let fixtureWorld;
 const testWorld=()=>fixtureWorld??=createLivingWorld(LIVING_SEED_BASE+8016);
 test('persistent service verifies completion, deduplicates hooks and recovers work across restart',async()=>{
- const dataDir=mkdtempSync(join(tmpdir(),'little-town-test-'));let terminal=false,service=createTownService({dataDir,port:0,migrationPort:0,verify:async session=> session==='child'?{ignored:true,status:'unknown'}:terminal?'completed':'inProgress'});
+ const dataDir=mkdtempSync(join(tmpdir(),'little-town-test-'));
+ const webRoot=join(dataDir,'web');mkdirSync(webRoot);
+ const viewer='<!doctype html><title>Local packaged town</title>';writeFileSync(join(webRoot,'index.html'),viewer);
+ let terminal=false,service=createTownService({dataDir,webRoot,port:0,migrationPort:0,verify:async session=> session==='child'?{ignored:true,status:'unknown'}:terminal?'completed':'inProgress'});
  try{
   await service.start();let base=`http://127.0.0.1:${service.server.address().port}`;
-  const migration=await fetch(`http://127.0.0.1:${service.migrationAddress.port}/`);assert.equal(migration.status,200);assert.match(await migration.text(),/我的星球/,'the old browser origin can serve the packaged viewer without Vite');
+  const migration=await fetch(`http://127.0.0.1:${service.migrationAddress.port}/`);assert.equal(migration.status,200);assert.equal(await migration.text(),viewer,'the old browser origin serves the configured viewer without Vite');
   const call=async(path,input)=>{const r=await fetch(base+path,{method:input?'POST':'GET',headers:{Authorization:`Bearer ${service.token}`,'Content-Type':'application/json'},body:input?JSON.stringify(input):undefined});assert.ok(r.ok,await r.clone().text());return r.json();};
   const world=testWorld();await call('/api/import',{world});
   const event={version:1,source:'codex',sessionId:'real-a',taskId:'one',status:'started',at:Date.now(),title:'整理项目说明'};

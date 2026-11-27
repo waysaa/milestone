@@ -66,6 +66,7 @@
     </style>
     <div class="layout"><header><h1></h1><nav aria-label="切换时代"></nav>
       <div class="controls" role="group" aria-label="场景控制">
+        <button type="button" id="task-toggle" aria-expanded="false" aria-controls="town-tasks" hidden>任务</button>
         <div class="drag" role="group" aria-label="拖动方式"><button data-action="rotate">旋转</button><button data-action="pan">平移</button></div>
         <button data-action="pause">暂停</button>
         <div class="zoom" role="group" aria-label="缩放"><button data-action="out" aria-label="缩小" title="缩小">−</button><button data-action="in" aria-label="放大" title="放大">＋</button></div>
@@ -84,13 +85,70 @@
           <div class="row"><button id="master">满建预览</button><button id="resume">返回建设进度</button><button id="next">建设下一项</button></div>
         </div></details>
         <details id="extra" hidden><summary>场景工具</summary><div class="popover"><div class="row" id="scene-actions"></div><label id="tracking">跟随 <select id="follow"></select></label></div></details>
-      </div></div>`;
+      </div></div><section id="town-tasks" role="region" aria-label="任务与建设" hidden></section>`;
   document.body.replaceChildren(shell);
   const layout=root.querySelector('.layout'),nav=root.querySelector('nav'),buttons=root.querySelectorAll('[data-action]');
   const climate=root.querySelector('.climate-bar');
   const el=id=>root.getElementById(id);
   const dev=Boolean(document.querySelector('script[src$="/@vite/client"]'));
-  function command(action,value){frame?.contentWindow.postMessage({type:'era-menu-command',action,value},origin);}
+  let townState, taskPanel, sceneBuild, sceneMenuState, previewStage=false, workSignature='', focusLot=null, previewLot=null;
+  const seenOpeningSites=new Set();
+  const opened=new URL(location.href).searchParams;
+  let autoTown=!entryEra&&!['era','seed','step','develop','view','camera','town'].some(k=>opened.has(k));
+  const official=()=>new URL(location.href).searchParams.get('town')==='live'&&townState?.world.eras[active];
+  function send(action,value){frame?.contentWindow.postMessage({type:'era-menu-command',action,value},origin);}
+  function command(action,value){
+    let city=official();
+    if(['milestone','step','stage','master','seed','changeSeed','next'].includes(action)){
+      autoTown=false;
+      if(city){
+        previewStage=true;workSignature='';focusLot=null;
+        send('workState',{live:false,seed:city.seed,progress:city.progress,sites:[]});
+        if(action==='seed'||action==='changeSeed'){
+          const url=new URL(location.href);url.searchParams.set('town','preview');history.replaceState(null,'',url);
+        }
+        if(action==='next')return;
+      }
+    }
+    if(action==='resume'&&city){
+      previewStage=false;workSignature='';syncWork();return;
+    }
+    send(action,value);
+  }
+  function syncWork(){
+    const city=official();
+    if(!city||!sceneBuild||sceneBuild.busy||sceneBuild.seed!==city.seed)return;
+    if(previewLot!=null){
+      const step=previewLot;previewLot=null;command('milestone',step);return;
+    }
+    if(previewStage)return;
+    const sites=city.sites.map(s=>({...s,cost:s.required}));
+    const signature=JSON.stringify([city.seed,city.progress,sites]);
+    if(signature!==workSignature){
+      workSignature=signature;
+      send('workState',{live:true,seed:city.seed,progress:city.progress,sites});
+    }
+    if(city.progress===0&&sites.length&&active===townState.world.activeEra){
+      const opening=active+'/'+city.seed;
+      if(!seenOpeningSites.has(opening)){
+        seenOpeningSites.add(opening);
+        if(focusLot==null)focusLot=sites[0].step;
+      }
+    }
+    if(focusLot!=null&&sceneBuild.step===city.progress){
+      send('workLocate',{seed:city.seed,step:focusLot});focusLot=null;
+    }
+  }
+  function openTown(era,step=null){
+    if(!townState?.world.eras[era])return;
+    autoTown=false;
+    const city=official();
+    if(city&&active===era&&frame?.townLive&&(!sceneBuild||sceneBuild.seed===city.seed)){
+      focusLot=step;previewStage=false;workSignature='';syncWork();return;
+    }
+    const url=eraUrl(era);url.searchParams.delete('develop');url.searchParams.set('town','live');
+    history.pushState(null,'',url);show({resumeTown:true});focusLot=step;
+  }
   function options(control,choices,value){
     const key=JSON.stringify(choices);
     if(control.dataset.choices!==key){
@@ -101,7 +159,9 @@
   }
   let upcomingAction=null;
   function menu(state={}){
+    sceneMenuState=state;
     const {build,views=[],actions=[],follow}=state;
+    sceneBuild=build;
     options(el('view'),[['',views.length?'当前视角':'选择机位'],...views],views.some(([id])=>id===state.view)?state.view:'');
     el('view').disabled=!views.length;el('time').disabled=!views.length||state.time===false;
     el('construction').hidden=!build;
@@ -121,8 +181,8 @@
       el('growthState').textContent=previewing?'预览中 · ':'';
       el('event').textContent=build.event;
       el('step').setAttribute('aria-valuetext','第 '+(build.step+1)+' 项 · '+build.event);
-      el('resume').hidden=build.step===build.progress;el('master').hidden=build.step===build.max;
-      el('next').textContent=build.nextLabel??'建设下一项';el('next').hidden=!dev||!build.develop||previewing;
+      el('resume').hidden=build.step===build.progress&&!(official()&&previewStage);el('master').hidden=build.step===build.max;
+      el('next').textContent=build.nextLabel??'建设下一项';el('next').hidden=!!official()||!dev||!build.develop||previewing;
       el('next').disabled=!!build.busy||build.progress>=build.max&&(!build.nextLabel||build.step===build.progress);
       const stops=build.milestones??[];
       const stageTitle=(s,name)=>s===0?'开局 · '+name:(s===build.max?'满建':'第 '+(s+1)+' 项')+' · '+name;
@@ -132,6 +192,17 @@
       const nextEra=Object.keys(eras)[Object.keys(eras).indexOf(active)+1];
       if(next)upcomingAction={step:next[0],label:'预览 · '+next[1],title:'预览'+stageTitle(...next)};
       else if(nextEra&&build.step===build.max)upcomingAction={era:nextEra,label:'前往'+eras[nextEra][0],title:'查看下一时代的城镇'};
+      const city=official();
+      if(city&&!previewStage&&build.seed===city.seed){
+        const site=city.sites[0],project=site||city.lots[city.progress+1];
+        if(project){
+          const label=site?'施工 · '+site.name+' '+site.earned+'/'+site.required:'下一项 · '+project.name;
+          upcomingAction={work:project.step,locate:!!site,label,title:project.name+' · 需要 '+project.required+' 条任务线'};
+        }else if(townState.world.activeEra!==active){
+          const onward=townState.world.activeEra,finale=city.lots[city.progress]?.name??'城镇';
+          upcomingAction={town:onward,label:finale+'已落成 · 前往'+eras[onward][0],title:'前往正在建设的城镇'};
+        }
+      }
       for(const id of ['upcoming','insideUpcoming']){
         const b=el(id);b.hidden=!upcomingAction;b.disabled=!!build.busy;
         if(upcomingAction){b.textContent=upcomingAction.label+' →';b.title=upcomingAction.title;}
@@ -148,6 +219,7 @@
     el('tracking').hidden=!follow;
     if(follow)options(el('follow'),follow.choices,follow.value);
     el('extra').hidden=!actions.length&&!follow;
+    syncWork();
   }
   function previewStop(step){
     command('milestone',step);
@@ -155,7 +227,12 @@
     if(root.activeElement?.closest('#construction'))el('construction').querySelector('summary').focus();
   }
   for(const id of ['upcoming','insideUpcoming'])el(id).onclick=()=>{
-    if(upcomingAction?.era)nav.querySelector('[data-era="'+upcomingAction.era+'"]').click();
+    if(upcomingAction?.work!=null){
+      el('construction').open=false;
+      if(upcomingAction.locate)openTown(active,upcomingAction.work);
+      taskPanel?.showLot(active,upcomingAction.work);
+    }else if(upcomingAction?.town)openTown(upcomingAction.town);
+    else if(upcomingAction?.era)nav.querySelector('[data-era="'+upcomingAction.era+'"]').click();
     else if(upcomingAction)previewStop(upcomingAction.step);
   };
   el('stage').onchange=()=>{if(el('stage').value!=='')previewStop(Number(el('stage').value));};
@@ -214,7 +291,10 @@
     a.onclick=e=>{
       if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
       e.preventDefault();if(era===active)return;
-      history.pushState(null,'',a.href);show();
+      autoTown=false;
+      const url=new URL(a.href);
+      if(townState?.world.eras[era]&&(official()||visits.has('live:'+era)))url.searchParams.set('town','live');
+      history.pushState(null,'',url);show();
     };
     nav.append(a);
   }
@@ -236,10 +316,11 @@
     }
   }
   const visits=new Map();
-  function show(){
+  function show({resumeTown=false}={}){
     const visit=frame?.captureVisit?.();
-    if(visit)visits.set(active,visit);
+    if(visit)visits.set((frame.townLive?'live:':'')+active,{...visit,previewStage});
     active=selected();
+    sceneBuild=null;workSignature='';previewStage=false;focusLot=null;previewLot=null;
     const canonical=new URL(location.href);
     const params=canonical.searchParams;
     if(['ancient','medieval'].includes(active)){
@@ -256,14 +337,23 @@
     if(canonical.href!==location.href)history.replaceState(null,'',canonical);
     const [,town,path]=eras[active],url=new URL(path,home);
     url.search=location.search;url.hash=location.hash;url.searchParams.set('era',active);
+    const city=official();
+    if(city){url.searchParams.set('seed',city.seed);url.searchParams.delete('step');url.searchParams.delete('develop');}
+    if(city&&active===townState.world.activeEra){
+      try{localStorage.setItem('milestone.formalVisit',JSON.stringify([townState.boundAt,active]));}catch{}
+    }
     try{localStorage.setItem(key,active);}catch{}
     root.querySelector('h1').textContent=town;document.title=town+' · 三维时代';
     for(const a of nav.children){if(a.dataset.era===active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}
     ready=false;updatePreview();update();menu();for(const p of panels)p.open=false;el('customClock').hidden=true;el('time').value='';
     const next=document.createElement('iframe');next.name='town-era-scene';next.title=town+'场景';next.src=url.href;
-    const remembered=visits.get(active),seed=params.get('seed');
+    next.townLive=Boolean(city);
+    const remembered=visits.get((city?'live:':'')+active),seed=params.get('seed');
     const explicitView=['step','view','camera','item','line','map'].some(k=>params.has(k));
-    if(remembered&&(seed==null||Number(seed)===remembered.seed)){
+    if(city){
+      previewStage=!!(!resumeTown&&remembered?.previewStage&&remembered.seed===city.seed);
+      next.eraVisit={...(previewStage?remembered:{}),seed:city.seed,progress:city.progress,step:previewStage?remembered.step:city.progress,clock:remembered?.clock};
+    }else if(remembered&&(seed==null||Number(seed)===remembered.seed)){
       // A seed alone identifies a city, including on browser Back. Keep its
       // construction progress. An explicitly requested scene supplies its own
       // preview and camera instead of reopening a previously focused milestone.
@@ -282,11 +372,17 @@
   addEventListener('message',e=>{
     if(e.source!==frame?.contentWindow||e.origin!==(origin==='*'?'null':origin))return;
     if(e.data?.type==='era-menu'){menu(e.data.menu);return;}
+    if(e.data?.type==='era-work-select'){
+      const city=official();
+      if(city&&!previewStage&&city.seed===e.data.seed&&Number.isInteger(e.data.step))
+        taskPanel?.showLot(active,e.data.step);
+      return;
+    }
     if(e.data?.type==='era-location'){
       if(typeof e.data.townName==='string'){root.querySelector('h1').textContent=e.data.townName;document.title=e.data.townName+' · 三维时代';}
       const url=new URL(location.href);
       for(const field of ['seed','step','edition']){
-        if(e.data[field]!=null)url.searchParams.set(field,String(e.data[field]));else url.searchParams.delete(field);
+        if(!official()&&e.data[field]!=null)url.searchParams.set(field,String(e.data[field]));else url.searchParams.delete(field);
       }
       history.replaceState(null,'',url);
       return;
@@ -302,5 +398,32 @@
   if(!Object.hasOwn(eras,initial.searchParams.get('era'))){
     initial.searchParams.set('era',selected());history.replaceState(null,'',initial);
   }
-  show();
+  if(['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
+    import('./construction-panel.js').then(({mountConstructionPanel})=>{
+      taskPanel=mountConstructionPanel({root,home,onReturn:openTown,onLocate:openTown,
+        onPreview(era,step){openTown(era);previewLot=step;syncWork();},onState(next){
+        const first=!townState;townState=next;
+        if(first&&(autoTown||new URL(location.href).searchParams.get('town')==='live')){
+          let era=autoTown?next.world.activeEra:active;
+          if(autoTown){
+            try{
+              const [binding,last]=JSON.parse(localStorage.getItem('milestone.formalVisit')||'[]');
+              const previous=next.world.eras[last];
+              if(binding===next.boundAt&&previous&&previous.progress===previous.max)era=last;
+            }catch{}
+          }
+          if(next.world.eras[era]){
+            const url=eraUrl(era);url.searchParams.set('town','live');
+            history.replaceState(null,'',url);autoTown=false;show();return;
+          }
+        }
+        if(sceneMenuState)menu(sceneMenuState);
+      }});
+      // Preview-only development servers have no collector to contact.
+      return fetch('/api/construction/presence',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+        .then(r=>r.ok?r.json():null).then(result=>result?.available?taskPanel.refresh():null)
+        .catch(()=>{});
+    }).catch(error=>console.error('任务面板载入失败',error))
+      .finally(()=>{if(!frame)show();});
+  }else show();
 })();

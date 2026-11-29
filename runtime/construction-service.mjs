@@ -7,7 +7,7 @@ import {randomBytes, randomInt} from 'node:crypto';
 import {taskLines, reviseTaskAssignments} from './construction-tasks.mjs';
 import {createDiscovery} from './construction-discovery.mjs';
 import {constructionWorld} from './construction-progress.mjs';
-import {catalogue, catalogueVersion} from './construction-catalog.mjs';
+import {catalogue, catalogueVersion, eraPlanVersions} from './construction-catalog.mjs';
 
 export const constructionDataDir = () => process.env.CONSTRUCTION_DATA_DIR || join(homedir(),'Library','Application Support','Three Era Town');
 export const servicePort = () => Number(process.env.CONSTRUCTION_PORT || 41832);
@@ -30,9 +30,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); db.close(); throw e; }
   const boundAt = get('boundAt'), seeds = get('seeds'), timeZone = get('timeZone');
-  const manifests = get('manifests') ?? Object.fromEntries(eras.map(era => [era,catalogue(era,seeds[era])]));
-  if (!get('manifestVersion')) {put('manifests',manifests); put('manifestVersion',catalogueVersion);}
-  let revision = get('revision'), connected = false, issue = '', cache, timer, scanning, closing = false;
+  let manifests, planVersions, revision, connected = false, issue = '', cache, timer, scanning, closing = false;
   const token = randomBytes(32).toString('hex');
   const readRoots = () => db.prepare('SELECT body FROM roots').all().map(r => JSON.parse(r.body));
   const rootUpsert = db.prepare('INSERT INTO roots VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body WHERE roots.body<>excluded.body');
@@ -44,10 +42,53 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     put('world',world);
     return {tasks,world};
   }
-  if (!get('world') || !get('assignments')) {
-    db.exec('BEGIN IMMEDIATE');
-    try { settle(); db.exec('COMMIT'); } catch(e) {db.exec('ROLLBACK'); db.close(); throw e;}
-  }
+  // Commit the blueprints and the matching projected world together. A running
+  // first site already has a physical address before it earns any materials.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    manifests = get('manifests') ?? {};
+    const savedVersions = get('planVersions');
+    planVersions = savedVersions ?? {};
+    const upgrading = (get('manifestVersion') ?? 1) < catalogueVersion;
+    revision = get('revision');
+    const savedWorld = get('world'), assignments = get('assignments');
+    let oldWorld = savedWorld;
+    if (!oldWorld && Object.keys(manifests).length) {
+      oldWorld = project({seeds,timeZone,tasks:taskLines(readRoots(),assignments || {}),manifests});
+    }
+    // Old layout overrides were saved separately. Project the same tasks onto
+    // their original blueprint coordinates in this startup transaction.
+    const restoreBlueprint = db.prepare("DELETE FROM settings WHERE key='layouts'").run().changes > 0;
+    let revised = false;
+    for (const era of eras) {
+      const city = oldWorld?.eras[era];
+      const started = city && (city.progress > 0 || city.budget > 0 || city.sites.length > 0);
+      const previous = planVersions[era] ?? 1;
+      const version = manifests[era] && started ? previous : Math.max(previous,eraPlanVersions[era]);
+      if (!manifests[era] || previous !== version) {
+        manifests[era] = catalogue(era,seeds[era],version);
+        revised = true;
+      } else if (upgrading && era === 'industrial') {
+        // Street and railway surveys can move an industrial site. Keep its saved
+        // order, object IDs, costs, and task assignments of this blueprint.
+        const sites = new Map(catalogue(era,seeds[era],version).map(lot=>[lot.id,lot]));
+        for (const lot of manifests[era]) {
+          const site = sites.get(lot.id);
+          if (site) Object.assign(lot,{x:site.x,z:site.z});
+        }
+        revised = true;
+      }
+      planVersions[era] = version;
+    }
+    if (revised || upgrading || !savedVersions || restoreBlueprint) {
+      put('manifests',manifests);
+      put('planVersions',planVersions);
+      put('manifestVersion',catalogueVersion);
+      put('revision',++revision);
+    }
+    if (revised || !savedWorld || !assignments || restoreBlueprint) settle();
+    db.exec('COMMIT');
+  } catch (e) {db.exec('ROLLBACK'); db.close(); throw e;}
   function invalidate() { revision++; put('revision',revision); cache = undefined; }
   async function scan() {
     if (scanning || closing) return scanning;
@@ -79,7 +120,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   async function snapshot() {
     if (!cache) {
       const tasks = taskLines(readRoots(),get('assignments') || {});
-      const base = {revision,connected,issue,boundAt,seeds,timeZone,tasks};
+      const base = {revision,connected,issue,boundAt,seeds,planVersions,timeZone,tasks};
       cache = {...base,world:get('world')};
     }
     return cache;

@@ -1,17 +1,16 @@
 import * as T from 'three';
-import {transitLines} from './region-traffic.js';
 
 // Position flags and kerbs beside the precise stopping lane and rear entrance.
 // Several services may share the same physical stop.
 export function wayside(scene,town,plan){
   const bays=[];
-  for(const [key,directions] of transitLines){
+  for(const [key,directions] of plan.transit){
     if(key==='steel')continue;
     for(const service of directions)for(const stop of service.path.stops){
       const {x,y,angle}=stop.pose,c=Math.cos(angle),s=Math.sin(angle);
       const px=x-2.72*c-3.01*s,py=y-2.72*s+3.01*c;
       if(bays.some(b=>Math.hypot(b.x-px,b.y-py)<2.15))continue;
-      bays.push(plan.pose({x:px,y:py,angle}));
+      bays.push({x:px,y:py,angle});
     }
   }
   const object=new T.Object3D();

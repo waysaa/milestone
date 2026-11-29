@@ -24,7 +24,7 @@ function arcLengthCurve(points){
 
 const clamp=t=>Math.max(0,Math.min(1,t));
 const lerp=(a,b,t)=>a+(b-a)*t;
-export function surveyShoreline({wards,geography:g,map}){
+export function surveyShoreline({wards,geography:g,map:baseMap,version=1,seed=0,primary}){
   const faces=wards.map(w=>{
     const a=w[4]*Math.PI/180,dx=Math.cos(a),dz=-Math.sin(a);
     const at=u=>[w[2]+u*dx,-w[3]+u*dz];
@@ -38,6 +38,38 @@ export function surveyShoreline({wards,geography:g,map}){
     a.end=join;b.start=join;
   }
   const ends=[g.rear[0][0],...Array.from({length:5},(_,i)=>(g.rear[i*2+1][0]+g.rear[i*2+2][0])/2),g.rear.at(-1)[0]];
+  // The working coast wraps inland behind each cape. The deep head of the
+  // primary tidal basin receives the fleet or the civil yards. Keep the
+  // entrance shoulders and the original six quay faces where they were.
+  const fleet=primary==='casks',trade=primary==='bales';
+  const coves=[0,1].map(side=>{
+    const phase=(Math.imul(seed^(side?0x9281:0x4cb7),2654435761)>>>0)/4294967296;
+    const main=Boolean(side)===fleet;
+    const depth=(main?(trade?78:91):49)+phase*12;
+    const head=(main?(trade?54:63):44)+phase*8;
+    const back=head+(main?(trade?35:22):17),end=back+(main?55:42);
+    const sign=side===0?-1:1,edge=ends[side===0?0:6];
+    const anchors=[0,head,back,end].map(t=>{
+      const x=edge+sign*t;
+      return baseMap(x,-g.rearHeight(x),sign);
+    });
+    const [start,inner,outer,last]=anchors.map(p=>sign*p[0]);
+    return {depth,start,inner,outer,last,seaLevel:anchors[1][1]};
+  });
+  function map(x,z,side){
+    const p=baseMap(x,z,side);
+    if(version<2)return p;
+    const west=p[0]<0,along=west?-p[0]:p[0];
+    const {depth,start,inner,outer,last,seaLevel}=coves[west?0:1];
+    if(along<=start||along>=last)return p;
+    const t=along<inner?(along-start)/(inner-start):along>outer?(last-along)/(last-outer):1;
+    const cut=depth*t*t*(3-2*t);
+    const inland=Math.max(0,seaLevel-p[1]);
+    // Follow the shore into the uplands without turning the mainland strips
+    // back on themselves. Soundings, terrain, trees and quays share this map.
+    p[1]-=cut*Math.exp(-inland/(depth*1.8+46));
+    return p;
+  }
   const outside=[],river=[],returns=[],front=[];
   let start=0;
   for(const end of g.family===2?[g.joint,5]:[5]){
@@ -115,7 +147,11 @@ export function surveyShoreline({wards,geography:g,map}){
     }
     return p;
   }
-  return {front,returns,ends,land,outside,river};
+  function upland(ward,fraction,depth){
+    const x=lerp(ends[ward],ends[ward+1],fraction);
+    return land(x,-g.rearHeight(x)-depth,ward<=g.joint?-1:1);
+  }
+  return {front,returns,ends,land,outside,river,upland};
 }
 
 export function sampleShore(span,pitch=1){

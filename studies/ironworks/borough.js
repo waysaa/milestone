@@ -2,7 +2,8 @@ import * as T from 'three';
 import {animateJoint} from './joints.js';
 import {trafficClock} from './traffic.js';
 import {freightLoad} from './operations.js';
-import {transportPose} from './services.js';
+import {dailyRoutine,returnProgress,streetCommute} from '../creek-hamlet/source/daily-routine.js';
+import {transportPose,walkingService} from './services.js';
 
 const DEG=Math.PI/180;
 const temp=new T.Matrix4(),local=new T.Matrix4(),result=new T.Matrix4();
@@ -16,9 +17,11 @@ export function borough(model,scene,plan,construction) {
   carrier.traverse(part=>{if(part.material?.name==='coal')fixedCargo.push(part);});
   fixedCargo.forEach(part=>part.removeFromParent());
   const roadStock=freightLoad(model,plan.rail.cargo,[2.64,1.18,1.66]).holder;
+  const processStock=plan.process?freightLoad(model,plan.rail.cargo,[2.76,1.12,1.65]).holder:null;
   model.getObjectByName('IW_steel_consignment').removeFromParent();
   for(const item of plan.items){
-    const template=item.key==='steel_consignment'?roadStock:model.getObjectByName('IW_'+item.key);
+    const template=item.template?byKey.get(item.template).template.clone(true):item.key==='steel_consignment'?roadStock:item.key==='process_shipment'?processStock:
+      model.getObjectByName('IW_'+item.key);
     if(!template)throw Error('图鉴缺少模型 '+item.key);
     template.removeFromParent();template.updateMatrixWorld(true);
     const bounds=new T.Box3().setFromObject(template,true),center=bounds.getCenter(new T.Vector3());
@@ -30,23 +33,38 @@ export function borough(model,scene,plan,construction) {
       const matrix=compose(new T.Matrix4(),p.x,p.y,z,p.angle);
       if(scale!==1)matrix.scale(new T.Vector3(scale,scale,scale));
       const placed={asset,index:i,stage:construction.stage.get(item.key+'/'+i)??0,built:true,matrix,joints:[],parts:[],pose:null};
+      if(item.group==='人物'){
+        const duty=['stoker','winder_man'].includes(item.key)?'nightWatch':item.key==='pupil'?'student':
+          item.key==='marketwife'?'trader':item.key==='rail_traveller'?'passenger':'resident';
+        placed.routine=dailyRoutine('industrial',plan.seed+'/'+item.key+'/'+i,duty);
+        placed.nightShift=duty==='nightWatch';
+        if(item.service==='walk'){
+          const {period,offset}=walkingService(item,i);
+          placed.commute=streetCommute(period);placed.walkOffset=offset;
+        }
+      }
       asset.locations.push(placed);
       template.traverse(node=>{
         if(!node.isMesh)return;
-        let joint=node;
-        while(joint!==template&&!joint.userData.joint)joint=joint.parent;
+        const joints=[];
+        for(let parent=node;parent;parent=parent.parent)if(parent.userData.joint)joints.unshift(parent);
         const mat=node.material;
         let bucket=batches.get(mat);
         if(!bucket){bucket={mat,parts:[],geometry:new Set()};batches.set(mat,bucket);}
-        const part={node,placed,kind:joint.userData.joint,offset:node.matrixWorld.clone()};
+        const part={node,placed,kind:joints.at(-1)?.userData.joint,offset:node.matrixWorld.clone()};
         if(part.kind){
-          part.pivot=joint.matrixWorld.clone();
-          part.relative=part.pivot.clone().invert().multiply(node.matrixWorld);
+          let previous=new T.Matrix4();
+          part.chain=joints.map(joint=>{
+            const basis=previous.clone().invert().multiply(joint.matrixWorld);
+            previous=joint.matrixWorld;
+            return {basis,kind:joint.userData.joint};
+          });
+          part.relative=previous.clone().invert().multiply(node.matrixWorld);
           placed.joints.push(part);
         }
         placed.parts.push(part);bucket.parts.push(part);bucket.geometry.add(node.geometry);
       });
-      if(item.service||placed.joints.length)live.push(placed);
+      if(placed.routine||item.service||placed.joints.length)live.push(placed);
     }
   }
   const targets=[];
@@ -64,22 +82,49 @@ export function borough(model,scene,plan,construction) {
     }
     owners.set(batch,slots);
   }
-  const traffic=trafficClock();
-  function update(t){
+  const traffic=trafficClock((key,i)=>byKey.get(key)?.locations[i]?.built,plan.transit);let processReady=false;
+
+  let previousOffset;
+  function update(t,hour=12,clockOffset=0){
+    const clockJump=previousOffset!==clockOffset;previousOffset=clockOffset;
     traffic.advance(t);
     for(const p of live){
       const item=p.asset.item;
-      const clock=item.service&&traffic.clockFor(item,p.index,t);
       if(!p.built)continue;
-      const routePose=clock?transportPose(item,clock.time,p.index):null;
-      const pose=routePose?plan.pose(routePose):null;
-      if(pose&&clock.yielding)pose.yielding=true;
+      const localFreight=['processMotor','processShipment','processBoat'].includes(item.service);
+      const clock=item.service&&!localFreight&&traffic.clockFor(item,p.index,t);
+      let serviceTime=clock?.time;
+      if(p.routine){
+        const progress=returnProgress(p.routine,hour);
+        let offDuty=progress<0;
+        if(p.commute){
+          const routeTime=p.commute(serviceTime+p.walkOffset,progress,clockJump);
+          offDuty=routeTime===null;
+          if(!offDuty)serviceTime=routeTime-p.walkOffset;
+        }
+        p.activity=offDuty?'在住处休息':progress!==0?'收工返回住处':p.nightShift?'正在厂区值夜班':item.detail;
+        if(p.offDuty!==offDuty){
+          p.offDuty=offDuty;
+          for(const part of p.parts)part.batch.setVisibleAt(part.id,!offDuty);
+        }
+        if(offDuty){p.pose=null;continue;}
+      }
+      const routePose=clock?transportPose(item,serviceTime,p.index,plan.transit,plan.waterAndTram,plan.trains):null;
+      const pose=item.service==='processBoat'?plan.process.barge.at(t):localFreight?(item.service==='processMotor'?plan.process.service(t):plan.process.freight(t,processReady)):
+        routePose&&item.service==='walk'?plan.pose(routePose):routePose;
+      if(pose&&clock?.yielding)pose.yielding=true;
+      if(p.routine&&pose&&p.pose&&pose.visible!==false&&p.pose.visible!==false){
+        const dx=pose.x-p.pose.x,dy=pose.y-p.pose.y;
+        if(dx*dx+dy*dy>1e-10)pose.angle=Math.atan2(dy,dx);
+      }
       p.pose=pose;
       if(pose)compose(p.matrix,pose.x,pose.y,pose.z,pose.angle);
       for(const part of pose?p.parts:p.joints){
         let partMatrix=part.offset;
         if(part.kind){
-          local.multiplyMatrices(part.pivot,animateJoint(part.kind,t,pose,p)).multiply(part.relative);
+          local.identity();
+          for(const joint of part.chain)local.multiply(joint.basis).multiply(animateJoint(joint.kind,t,pose));
+          local.multiply(part.relative);
           partMatrix=local;
         }
         part.batch.setMatrixAt(part.id,result.multiplyMatrices(p.matrix,partMatrix));
@@ -87,22 +132,15 @@ export function borough(model,scene,plan,construction) {
       }
     }
   }
-  const ray=new T.Raycaster();
-  function pick(ndc,camera,context){
-    ray.setFromCamera(ndc,camera);
-    const hit=ray.intersectObjects(targets,false)[0];if(!hit)return;
-    ray.far=hit.distance-.04;
-    const occluded=ray.intersectObject(context,true).length>0;
-    ray.far=Infinity;
-    if(!occluded)return owners.get(hit.object)?.[hit.batchId];
-  }
   function stage(step){
+    processReady=Boolean(plan.process&&step>=construction.stage.get(plan.process.motorId));
+    traffic.openPortRoad(step>=construction.stage.get('estuary-bridge'));
     traffic.dispatchFinal(step>=construction.stage.get('district_lorry/3'));
     for(const asset of byKey.values())for(const p of asset.locations){
       p.built=p.stage<=step;
-      for(const part of p.parts)part.batch.setVisibleAt(part.id,p.built&&p.pose?.visible!==false);
+      for(const part of p.parts)part.batch.setVisibleAt(part.id,p.built&&!p.offDuty&&p.pose?.visible!==false);
     }
   }
-  return {assets:byKey,update,pick,stage,worldCenter:(p,out)=>out.copy(p.asset.center).applyMatrix4(p.matrix)};
+  return {assets:byKey,update,targets,ownerOf:hit=>owners.get(hit.object)?.[hit.batchId],stage,worldCenter:(p,out)=>out.copy(p.asset.center).applyMatrix4(p.matrix)};
 }
 

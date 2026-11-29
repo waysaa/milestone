@@ -6,7 +6,9 @@
 
 从首页切到工业时代可输入 32 位种子或随机换城。开局是一人一犬，拖动建设阶段或点击「查看满建」可查看同一份规划。「回到建设进度」恢复本页的建设步数。链接中的 `seed` 与 `step=full` 可重现全景。
 
-六类主导产业为洗煤、纺织、发电、玻璃、机车制造和焦化。`factory_landmarks.py` 提供六座主厂房的 Blender 源模型。`industrial-plan.js` 规划两端货场、回转线、河谷和班表，`factory-estates.js` 按模型外框、铁路和公路净距选址。住宅数量和建筑尺度沿用原灰湾。实际建设容量随本种子的用地确定，树木和居民另计。
+六类主导产业分别为洗煤、纺织、发电、玻璃、机车制造和焦化。新版独立抽取沿河串厂、跨河双核、扇形编组场或船闸内港。车站、工人街和通勤铁路随城型重测，成组的高炉与热风炉、砖厂与锅炉分别选择可通车的厂区。每个主业和副业各从自己的三个生产工序建模，货台、装卸天车、蓄电货车与入港短驳随实际设施投入运营。选取种子 1、63、45、2 可用同一种纺织主业比较四种布局，书签支持 `view=process` 及 `view=transfer`。加上 `planVersion=1` 可复现原版城镇。
+
+独立的 Blender 素材源在 `process_models.py`，以米为单位导出 UV、烘焙顶点遮蔽及设施外框。场景沿用灰湾材质图集，素材包只在新版工业地图加载。旧版的主厂素材仍在 `factory_landmarks.py`。建设容量随实际用地确定，树木和居民另计。
 
 ## 游览
 
@@ -36,7 +38,7 @@ node studies/ironworks/pack.mjs
 
 ```sh
 node studies/creek-hamlet/build-preview.mjs --era=industrial
-node --test studies/ironworks/check.test.mjs
+node --test studies/ironworks/*.test.mjs
 ```
 
 `region_plan.py` 和 `mineral_line.py` 的测量数据同时驱动路面、轨道与运行路径。`catalog.json` 记录每个模型、摆放点与活动。`region-traffic.js` 定义停靠、转运及矿列运行，`traffic.js` 管理道路让行和对应车辆的时钟。查看器独立计时，正式小镇的真实任务建设和存档由 npm 小镇入口管理。

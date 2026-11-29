@@ -141,19 +141,28 @@ def telegraph(m):
                     m.beam(point(i/5),point((i+1)/5),.032,'black')
 
 
+def quay_crane():
+    base=Mesh('Canal_loading_crane')
+    base.lathe(0,0,[(0,1.65),(.42,1.65),(.52,1.12),(2.72,.87),(3.35,1.38)],'iron')
+    def turret(m):
+        m.box(0,0,0,2.65,2.24,1.68,'teal')
+        for y in (-.57,.57):
+            m.beam((0,y,1.03),(7.1,y,4.98),.20,'iron')
+            m.beam((-.88,y,3.38),(7.1,y,4.98),.12,'iron')
+            m.beam((-.88,y,3.38),(-.88,y,.98),.16,'iron')
+        m.joint('canalFall',(7.1,0,4.97),lambda q:q.tube((0,0,0),(0,0,-6.35),.056,'black'))
+        def load(q):
+            for x in (-.57,.57):q.beam((0,0,0),(x,0,-.55),.08,'iron')
+            q.box(0,0,-1.30,1.61,.98,.76,'wood')
+            for x in (-.51,.51):q.box(x,0,-1.31,.12,1.04,.80,'iron')
+        m.joint('canalLoad',(7.1,0,-1.38),load)
+    base.joint('craneSlew',(0,0,3.32),turret)
+    base.finish()
+
+
 def wharf(m):
     hall(m,73,14,16,10,4.65)
     hall(m,77,32,20,7,4.1)
-    for x,y in ((34,11),(63,4)):
-        m.lathe(x,y,[(0,1.65),(.42,1.65),(.52,1.12),(2.72,.87),(3.35,1.38)],'iron')
-        m.box(x,y,3.32,2.65,2.24,1.68,'teal')
-        direction=1 if x<50 else -1
-        end=x+direction*7.1
-        for d in (-.57,.57):
-            m.beam((x,y+d,4.35),(end,y+d,8.3),.20,'iron')
-            m.beam((x-direction*.88,y+d,6.7),(end,y+d,8.3),.12,'iron')
-            m.beam((x-direction*.88,y+d,6.7),(x-direction*.88,y+d,4.3),.16,'iron')
-        m.tube((end,y,8.27),(end,y,1.6),.041,'black')
     for i in range(10):
         x=29+(i%2)*2.4; y=14+(i//2)*2.3
         m.box(x,y,.18,1.78,1.6,1.22,'wood')
@@ -244,6 +253,7 @@ def freight_depot(m):
 
 
 def build_landscape():
+    quay_crane()
     land(Mesh('Canal banks'))
     for name,draw in [('Lock and quay',wharf),('Works service yard',yard_details),('Freight depot',freight_depot)]:
         m=Mesh(name);draw(m);m.finish()

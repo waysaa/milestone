@@ -89,3 +89,5 @@ export function surveyCoast(family,random,inlet){
   }
   return loops;
 }
+
+export const farmSites=[[-185,307],[-234,296],[-92,450],[28,450],[237,430],[483,299],[-338,275]];

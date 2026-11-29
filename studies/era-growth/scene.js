@@ -1,10 +1,14 @@
-import {constructionSites,revealBuilt} from '../creek-hamlet/source/construction-sites.js';
+import {dressRoof} from '../creek-hamlet/source/winter-surface.js';
+import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
+import {connectInspector,inspectSite,updateInspector} from '../creek-hamlet/source/object-detail.js';
+import {constructionSites,revealBuilt,constructionBounds} from '../creek-hamlet/source/construction-sites.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {bindActor} from '../creek-hamlet/source/residents.js';
 import {poseWorker} from '../creek-hamlet/source/worker-motion.js';
-import {walkingRoute} from './streets.js';
+import {dailyRoutine,returnProgress,homeWalk,walkingYaw} from '../creek-hamlet/source/daily-routine.js';
+import {walkingRoute,reroute,streetLane} from './streets.js';
 import {constructionLots} from './construction.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import decoderScript from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url';
@@ -13,17 +17,24 @@ import {polygonsOverlap} from '../../src/footprints.ts';
 import {footprint} from './footprint.js';
 import {bridgeStrip} from './medieval/survey.js';
 import {roadSurface} from './road-surface.js';
-import {quayLanding} from './medieval/paving.js';
+import {quayLanding,launchRails} from './medieval/paving.js';
+import {harborJobs,bindHoist} from './medieval/harbor-work.js';
+import {harborFrame} from './medieval/harbor-view.js';
 import {townsPerson,horseDelivery,portService} from './medieval/life.js';
 import {ground,stream,bankWidth,bankDistance} from './surface.js';
 import {viewAngle,viewElevation} from './medieval/framing.js';
 import {settlementClimate} from './environment.js';
 import {setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
+import {scenePainted,sceneParked} from '../creek-hamlet/source/scene-menu.js';
 import {outerWoodland} from './medieval/countryside.js';
+import {groundSurvey} from '../creek-hamlet/source/ground-survey.js';
 import {landscape} from './landscape.js';
 import {villageWork,serves} from './work.js';
+import {pasture} from './pasture.js';
 import {wildlife} from '../creek-hamlet/source/wildlife.js';
-import {voyage,dockIds} from './river-life.js';
+import {dressResident,seatRower,craftTools,riverBoatman} from './river-crew.js';
+import {ancientSeats} from './river-motion.js';
+import {dockDepth,dockIds,voyage} from './river-life.js';
 
 function disposePrivate(root){
   root?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose();});root?.removeFromParent();
@@ -54,7 +65,7 @@ export function settlementScene(canvas,onInspect,era){
     }
     return cache.get(id);
   }
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,stencil:true,powerPreference:'high-performance'});
   renderer.localClippingEnabled=true;
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.outputColorSpace=T.SRGBColorSpace;
@@ -68,25 +79,30 @@ export function settlementScene(canvas,onInspect,era){
   Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:.5,far:140});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025;
   scene.add(sun,sun.target);
   const fixed=new T.Group(),buildings=new T.Group(),people=new T.Group();scene.add(fixed,buildings,people);
-  let plan,terrain,step=-1,version=0,life=0,environment,viewTime=0,work=villageWork(era.work),visibleLots=[],workplaces=[],stalls=[],docks=[],selected;
+  let plan,terrain,step=-1,version=0,life=0,environment,previousClockOffset,viewTime=0,work=villageWork(era.work),visibleLots=[],workplaces=[],stalls=[],docks=[];
   const sites=constructionSites(scene,era.id,index=>{
     const lot=constructionLots(plan)[index];if(!lot)return null;
-    const asset=byId.get(lot.asset),b=asset.bounds;
+    const asset=byId.get(lot.asset),b=asset.hullBounds??asset.bounds;
     let y=ground(plan.terrain,lot.x,lot.z);
     if(lot.site==='water'||lot.site==='crossing')y=.03;
     if(city&&lot.site==='dock')y=plan.terrain.quayRise-.26;
-    return {x:lot.x,y,z:lot.z,yaw:lot.yaw,unit:city?.91:.87,resident:city?null:actors[0]?.constructionSource,
-      width:(b[3]-b[0])*lot.scale,depth:lot.span??(b[5]-b[2])*lot.scale,
+    let x=lot.x,z=lot.z,depth=lot.span??(b[5]-b[2])*lot.scale;
+    if(lot.launchWay?.length){
+      const tip=lot.launchWay.at(-1),end=Math.hypot(tip.x-x,tip.z-z),back=b[2]*lot.scale;
+      depth=end-back;x+=Math.sin(lot.yaw)*(end+back)/2;z+=Math.cos(lot.yaw)*(end+back)/2;
+    }
+    return {x,y,z,yaw:lot.yaw,unit:city?.91:.87,resident:city?null:actors[0]?.constructionSource,
+      width:(b[3]-b[0])*lot.scale,depth,
       height:(b[4]-b[1])*lot.scale,kind:lot.group,name:asset.name};
   },(index,site)=>{
     const object=objects.get(plan.order[index]);if(!object)return false;
     const levels=new T.Box3().setFromObject(object,true);
     return revealBuilt([object],levels.min.y,Math.max(.2,levels.max.y-levels.min.y)+.05);
   });
+  let yardJob,handTimber,sceneryBounds=[];
   let pavement,pavementKey='';
   const objects=new Map(),actors=[],ray=new T.Raycaster(),pointer=new T.Vector2(),matrix=new T.Object3D();
-  const focusRing=new T.Mesh(new T.RingGeometry(.955,1,64),new T.MeshBasicMaterial({color:'#f7da80',side:T.DoubleSide,transparent:true,opacity:.85,depthWrite:false}));
-  focusRing.rotation.x=-Math.PI/2;scene.add(focusRing);focusRing.visible=false;
+
   const direction=new T.Vector3(-.33,.84,1).normalize(),right=new T.Vector3(direction.z,0,-direction.x).normalize();
   const up=new T.Vector3().crossVectors(direction,right).normalize();
   const sunOffset=new T.Vector3(-32,49,24),cameraRay=new T.Vector3();
@@ -157,51 +173,69 @@ export function settlementScene(canvas,onInspect,era){
     far=false;frameWidth=0;frameHeight=full/ratio**next;projectFrame();controls.update();notify();
   }
   function select(e,move=false){
-    selected=e;
-    if(!e){focusRing.visible=false;onInspect(null);return;}
-    const r=Math.max(.64,e.radius??1);focusRing.scale.setScalar(r+.23);focusRing.visible=true;
-    const obj=objects.get(e.id),pos=obj&&['animal','transport'].includes(e.group)?obj.position:e;
-    focusRing.position.set(pos.x,Math.max(.065,ground(plan.terrain,pos.x,pos.z)+.075),pos.z);
-    if(move){followedTransport=null;const offset=camera.position.clone().sub(controls.target);controls.target.copy(focusRing.position);camera.position.copy(controls.target).add(offset);controls.update();}
-    onInspect(e);
+    if(!e){onInspect(null);return;}
+    const actor=e.group==='resident'?actors.find(a=>'resident-'+a.index===e.id):null;
+    const obj=actor?.root??objects.get(e.id);
+    if(move){
+      followedTransport=null;
+      const pos=obj?.position??e,dest=new T.Vector3(pos.x,ground(plan.terrain,pos.x,pos.z)+.075,pos.z);
+      camera.position.add(dest.clone().sub(controls.target));controls.target.copy(dest);controls.update();
+    }
+    if(e.site==='road'&&pavement){
+      const portion=roadSurface(plan,[e],terrain.roadHeight);onInspect(e,portion,{dispose:()=>disposePrivate(portion)});
+    }else onInspect(e,obj,{nativeFollow:()=>Boolean(obj&&followedTransport===obj)});
+  }
+  function selectPerson(a){
+    select({id:'resident-'+a.index,asset:a.asset,group:'resident',x:a.root.position.x,z:a.root.position.z,
+      activity:a.job.label??(city?'沿街散步':'沿溪散步'),readActivity:()=>a.job.label});
   }
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     renderer.setSize(w,h,false);aspect=w/h;projectFrame();notify();
   });resize.observe(canvas);
+  connectInspector({scene,camera,controls,stopTracking(){followedTransport=null;}},()=>{sites.mark(null);select(null);},i=>select(constructionLots(plan)[i]));
+  function pickObject(caster,targets){
+    for(const result of caster.intersectObjects(targets,true)){
+      let owner,visible=true;
+      for(let n=result.object;n;n=n.parent){
+        if(!n.visible){visible=false;break;}
+        if(n.userData.lot||n.userData.inhabitant)owner??=n;
+      }
+      if(!visible)continue;
+      const {roadAt}=result.object.userData;
+      if(roadAt&&roadAt(result.point.x,result.point.z)<.03)return;
+      if(roadAt)continue;
+      return owner;
+    }
+  }
   const startPointer={};
   canvas.addEventListener('pointerdown',e=>{startPointer.x=e.clientX;startPointer.y=e.clientY;});
   canvas.addEventListener('pointerup',e=>{
-    if(e.button!==0||Math.hypot(e.clientX-startPointer.x,e.clientY-startPointer.y)>5)return;
+    if(document.documentElement.hasAttribute('data-immersed')||e.button!==0||Math.hypot(e.clientX-startPointer.x,e.clientY-startPointer.y)>5)return;
     const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);
-    ray.setFromCamera(pointer,camera);
-    const workStep=sites.hit(ray);
-    if(workStep!==null){sites.select(workStep);return;}
-    let hit,roadLot;
-    for(const result of ray.intersectObjects([...people.children,...buildings.children],true)){
-      hit=result.object;
-      if(hit.userData.pickLot){roadLot=hit.userData.pickLot(result);if(roadLot?.site!=='road'&&roadLot)break;roadLot=null;hit=null;continue;}
-      while(hit&&!hit.userData.lot&&!hit.userData.inhabitant)hit=hit.parent;
-      if(hit)break;
-    }
+    followedTransport=null;ray.setFromCamera(pointer,camera);
+    const targets=[people,buildings,terrain.land,terrain.water,fixed].filter(Boolean);
+    const workStep=sites.hit(ray,targets);
+    if(workStep!==null){select(null);sites.mark(workStep);inspectSite(sites.get(workStep),plan.seed);return;}
+    const hit=pickObject(ray,targets);
     if(hit?.userData.inhabitant){
-      const a=hit.userData.inhabitant;select({id:'resident-'+a.index,asset:a.asset,group:'resident',x:a.root.position.x,z:a.root.position.z,
-        activity:a.job.label??(city?'沿街散步':'沿溪散步')});
+      selectPerson(hit.userData.inhabitant);
     }else{
-      const lot=roadLot??hit?.userData.lot;
+      const lot=hit?.userData.lot;
       select(lot);
-      if(lot)sites.select(plan.order.indexOf(lot.id));
+      sites.mark(null);
     }
   });
   function clear(){
     environment?.dispose();environment=null;
     disposePrivate(pavement);pavement=null;pavementKey='';
     disposePrivate(terrain?.root);for(const o of fixed.children)o.dispose?.();fixed.clear();
-    for(const o of objects.values())removeLot(o);
-    objects.clear();clearResidents();select(null);
+    clearResidents();for(const o of objects.values())removeLot(o);
+    objects.clear();select(null);
   }
   function removeLot(o){
     if(followedTransport===o)followedTransport=null;
+    if(o.userData.launchRails)disposePrivate(o.userData.launchRails);
     if(o.userData.court){
       for(const prop of [...o.userData.court.children])if(prop.userData.sharedFitting)prop.removeFromParent();
       disposePrivate(o.userData.court);
@@ -210,7 +244,7 @@ export function settlementScene(canvas,onInspect,era){
     o.traverse(m=>m.skeleton?.dispose());o.removeFromParent();
   }
   function clearResidents(){
-    for(const a of actors){if(a.parcel.userData.sharedCargo)a.parcel.removeFromParent();else disposePrivate(a.parcel);
+    for(const a of actors){a.shell.removeFromParent();if(a.parcel.userData.sharedCargo)a.parcel.removeFromParent();else disposePrivate(a.parcel);
       disposePrivate(a.fishingPole);a.body?.skeleton.dispose();a.skin?.dispose();}
     people.clear();actors.length=0;
   }
@@ -223,14 +257,37 @@ export function settlementScene(canvas,onInspect,era){
         {...p,clearedAt:Math.min(p.clearedAt??Infinity,builtAt)}:p);
     }
     if(plan.terrain.geography)sites=[...sites,...outerWoodland(plan)];
-    const groups=Map.groupBy(sites,item=>item.id);
+    const groups=Map.groupBy(sites,item=>item.id);sceneryBounds=[];
     for(const [id,items] of groups){
       const root=loaded.get(id);root.updateMatrixWorld(true);
+      const rooted=city&&(byId.get(id)?.habitat==='tree'||['detail-poplar','detail-apple','detail-hazel'].includes(id));
+      if(rooted){
+        const box=new T.Box3().setFromObject(root,true),contacts=[];
+        root.traverse(m=>{
+          if(!m.isMesh)return;const pos=m.geometry.attributes.position,p=new T.Vector3(),cells=new Set();
+          for(let i=0;i<pos.count;i++){
+            p.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
+            if(p.y>box.min.y+.10)continue;
+            const key=Math.round(p.x*3)+','+Math.round(p.z*3);
+            if(!cells.has(key)){contacts.push([p.x,p.z]);cells.add(key);}
+          }
+        });
+        for(const tree of items){
+          const c=Math.cos(tree.yaw)*tree.scale,s=Math.sin(tree.yaw)*tree.scale;
+          let floor=terrain.treeHeight(tree.x,tree.z);
+          for(const [x,z] of contacts){
+            const y=terrain.treeHeight(tree.x+c*x+s*z,tree.z-s*x+c*z);
+            if(Number.isFinite(y))floor=Number.isFinite(floor)?Math.min(floor,y):y;
+          }
+          tree.rootHeight=(Number.isFinite(floor)?floor:ground(plan.terrain,tree.x,tree.z))-(box.min.y+.045)*tree.scale;
+        }
+      }
+      if(plan.harborWorks)sceneryBounds.push({items,box:new T.Box3().setFromObject(root,true)});
       root.traverse(m=>{
           if(!m.isMesh)return;
           const trees=new T.InstancedMesh(m.geometry,m.material,items.length);
           trees.userData.sites=items;trees.userData.local=m.matrixWorld.clone();
-          trees.castShadow=!id.startsWith('detail-');trees.receiveShadow=true;fixed.add(trees);
+          trees.castShadow=rooted||!id.startsWith('detail-');trees.receiveShadow=true;fixed.add(trees);
       });
     }
   }
@@ -239,7 +296,7 @@ export function settlementScene(canvas,onInspect,era){
       let count=0;
       for(const p of tree.userData.sites){
         if(p.clearedAt<=at)continue;
-        matrix.position.set(p.x,ground(plan.terrain,p.x,p.z),p.z);matrix.rotation.set(0,p.yaw,0);matrix.scale.setScalar(p.scale);matrix.updateMatrix();
+        matrix.position.set(p.x,p.rootHeight??ground(plan.terrain,p.x,p.z),p.z);matrix.rotation.set(0,p.yaw,0);matrix.scale.setScalar(p.scale);matrix.updateMatrix();
         matrix.matrix.multiply(tree.userData.local);tree.setMatrixAt(count++,matrix.matrix);
       }
       tree.count=count;tree.instanceMatrix.needsUpdate=true;tree.computeBoundingSphere();
@@ -256,19 +313,53 @@ export function settlementScene(canvas,onInspect,era){
     if(e.site==='road')o=new T.Group();
     else{
       o=source.clone(true);o.position.set(e.x,ground(plan.terrain,e.x,e.z),e.z);o.rotation.y=e.yaw;o.scale.setScalar(e.scale);
+      if(!city&&dockIds.has(e.asset))o.scale.z=dockDepth(plan.terrain,e);
+      if(['home','trade','civic','industry','landmark'].includes(e.group)&&['land','shore'].includes(e.site))dressRoof(o,source);
       if(e.site==='water')o.position.y=-.018;
+      if(e.harborRole==='heavy'||city&&byId.get(e.asset).number===112)o.userData.hoist=bindHoist(o);
+      if(city){
+        const moving=[],hands=[];
+        o.traverse(part=>{
+          const motion=part.userData.wardMotion;
+          if(motion==='mill')moving.push(t=>{part.rotation.z=t*.37;});
+          if(motion==='ropeJack'||motion==='winch'){
+            const axis=motion==='winch'?'z':'x';
+            o.userData.operate=dt=>{part.rotation[axis]+=dt*(motion==='winch'?1.8:3.4);};
+          }
+          if(motion==='riverWheel')moving.push(t=>{part.rotation.x=-t*.61;});
+          if(motion==='hour'||motion==='minute'){
+            const a=part.userData.face*Math.PI/2,axis=new T.Vector3(Math.sin(a),0,Math.cos(a));
+            hands.push(hour=>part.quaternion.setFromAxisAngle(axis,-hour*Math.PI*(motion==='hour'?1/6:2)));
+          }
+          if(part.name==='Bronze_hour_bell')moving.push(t=>{
+            const minutes=environment.clock.hour%1*60;
+            part.rotation.x=minutes<2?.34*Math.sin(t*3.6)*Math.sin(minutes*Math.PI/2):0;
+          });
+        });
+        if(hands.length)o.userData.setClock=hour=>hands.forEach(set=>set(hour));
+        if(moving.length)o.userData.life=t=>moving.forEach(move=>move(t));
+      }
+      if(e.harborRole==='cart')o.userData.timber=o.getObjectByName('PorterTimber');
       if(city&&e.site==='dock')o.position.y=plan.terrain.quayRise-.26;
       if(city&&e.site==='shore'&&[20,28,112].includes(byId.get(e.asset).number))o.position.y=plan.terrain.quayRise-.21;
-      if(city&&(e.asset==='09-cart'||byId.get(e.asset).freight))o.userData.cart=horseDelivery(plan,e);
+      if(city&&!e.harborYard&&(e.asset==='09-cart'||byId.get(e.asset).freight))o.userData.cart=horseDelivery(plan,e);
       if(e.site==='water'&&e.group==='transport'){
         o.userData.sail=city?portService(plan,e,byId.get(e.asset)):voyage(plan,{...e,bounds:byId.get(e.asset).bounds});
+        if(city)o.userData.row=riverBoatman(o,loaded.get('07-porter'),byId.get(e.asset));
         if(!city){
+          o.rotation.y+=ancientSeats[e.asset].yaw??0;
           const hold=loaded.get('river-freight').clone(true);
           const deck={cargoCanoe:[0,.16,-.67],reedfloat:[-.54,.28,0],'reed-freighter':[0,.30,-.63],
             'log-raft':[0,.29,-.35],'net-coracle':[-.21,.19,-.16],skinboat:[.32,.12,-.16],'bark-boat':[0,.18,.22]};
           hold.position.set(...deck[e.asset]);hold.visible=false;
           o.add(hold);o.userData.freightHold=hold;
         }
+      }
+      if(city&&plan.harborWorks&&e.site==='water'&&[10,145,undefined].includes(byId.get(e.asset).number)){
+        const cargo=loaded.get('detail-handbasket').clone(true);
+        const barge=e.asset==='10-barge';cargo.position.set(-.62,barge?.29:.28,0);cargo.scale.setScalar(1.1);
+        cargo.visible=false;o.add(cargo);o.userData.yardFreight=cargo;
+        const timber=handTimber?.clone(true);if(timber){timber.position.set(0,.035,0);cargo.add(timber);o.userData.yardWood=timber;}
       }
       if(city&&e.site==='crossing'){
         o.position.y=ground(plan.terrain,e.points[0].x,e.points[0].z)-.30;
@@ -289,12 +380,13 @@ export function settlementScene(canvas,onInspect,era){
         else o.userData.life=time=>animate(time,false);
       }else if(e.group==='animal'){
         const number=String(byId.get(e.asset).number),m=o.getObjectByProperty('isMesh',true);
+        o.userData.graze=pasture(plan,e,byId);
         if(m.geometry.hasAttribute('_part'))o.userData.life=wildlife(m,number)?.tick;
         else if(['43','45','82'].includes(number)){
           const rig=bindActor(m,number);
-          o.userData.life=time=>{
+          o.userData.life=(time,gait)=>{
             rig.b.head.rotation.x=.23+.26*Math.sin(time*1.3);
-            for(const [key,bone] of Object.entries(rig.b))if(/^(paw|leg)/.test(key))bone.rotation.x=.23*Math.sin(time*3+(key.includes('-')?Math.PI:0));
+            for(const [key,bone] of Object.entries(rig.b))if(/^(paw|leg)/.test(key))bone.rotation.x=.31*gait.weight*Math.sin(gait.phase+(key.includes('-')?Math.PI:0));
           };
         }else{
           const parts=[];o.traverse(part=>{if(part.isMesh&&/animal-(head|tail|leg)/.test(part.name))parts.push(part);});
@@ -303,15 +395,17 @@ export function settlementScene(canvas,onInspect,era){
             const joint=new T.Group();joint.position.copy(pivot);part.parent.add(joint);joint.add(part);part.position.sub(pivot);
             return {joint,name:part.name};
           });
-          o.userData.life=time=>{for(const {joint,name} of joints){
-            if(name.includes('leg'))joint.rotation.x=.18*Math.sin(time*2.8+Number(name.at(-1))*2.1);
+          o.userData.life=(time,gait)=>{for(const {joint,name} of joints){
+            if(name.includes('leg'))joint.rotation.x=.35*gait.weight*Math.sin(gait.phase+Number(name.at(-1))*2.1);
             else joint.rotation.y=.23*Math.sin(time*(name.includes('tail')?2.4:.98));
           }};
         }
       }
       o.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
     }
-    if(city&&e.asset==='item-087'){
+    if(e.launchWay?.length>1){
+      const rails=launchRails(e);o.updateMatrixWorld(true);o.attach(rails);o.userData.launchRails=rails;
+    }else if(city&&e.asset==='item-087'){
       const apron=quayLanding(plan,e);apron.userData.lot=e;buildings.add(apron);o.userData.court=apron;
     }else if(e.forecourt){
       const yard=new T.Group();buildings.add(yard);o.userData.court=yard;
@@ -338,6 +432,8 @@ export function settlementScene(canvas,onInspect,era){
     const o=source.clone(true),actor=city?townsPerson(o):bindActor(o.getObjectByProperty('isMesh',true),'villager');
     o.traverse(part=>{if(part.isMesh){part.castShadow=true;part.receiveShadow=true;}});
     people.add(o);Object.assign(actor,{index:i,asset,lookAhead:0,yaw:0,job:{task:'rest',pace:.82+.035*(i%5)},speed:0,loadBlend:0,stridePhase:i*.37,distance:0,hold:0,trip:0,here:null,route:null});
+    actor.shell=o;if(!city){dressResident(actor,plan.seed,i);actor.showTools=craftTools(actor);}
+    actor.routine=dailyRoutine(era.id,plan.seed+'/'+i,i%2?'trader':'resident');
     actor.constructionSource=source;
     o.userData.inhabitant=actor;
     const basket=basketSource?basketSource.clone(true):new T.Mesh(new T.CylinderGeometry(.16,.105,.19,10),new T.MeshStandardMaterial({color:'#b68a50'}));
@@ -358,7 +454,11 @@ export function settlementScene(canvas,onInspect,era){
     const count=city?Math.max(1,Math.min(48,homes.length*2,food.length*3)):
       Math.max(1,Math.min(38,1+Math.min(homes.length-1,food.length)*2));
     const looks=nextPlan.kit.resident;
-    if(city)ids.add('detail-handbasket');
+    if(city){
+      ids.add('detail-handbasket');
+      if(visible.some(e=>e.site==='water'&&e.group==='transport'))ids.add('07-porter');
+    }
+    if(nextPlan.harborWorks&&visible.some(e=>e.harborYard||e.site==='water'&&e.group==='transport'))ids.add('burgh-port-repair-cart');
     for(let i=0;i<count;i++)ids.add(looks[i%looks.length]);
     if(fresh)for(const p of nextPlan.scenery)ids.add(p.id);
     if(nextPlan.terrain.geography){
@@ -374,14 +474,24 @@ export function settlementScene(canvas,onInspect,era){
     }
     await Promise.all(Array.from({length:Math.min(6,ids.size)},loadAssets));
     if(gen!==version)return;
-    if(fresh){clear();plan=nextPlan;terrain=landscape(plan);terrain.height=(x,z)=>ground(plan.terrain,x,z);scene.add(terrain.root);growScenery(loaded);
+    handTimber=loaded.get('burgh-port-repair-cart')?.getObjectByName('PorterTimber');
+    if(fresh){clear();plan=nextPlan;terrain=landscape(plan);terrain.height=(x,z)=>ground(plan.terrain,x,z);
+      const roads=Object.values(plan.nodes),xs=roads.map(p=>p.x),zs=roads.map(p=>p.z);
+      const cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
+      const radius=Math.max(Math.max(...xs)-cx,Math.max(...zs)-cz)+12;
+      terrain.roadHeight=groundSurvey([terrain.land.geometry],[[cx,cz,radius]],1.6);scene.add(terrain.root);
+      if(city)terrain.treeHeight=groundSurvey([terrain.land.geometry],[[0,0,285]],4);
+      growScenery(loaded);
       environment=settlementClimate(scene,plan,terrain,sky,sun,sunOffset,fixed);
       environment.clock.sync=notify;setReviewDragMode(controls,environment.clock.state.dragMode);
       whole=fullFrame();opening();}
     if(!fresh&&nextStep<step){
+      clearResidents();
       for(const o of [...objects.values()])if(o.userData.cart||o.userData.sail){objects.delete(o.userData.lot.id);removeLot(o);}
     }
     if(fresh||nextStep<step){work=villageWork(era.work);clearResidents();select(null);}
+    const parked=visible.find(e=>e.harborRole==='cart');
+    if(parked&&(fresh||nextStep<step||!visibleLots.some(e=>e.id===parked.id)))work.stock(parked).timber=1;
     step=nextStep;visibleLots=visible;revealScenery(step);const keys=new Set(visible.map(e=>e.id));
     for(const [id,o] of objects)if(!keys.has(id)){removeLot(o);objects.delete(id);}
     for(const e of visible)if(!objects.has(e.id))addLot(e,loaded.get(e.asset),loaded);
@@ -389,16 +499,37 @@ export function settlementScene(canvas,onInspect,era){
     surfaces.push(...(plan.pavement??[]).filter(e=>e.stage<=step));
     const surfaceKey=surfaces.map(e=>e.id).join('/');
     if(surfaceKey!==pavementKey){
-      disposePrivate(pavement);pavement=roadSurface(plan,surfaces);buildings.add(pavement);pavementKey=surfaceKey;
+      disposePrivate(pavement);pavement=roadSurface(plan,surfaces,terrain.roadHeight);buildings.add(pavement);terrain.clearRoadGrass?.(pavement.userData.roadAt);pavementKey=surfaceKey;
     }
     environment.lights(visible);terrain.updateLots?.(visible);
     workplaces=visible.filter(e=>!['road','crossing'].includes(e.site)&&e.group!=='animal'&&(e.site!=='water'||e.group==='garden'));
+    yardJob=plan.harborWorks?harborJobs(workplaces,era.work.recipe):null;
     stalls=visible.filter(e=>e.group==='trade');
     docks=visible.filter(e=>city?e.site==='dock':dockIds.has(e.asset));
+    const slip=visible.find(e=>e.harborRole==='slip');
+    if(slip&&docks.length&&slip.launchWay?.length){
+      const tip=slip.launchWay.at(-1),x=tip.x+Math.cos(slip.yaw)*4.4;
+      if(Math.abs(tip.z-stream(plan.terrain,x)-slip.side*bankWidth(plan.terrain,x))<5)docks.push({...slip,x});
+    }
     while(actors.length<count){
       const i=actors.length,id=looks[i%looks.length];inhabit(i,id,loaded.get(id),loaded.get('detail-handbasket'));
       const home=homes[i%Math.max(1,homes.length)],post=i%2===1?stalls[(i-1)/2]:null;
-      if(i&&home){const a=actors[i];a.here=post??home;const p=a.here.front;a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);}
+      const yard=visible.find(e=>i===2?e.harborRole==='cart':i===4&&e.harborRole==='heavy');
+      if(i&&home){const a=actors[i];a.here=post??yard??home;const p=a.here.front;a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);}
+    }
+    for(const a of actors){
+      const home=homes.find(h=>h.id===a.home?.id)??homes[a.index%Math.max(1,homes.length)];
+      if(home!==a.home){a.homeRoute=null;a.home=home;}
+    }
+    if(!city&&docks.length){
+      for(const hull of objects.values()){
+        if(!hull.userData.sail||hull.userData.row)continue;
+        const sailor=actors.findLast(a=>a.index>0&&!a.crew&&!a.cargo);
+        if(!sailor)break;
+        sailor.showTools(null,false);
+        const asset=hull.userData.lot.asset;
+        hull.userData.row=seatRower(sailor,hull,asset);
+      }
     }
     const retained=new Set([...ids,...plan.scenery.map(p=>p.id)]);
     for(const [id,source] of cache)if(!retained.has(id)){
@@ -423,38 +554,108 @@ export function settlementScene(canvas,onInspect,era){
     }
     return ground(t,x,z);
   }
+  function streetTraffic(walker){
+    const occupied=new Map();
+    for(const other of actors){
+      if(other===walker||other.boat||other.resting||other.hold>0)continue;
+      for(const key of other.streetNodes??[])occupied.set(key,(occupied.get(key)??0)+1);
+    }
+    return occupied;
+  }
   function nextTrip(a){
     const camp={id:'camp',node:plan.campKey,front:plan.camp,...plan.camp};
     const post=a.index%2===1?stalls[(a.index-1)/2]:null;
+    const bakery=a.asset==='06-baker'&&workplaces.find(e=>e.asset==='03-bakery');
     let job;
-    if(post&&!a.cargo){
+    if(post&&!a.cargo&&a.asset!=='06-baker'){
       const good=(era.work?.serves??serves)(post.asset).find(g=>work.stock(post)[g]>0);
       const side=.45*Math.max(.8,post.scale);
       const counter={...post,front:{x:post.front.x+Math.cos(post.yaw)*side,z:post.front.z-Math.sin(post.yaw)*side}};
       job={dest:counter,action:'tend',good,motion:'trade',label:good?'招呼顾客':'整理摊位'};
-    }else job=workplaces.length?work.next(a,workplaces,camp):null;
-    const dest=job?.dest,start=a.here??camp;let points;
-    if(!dest){const sx=plan.camp.x+1.7;points=city?[plan.camp,{x:sx,z:plan.camp.z}]:[plan.camp,{x:sx,z:stream(plan.terrain,sx)+plan.terrain.bank*(bankWidth(plan.terrain,sx)+1.1)}];if(a.trip%2)points.reverse();}
-    else points=start.id===dest.id?[dest.front]:walkingRoute(plan,start,dest,step);
+    }else if(bakery&&!a.cargo){
+      const inventory=work.stock(bakery);
+      const mill=workplaces.find(e=>era.work.recipe(e.asset)?.output==='flour'&&work.stock(e).flour>0);
+      job=inventory.bread>=4?{dest:bakery,action:'tend',good:'bread',motion:'trade',label:'照看面包柜台'}:
+        inventory.flour>0?{dest:bakery,action:'make',motion:'bake',label:'烘烤面包'}:
+        mill?{dest:mill,action:'pick',good:'flour',forStall:bakery.id,motion:'carry',label:'为烤炉领取面粉'}:
+          {dest:bakery,action:'tend',motion:'bake',label:'照看面包炉'};
+    }else job=yardJob?.(a,work)??(workplaces.length?work.next(a,workplaces,camp,actors):null);
+    const dest=job?.dest,start=a.here??camp,here={x:a.root.position.x,z:a.root.position.z};let points;
+    if(!dest){
+      const sx=plan.camp.x+1.7;
+      const turn={x:sx,z:city?plan.camp.z:stream(plan.terrain,sx)+plan.terrain.bank*(bankWidth(plan.terrain,sx)+1.1)};
+      if(Math.hypot(here.x-camp.x,here.z-camp.z)<.1)points=[here,turn];
+      else if(Math.hypot(here.x-turn.x,here.z-turn.z)<.1)points=[here,camp.front];
+      else {points=reroute(plan,here,camp,step);if(points.length<2)points=[here,camp.front];}
+    }
+    else points=start.id===dest.id?[here,dest.front]:walkingRoute(plan,{...start,front:here},dest,step,streetTraffic(a));
+    a.streetNodes=points.streetNodes;points=streetLane(points,a.index);
     a.here=dest;a.trip++;a.route=points;a.leg=1;a.walked=0;
     a.remaining=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.z-points[i].z),0);
     a.job.task=job?.motion==='fish'?'harvest':job?.motion??'rest';
     a.job.label=job?.label??(city?'沿街散步':'沿溪散步');a.dest=dest;a.workOrder=job;
     if(city&&a.cargo){
+      const wooden=['timber','spars'].includes(a.cargo.good)&&handTimber;
+      if(wooden&&!a.timber){a.timber=handTimber.clone(true);a.timber.position.set(0,.03,.04);a.parcel.add(a.timber);}
+      for(const child of a.parcel.children)child.visible=child===a.timber?Boolean(wooden):!wooden;
       const kind=['pottery','cloth','fruit'].includes(a.cargo.good)?a.cargo.good:'sack';
       a.parcel.traverse(o=>{if(o.userData.cargoKind)o.visible=o.userData.cargoKind===kind;});
     }
     a.parcel.visible=Boolean(a.cargo);
   }
+  function evening(a,progress,dt,clockJump){
+    const body=a.root,home=a.home??{id:'camp',node:plan.campKey,front:plan.camp,...plan.camp};
+    const returning=a.offDuty&&!a.resting;
+    if(progress===0&&(!returning||clockJump)){
+      if(a.offDuty){
+        a.here=home;a.route=null;a.hold=0;a.homeRoute=null;a.speed=0;a.job.label='准备出门';
+        body.position.set(home.front.x,walkingGround(home.front.x,home.front.z),home.front.z);
+        body.rotation.z=0;a.offDuty=a.resting=false;a.parcel.visible=Boolean(a.cargo);
+      }
+      return false;
+    }
+    a.showTools?.(null,false);a.offDuty=true;a.route=null;a.workOrder=null;a.hold=0;a.dest=home;
+    a.job.task='rest';a.fishingPole.visible=false;
+    if(clockJump)a.resting=progress<0;
+    if(!a.resting&&(progress>=0||returning&&!clockJump)){
+      if(!a.homeRoute){
+        const here={x:body.position.x,z:body.position.z};
+        const route=Math.hypot(here.x-home.front.x,here.z-home.front.z)<.1?[]:reroute(plan,here,home,step,streetTraffic(a));
+        a.streetNodes=route.streetNodes;
+        a.homeRoute=homeWalk(streetLane(route.length>1?route:[here,home.front],a.index));a.homeDistance=0;
+      }
+      const pace=a.job.pace*(a.cargo ? .77:1);
+      const p=a.homeRoute(dt*pace),travel=p.distance-a.homeDistance;
+      a.homeDistance=p.distance;a.distance+=travel;a.stridePhase+=travel/(1-.21*a.loadBlend);
+      body.position.set(p.x,walkingGround(p.x,p.z),p.z);
+      if(travel>0){a.heading=a.yaw=body.rotation.y=p.yaw;a.lookAhead=0;}
+      body.rotation.z=0;a.parcel.visible=Boolean(a.cargo);a.job.label=a.home?'收工回家':'返回营地';
+      const walk=dt>0?travel/(a.job.pace*dt):a.speed/a.job.pace;
+      if(dt>0)a.speed=travel/dt;
+      if(city)a.pose(life,walk,a);
+      else poseWorker(a,life,{distance:a.distance,walk,working:0,hold:-1,local:life,sign:1},walkingGround);
+      if(!p.arrived)return true;
+    }
+    a.resting=true;a.streetNodes=null;a.homeRoute=null;a.speed=0;
+    body.position.set(home.front.x,walkingGround(home.front.x,home.front.z),home.front.z);
+    body.visible=!a.home;body.rotation.z=a.home?0:-Math.PI/2;
+    if(!a.home)body.position.y+=.19;
+    a.job.label=a.home?'在家休息':'在营地歇宿';a.parcel.visible=false;
+    return true;
+  }
   function tickActor(a,dt){
     const body=a.root;
     if(!a.route)nextTrip(a);
     let walk=0;
-    if(a.hold>0){a.hold-=dt;if(a.hold<=0){if(a.workOrder)work.finish(a,a.workOrder);nextTrip(a);}}
+    if(a.hold>0){
+      if(a.dest)a.heading=a.workOrder?.motion==='fish'?(a.dest.side===1?Math.PI:0):Math.atan2(a.dest.x-body.position.x,a.dest.z-body.position.z);
+      a.hold-=dt;if(a.hold<=0){if(a.workOrder)work.finish(a,a.workOrder);nextTrip(a);}
+    }
     else{
       const pace=a.job.pace*(a.cargo ? .77:1);
       const target=Math.min(pace,Math.sqrt(2*1.9*a.remaining));
       a.speed=T.MathUtils.damp(a.speed,target,5.4,dt);
+      const fromX=body.position.x,fromZ=body.position.z;
       let amount=dt*a.speed;
       while(a.leg<a.route.length&&amount>0){
         const p=a.route[a.leg-1],q=a.route[a.leg],length=Math.hypot(q.x-p.x,q.z-p.z);
@@ -462,50 +663,99 @@ export function settlementScene(canvas,onInspect,era){
         const travel=Math.min(amount,length-a.walked);a.walked+=travel;a.distance+=travel;amount-=travel;a.remaining=Math.max(0,a.remaining-travel);walk=Math.min(1,a.speed/a.job.pace);
         a.stridePhase+=travel/(1-.21*a.loadBlend);
         body.position.x=p.x+(q.x-p.x)*a.walked/length;body.position.z=p.z+(q.z-p.z)*a.walked/length;
-        a.heading=Math.atan2(q.x-p.x,q.z-p.z);
         if(a.walked>=length-.0001){a.leg++;a.walked=0;}
       }
+      const dx=body.position.x-fromX,dz=body.position.z-fromZ;
+      if(dx||dz)a.heading=Math.atan2(dx,dz);
       if(a.leg>=a.route.length){
         a.speed=0;
-        a.hold=2.2;
-        if(a.dest)a.heading=a.workOrder?.motion==='fish'?(a.dest.side===1?Math.PI:0):Math.atan2(a.dest.x-body.position.x,a.dest.z-body.position.z);
+        a.hold=a.workOrder?.action==='rest'?4+(a.index%7):2.2;
       }
     }
     const turn=(a.heading??a.yaw)-a.yaw;
-    a.lookAhead=Math.atan2(Math.sin(turn),Math.cos(turn));
-    a.yaw+=T.MathUtils.clamp(a.lookAhead,-dt*3.7,dt*3.7);
+    const angle=Math.atan2(Math.sin(turn),Math.cos(turn));
+    if(walk)a.yaw=walkingYaw(a.yaw,a.heading??a.yaw,1-Math.exp(-dt*11));
+    else a.yaw+=T.MathUtils.clamp(angle,-dt*3.7,dt*3.7);
+    a.lookAhead=Math.atan2(Math.sin((a.heading??a.yaw)-a.yaw),Math.cos((a.heading??a.yaw)-a.yaw));
     a.loadBlend=T.MathUtils.damp(a.loadBlend,Number(Boolean(a.cargo)),5.4,dt);
     a.parcel.visible=Boolean(a.cargo);
     body.position.y=walkingGround(body.position.x,body.position.z);body.rotation.y=a.yaw;
     a.fishingPole.visible=!walk&&a.workOrder?.motion==='fish'&&a.hold>0;
     if(city){a.pose(life,walk,a);return;}
+    a.showTools(a.workOrder,a.hold>0&&!walk);
     poseWorker(a,life,{distance:a.distance,walk,working:a.hold>0?.82:0,hold:walk?-1:0,local:life,sign:1},walkingGround);
   }
   renderer.setAnimationLoop(ms=>{
     const dt=Math.min(.08,(ms-viewTime)/1000);viewTime=ms;
-    if(document.hidden||!plan)return;
-    environment.clock.advance(dt);environment.tick();sites.animate(environment.clock.state.time);
-    if(actors[0])actors[0].root.visible=!sites.get(1);
-    if(!environment.clock.state.paused){
-      const elapsed=dt*Number(environment.clock.state.speed);life=environment.clock.state.time;
-      terrain.tick(life);for(const a of actors)tickActor(a,elapsed);
-      for(const o of objects.values()){
-        o.userData.cart?.(o,elapsed,visibleLots,step,work,walkingGround);o.userData.life?.(life+o.id*.29);o.userData.sail?.(o,elapsed,life,docks,work);
-      }
-      const o=objects.get(plan.order[0]),dog=o?.userData.dog;
-      if((dog||o?.userData.followDog)&&actors[0]){
-        const target=actors[0].root.position,dx=target.x-o.position.x,dz=target.z-o.position.z,dist=Math.hypot(dx,dz);
-        // Stay on the resident's surveyed walk, including paths around homes and the bridge.
-        const a=actors[0],p=a.route?.[Math.max(0,a.leg-1)];const moving=dist>1.05;
-        if(moving&&p){const gain=Math.min(1,elapsed);o.position.x+=gain*(target.x-o.position.x);o.position.z+=gain*(target.z-o.position.z);o.rotation.y=Math.atan2(dx,dz)+(city?Math.PI/2:0);}
-        o.position.y=walkingGround(o.position.x,o.position.z);o.userData.followDog?.(life,moving);
-        if(dog){dog.b.tail.rotation.y=.52*Math.sin(life*7);
-        for(const s of [-1,1])for(const f of [-1,1])dog.b['paw'+s+','+f].rotation.x=moving?s*f*.50*Math.sin(life*8):0;}
+    if(document.hidden||sceneParked()||!plan)return;
+    environment.clock.advance(dt);environment.tick();
+    const hour=environment.clock.hour;
+    sites.animate(environment.clock.state.time,hour>=6&&hour<19);
+    const elapsed=environment.clock.state.paused?0:dt*Number(environment.clock.state.speed);
+    life=environment.clock.state.time;
+    const clockJump=previousClockOffset!==environment.clock.state.offset;
+    previousClockOffset=environment.clock.state.offset;
+    for(const a of actors){
+      a.root.visible=true;if(a.boat)continue;
+      if(evening(a,returnProgress(a.routine,hour),elapsed,clockJump)||elapsed<=0)continue;
+      if(a.crew?.dock){
+        const dock=a.crew.dock,from=a.root.position;
+        if(!a.crew.approach){
+          const path=reroute(plan,from,dock,step);
+          a.crew.approach=homeWalk(path.length>1?path:[{x:from.x,z:from.z},dock.front]);a.crew.travelled=0;
+        }
+        const p=a.crew.approach(elapsed*a.job.pace);
+        a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);a.yaw=a.root.rotation.y=p.yaw;
+        a.stridePhase+=p.distance-a.crew.travelled;a.crew.travelled=p.distance;a.job.label='步行上船';
+        poseWorker(a,life,{walk:1,distance:p.distance,working:0,hold:-1,local:life,sign:1},walkingGround);
+        if(p.arrived){a.crew.dock=null;a.crew.board();}
+      }else tickActor(a,elapsed);
+    }
+    if(actors[0]&&sites.get(1)&&sites.get(1).crew.visible)actors[0].root.visible=false;
+    for(const o of objects.values()){
+      o.userData.setClock?.(hour);
+      if(!environment.clock.state.paused){
+        if(o.userData.timber)o.userData.timber.visible=work.stock(o.userData.lot).timber>0;
+        if(o.userData.operate&&actors.some(a=>a.hold>0&&a.dest?.id===o.userData.lot.id&&['make','operate'].includes(a.workOrder?.action)))o.userData.operate(elapsed);
+        if(o.userData.hoist){
+          const handling=actors.find(a=>a.hold>0&&a.dest?.id===o.userData.lot.id&&['pick','deliver'].includes(a.workOrder?.action));
+          o.userData.hoist(handling?1-handling.hold/2.2:0);
+        }
+        o.userData.cart?.(o,elapsed,visibleLots,step,work,walkingGround,hour>=6&&hour<19);
+        o.userData.life?.(life+o.id*.29,o.userData.graze?.(o,elapsed,visibleLots));
+        if(o.userData.sail&&(city||o.userData.skipper?.boat)){
+          const x=o.position.x,z=o.position.z,yaw=o.rotation.y;
+          const sailor=o.userData.skipper,retiring=sailor&&returnProgress(sailor.routine,hour)!==0;
+          const landing=o.userData.sail(o,elapsed,life,docks,work,retiring);
+          if(landing&&sailor)sailor.crew.ashore(people,landing,walkingGround(landing.front.x,landing.front.z));
+          else o.userData.row?.(Math.hypot(x-o.position.x,z-o.position.z,yaw-o.rotation.y)>.000001?life*2.8:0);
+        }
+        const load=o.userData.yardFreight,good=o.userData.shipyardShipment;
+        if(load&&good!==o.userData.shownFreight){
+          load.visible=Boolean(good);o.userData.shownFreight=good;
+          const timber=o.userData.yardWood,wood=timber&&['timber','spars'].includes(good);
+          for(const child of load.children)child.visible=child===timber?Boolean(wood):!wood;
+          load.traverse(m=>{const k=m.userData.cargoKind;if(k)m.visible=k===(['pottery','cloth','fruit'].includes(good)?good:'sack');});
+        }
       }
     }
-    if(selected){
-      const pos=selected.group==='resident'?actors[Number(selected.id.slice(9))]?.root.position:objects.get(selected.id)?.position;
-      if(pos&&['animal','resident','transport'].includes(selected.group))focusRing.position.set(pos.x,Math.max(.06,pos.y+.07),pos.z);
+    const companion=objects.get(plan.order[0]),dog=companion?.userData.dog,owner=actors[0];
+    if(owner&&(dog||companion?.userData.followDog)){
+      const target=owner.root.position,resting=owner.offDuty&&!owner.homeRoute;
+      const dx=target.x-companion.position.x,dz=target.z-companion.position.z;
+      const moving=!resting&&Math.hypot(dx,dz)>1.05&&Boolean(owner.route||owner.homeRoute);
+      if(resting){companion.position.x=target.x+.72;companion.position.z=target.z+.30;}
+      else if(moving){
+        const gain=Math.min(1,elapsed);
+        companion.position.x+=dx*gain;companion.position.z+=dz*gain;
+        companion.rotation.y=Math.atan2(dx,dz)+(city?Math.PI/2:0);
+      }
+      companion.position.y=walkingGround(companion.position.x,companion.position.z);
+      companion.userData.followDog?.(life,moving);
+      if(dog){
+        dog.b.tail.rotation.y=resting?0:.52*Math.sin(life*7);
+        for(const s of [-1,1])for(const f of [-1,1])dog.b['paw'+s+','+f].rotation.x=moving?s*f*.50*Math.sin(life*8):0;
+      }
     }
     if(followedTransport){
       transportDelta.subVectors(followedTransport.position,lastTransportPosition);
@@ -524,8 +774,10 @@ export function settlementScene(canvas,onInspect,era){
       camera.position.copy(center).addScaledVector(cameraRay,distance);
       scene.fog.near=distance+(environment.foggy?-105:53);scene.fog.far=distance+(environment.foggy?135:360);
     }
-    sun.target.position.copy(controls.target);sun.position.copy(controls.target).add(sunOffset);
+    shadowFocus(sun,controls.target,sunOffset);
+    updateInspector();
     renderer.render(scene,camera);
+    scenePainted();
   });
   function houseView(house){
     const b=byId.get(house.asset).bounds,span=Math.max(b[3]-b[0],b[5]-b[2])*house.scale;
@@ -542,7 +794,7 @@ export function settlementScene(canvas,onInspect,era){
     const obstacles=[];
     for(const lot of [...visibleLots,...plan.scenery]){
       if(lot===house||Math.hypot(lot.x-house.x,lot.z-house.z)>22)continue;
-      const bounds=byId.get(lot.asset??lot.id)?.bounds;
+      const asset=byId.get(lot.asset??lot.id),bounds=asset?.hullBounds??asset?.bounds;
       if(!bounds)continue;
       const y=ground(plan.terrain,lot.x,lot.z),s=lot.scale;
       const box=new T.Box3(new T.Vector3(bounds[0]*s,y,bounds[2]*s),new T.Vector3(bounds[3]*s,y+bounds[4]*s,bounds[5]*s));
@@ -562,7 +814,22 @@ export function settlementScene(canvas,onInspect,era){
     }
     return {cost:best,center,direction:view,width:Math.max(city?13:10,span*3),height:Math.max(city?7:5.6,height*1.5)};
   }
+  function nearbyObstacles(subject){
+    if(!subject)return [];
+    const near=e=>e!==subject&&Math.hypot(e.x-subject.x,e.z-subject.z)<22;
+    const boxes=visibleLots.filter(e=>near(e)&&e.site!=='road').map(e=>new T.Box3().setFromObject(objects.get(e.id),true));
+    for(const {items,box} of sceneryBounds)for(const p of items){
+      if(!near(p)||p.clearedAt<=step)continue;
+      matrix.position.set(p.x,ground(plan.terrain,p.x,p.z),p.z);matrix.rotation.set(0,p.yaw,0);matrix.scale.setScalar(p.scale);matrix.updateMatrix();
+      boxes.push(box.clone().applyMatrix4(matrix.matrix));
+    }
+    return boxes;
+  }
   function streetView(asset,subject){
+    if(plan.harborWorks&&(asset==='harbor-works'||subject?.harborYard)){
+      const view=harborFrame(plan.harborWorks,visibleLots,objects,subject,nearbyObstacles(subject));
+      if(view){far=false;frame(view);notify();}return;
+    }
     if(asset==='homes'){
       const homes=visibleLots.filter(e=>e.group==='home');
       if(!homes.length)return;
@@ -573,16 +840,16 @@ export function settlementScene(canvas,onInspect,era){
       const views=candidates.map(houseView).sort((a,b)=>a.cost-b.cost);
       far=false;frame(views[0]);notify();return;
     }
-    if(asset==='transport'){
-      const carriers=visibleLots.filter(e=>e.group==='transport');
+    if(asset==='transport'||asset==='river-traffic'){
+      const carriers=visibleLots.filter(e=>e.group==='transport'&&(asset!=='river-traffic'||e.site==='water'));
       const waterFleet=city&&[0,3].includes(plan.terrain.reach);
       const specialty=waterFleet?carriers.findLast(e=>e.site==='water'):
         city?carriers.find(e=>byId.get(e.asset).freight):carriers.find(e=>e.asset===plan.kit.transport[1]);
       const lot=subject??specialty??carriers.findLast(e=>{const o=objects.get(e.id);return o?.userData.sail||o?.userData.cart;})??carriers[0];
       const vehicle=lot&&objects.get(lot.id);
       if(!vehicle)return;
-      const a=byId.get(lot.asset),span=Math.max(a.bounds[3]-a.bounds[0],a.bounds[5]-a.bounds[2])*lot.scale;
-      const center=vehicle.position.clone();center.y+=(a.bounds[4]-a.bounds[1])*lot.scale*.45;
+      const a=byId.get(lot.asset),b=a.hullBounds??a.bounds,span=Math.max(b[3]-b[0],b[5]-b[2])*lot.scale;
+      const center=new T.Box3().setFromObject(vehicle,true).getCenter(new T.Vector3());
       far=false;frame({center,direction:new T.Vector3(-.38,.9,1).normalize(),width:Math.max(11,span*2.2),height:Math.max(6.5,span*1.15)});
       followedTransport=vehicle;lastTransportPosition.copy(vehicle.position);notify();return;
     }
@@ -639,16 +906,15 @@ export function settlementScene(canvas,onInspect,era){
     const width=subject?Math.max(12,span*2.3):asset==='market'?15:asset==='item-087'?34:38;
     fit(points,width);
   }
-  function locateWork(index){
+  function locateWork(index,inspect=true){
     sites.mark(index);const site=sites.get(index),lot=constructionLots(plan)[index];
     if(!lot)return;
     followedTransport=null;
     if(site){
-      select(null);
-      const center=site.focus();if(site.height<4)center.y+=site.height*.10;
-      const width=Math.max(site.unit*5.8,Math.min(9,site.span*1.45));
+      select(null);if(inspect)inspectSite(site,plan.seed);
+      const {center,radius}=constructionBounds(site),size=2.24*radius;
       const angle=site.root.rotation.y+.65;
-      far=false;frame({center,direction:new T.Vector3(Math.sin(angle),.74,Math.cos(angle)).normalize(),width,height:width*.63});
+      far=false;frame({center,direction:new T.Vector3(Math.sin(angle),.74,Math.cos(angle)).normalize(),width:size,height:size});
       notify();
     }else if(index<=step){
       streetView(({home:'homes',transport:'transport'})[lot.group]??lot.asset,lot);select(lot);
@@ -660,6 +926,7 @@ export function settlementScene(canvas,onInspect,era){
     drag(mode){environment.clock.set('dragMode',mode);setReviewDragMode(controls,mode);notify();},
     pause(){environment.clock.pause();notify();},
     climate(field,value){environment.clock.set(field,value);notify();},
+    previewSeason(season){environment.clock.previewSeason(season);},
     jump(hour){environment.clock.jump(hour);notify();}
   };
 }

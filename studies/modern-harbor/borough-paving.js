@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 import {ribbon} from './survey.js';
 import {tree} from './planting.js';
 import {onBlock,lanePoints,streetSample,streetTypes,nearestOnStreet} from './borough-streets.js';
@@ -100,9 +101,10 @@ function turningCourt(m,s,atStart){
   m.box(x,.134,z,4.90,.145,5.55,brick,yaw);
 }
 export function drawBoroughStreets(roads,at){
-  for(const [s,step] of roads.footways){
+  const borders=pavingCoverage(),lanes=pavingCoverage(),avenues=pavingCoverage(),paths=pavingCoverage();
+  for(const [s,step] of [...roads.footways].sort((a,b)=>a[1]-b[1])){
     const m=at(step),p=streetTypes.path;
-    ribbon(m,s.points,p.width,.041,p.color);
+    ribbon(m,s.points,p.width,.041,p.color,0,paths);
     const approaches=[[s.ax,s.az],[s.bx,s.bz]].map(([x,z])=>{
       const n=roads.nodes.get(x+','+z);
       return n?.links.find(e=>e.street?.type==='close')??n?.links.find(e=>e.street?.type==='avenue');
@@ -112,12 +114,12 @@ export function drawBoroughStreets(roads,at){
       pathTerrace(at(Math.max(step,approaches[end].step)),s,approaches[end].street,end===0);
     }
   }
-  for(const e of roads.links.values()){
+  for(const e of [...roads.links.values()].sort((a,b)=>a.step-b.step)){
     const s=e.street;if(!s||!Number.isFinite(e.step))continue;
     const m=at(e.step),p=streetTypes[s.type],major=s.type==='avenue';
     const border=major?stone:s.type==='close'?'#c4b9a2':'#b8bba8';
-    ribbon(m,s.points,p.width+2*p.walk,.156,border);
-    ribbon(m,s.points,p.width,major?.192:.181,p.color);
+    ribbon(m,s.points,p.width+2*p.walk,.156,border,0,borders);
+    ribbon(m,s.points,p.width,major?.192:.181,p.color,0,major?avenues:lanes);
     const square=marketFronts.get(s),cross=s.length*.5;
     if(square!==undefined){
       // The market and village green face across one street. Carry their
@@ -167,8 +169,11 @@ export function drawBoroughStreets(roads,at){
       if(edges.length===1&&n.links.length===1&&s.type==='close'){
         turningCourt(m,s,atStart);
       }else{
-        junction(m,x,z,p.width/2+p.walk,.165,major?stone:'#b8bba8');
-        junction(m,x,z,p.width/2+.04,major?.202:.190,p.color);
+        // Wider roads can open later. Their junction caps have distinct levels
+        // even when a close grows into a residential street before the avenue.
+        const rank=major?2:s.type==='street'?1:0;
+        junction(m,x,z,p.width/2+p.walk,.162+rank*.008,major?stone:'#b8bba8');
+        junction(m,x,z,p.width/2+.04,.198+rank*.01,p.color);
       }
       width=p.width;
     }

@@ -1,3 +1,4 @@
+import {dailyRoutine,returnProgress,streetCommute,walkingYaw} from '../creek-hamlet/source/daily-routine.js';
 import {streetTypes,streetSample,surveyLine,lanePoints} from './borough-streets.js';
 import * as T from 'three';
 import {avenues,streets,southStreets,portAvenues,portStreets,boulevard,railZ,lakeBlock,causeways} from './island-plan.js';
@@ -6,7 +7,7 @@ import {signalFrame,bridgeHeight} from './south-bay.js';
 import {cyclistPose,cycleSurface} from './regional-routes.js';
 import {hideAircraftShadow} from './airfield.js';
 import {regionalLife} from './regional-life.js';
-import {alignToStreet} from './survey.js';
+import {alignToStreet,surveyed} from './survey.js';
 import {eastWestGreen,regionalDeck} from './road-network.js';
 import {vehicleModel,personModel,bikeModel,trainModel,ferryModel,feederModel} from './mobile-models.js';
 import {generator} from './mesh.js';
@@ -26,14 +27,14 @@ function animatedMaterial(){
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       float side=sign(stride),joint=abs(stride),phase=gait.x+(side<0.?3.14159:0.);
       float amp=gait.y, swing=sin(phase), lift=max(0.,cos(phase));
-      float thigh=.51*swing*amp, knee=.72*lift*lift*amp;
+      float thigh=-.51*swing*amp, knee=.72*lift*lift*amp;
       if(joint>0. && joint<3.5){
         if(joint>2.5)transformed.yz=hinge(transformed.yz,vec2(.12,-.01),-(thigh+knee)*.72);
         if(joint>1.5)transformed.yz=hinge(transformed.yz,vec2(.385,-.02),knee);
         transformed.yz=hinge(transformed.yz,vec2(.685,0.),thigh);
       }else if(joint>3.5){
         if(joint>4.5)transformed.yz=hinge(transformed.yz,vec2(.88,0.),-.11-.21*lift*amp);
-        transformed.yz=hinge(transformed.yz,vec2(1.13,0.),-swing*.41*amp);
+        transformed.yz=hinge(transformed.yz,vec2(1.13,0.),swing*.41*amp);
       }
       float upper=smoothstep(.67,1.18,position.y);
       transformed.xz=gaitRotation(.085*sin(gait.x)*amp*upper)*transformed.xz;
@@ -51,13 +52,14 @@ function footpath(x,z,w,d){
   p.lineTo(x+r,z+d);p.quadraticCurveTo(x,z+d,x,z+d-r);
   p.lineTo(x,z+r);p.quadraticCurveTo(x,z,x+r,z);
   const length=p.getLength(),samples=p.getSpacedPoints(Math.ceil(length/.46)),n=samples.length-1;
-  return (out,distance,reverse,y)=>{
+  const walk=(out,distance,reverse,y)=>{
     const phase=(((distance%length)+length)%length/length*n),k=Math.floor(phase),f=phase-k;
     const a=samples[k],b=samples[k+1],dx=b.x-a.x,dz=b.y-a.y;
     const offset=(reverse?-.23:.23)/(Math.hypot(dx,dz)||1);
     out.position.set(a.x+dx*f-dz*offset,y,a.y+dz*f+dx*offset);
     out.rotation.y=Math.atan2(dx,dz)+(reverse?Math.PI:0);
   };
+  walk.period=length;return walk;
 }
 function neighborhoodWalk(b){
   const sides=b.streetSides.map((street,i)=>({street,i})).filter(({street})=>street.type);
@@ -68,13 +70,15 @@ function neighborhoodWalk(b){
 }
 function walkAlong(route,offset){
   const end=route.length-5,span=end-5;
-  return (out,distance,reverse,y)=>{
+  const walk=(out,distance,reverse,y)=>{
     const t=T.MathUtils.euclideanModulo(distance,2*span),back=t>=span,d=back?end-(t-span):5+t;
     const [x,z]=streetSample(route,d,offset),[tx,tz]=streetSample(route,d+.1,offset);
     out.position.set(x,y,z);out.rotation.y=Math.atan2(tx-x,tz-z)+(reverse!==back?Math.PI:0);
   };
+  walk.period=2*span;return walk;
 }
-function pedestrians(register,walkMaterial,busStops,plan,households){
+function pedestrians(register,walkMaterial,roads,plan,households){
+  const {busStops}=roads;
   const stage=id=>plan.stage.get(id);
   let ready=0;
   const add=(...args)=>register(...args,ready);
@@ -84,11 +88,15 @@ function pedestrians(register,walkMaterial,busStops,plan,households){
       const id=role??roles[Math.floor(rand()*4)],variant=Math.floor(rand()*4),reverse=rand()>.5;
       const phase=rand()*period,speed=(id==='jogger'?1.56:.82)*(.76+rand()*.47),size=.82+rand()*.23;
       const opening=Math.max(ready,households[Math.min(i*2+1,households.length-1)]);
-      register(id+variant,()=>personModel(id,variant*3+roles.indexOf(id)),walkMaterial,(t,out)=>{
+      const commute=streetCommute(path.period,reverse?-1:1);
+      register(id+variant,()=>personModel(id,variant*3+roles.indexOf(id)),walkMaterial,(t,out,progress,clockJump)=>{
         const duration=28+i%13,rest=id==='jogger'?0:2.6+i%4,clock=t+phase;
         const walkingTime=Math.floor(clock/(duration+rest))*duration+Math.min(clock%(duration+rest),duration);
-        path(out,(reverse?-1:1)*(phase+speed*walkingTime),reverse,y);alignToStreet(out);out.scale.set(size*(.94+.055*variant),size*(id==='student'?.91:1),size);
-      },opening);
+        const distance=(reverse?-1:1)*(phase+speed*walkingTime);
+        const next=commute(distance,progress,clockJump);
+        if(next===null)return false;
+        path(out,next,reverse,y);alignToStreet(out);out.scale.set(size*(.94+.055*variant),size*(id==='student'?.91:1),size);
+      },opening,true);
     }
   }
   for(const [xs,zs] of [[avenues,streets],[avenues,southStreets],[portAvenues,portStreets]]){
@@ -103,6 +111,9 @@ function pedestrians(register,walkMaterial,busStops,plan,households){
       ready=block.step;
       walkers(path,busy?14:zs===portStreets?6:5,zs===portStreets?'worker':null,.30,2*(w+d));
     }
+  }
+  if(plan.stage.has('wheel')){
+    ready=stage('wheel');walkers(footpath(91.9,75.15,23.1,8.46),9,'shopper',.60,58);
   }
   for(const b of plan.blocks.filter(b=>b.region==='borough')){
     ready=b.step;
@@ -127,25 +138,29 @@ function pedestrians(register,walkMaterial,busStops,plan,households){
   for(let i=1;i<itinerary.length;i++)visit.add(new T.LineCurve(new T.Vector2(...itinerary[i-1]),new T.Vector2(...itinerary[i])));
   const visitPoints=visit.getSpacedPoints(120);
   for(let k=0;k<14;k++){
-    const period=84+k%5,phase=k*5.89;
-    add('museumGuest'+k%3,()=>personModel('shopper',k%3+1),walkMaterial,(time,out)=>{
-      const t=(time+phase)%period,back=t>=period*.49;
+    const period=84+k%5,phase=k*5.89,commute=streetCommute(period);
+    register('museumGuest'+k%3,()=>personModel('shopper',k%3+1),walkMaterial,(time,out,progress,clockJump)=>{
+      const routeTime=commute(time+phase,progress,clockJump);
+      if(routeTime===null)return false;
+      const t=T.MathUtils.euclideanModulo(routeTime,period),back=t>=period*.49;
       const moving=T.MathUtils.clamp((t-(back?period*.49:0))/33,0,1);
-      const j=(back?1-moving:moving)*120,idx=Math.min(119,Math.floor(j)),a=visitPoints[idx],b=visitPoints[idx+1];
+      const points=visitPoints;
+      const j=(back?1-moving:moving)*120,idx=Math.min(119,Math.floor(j)),a=points[idx],b=points[idx+1];
       const dx=b.x-a.x,dz=b.y-a.y,side=(k%3-1)*.24/(Math.hypot(dx,dz)||1);
       out.position.set(a.x+dx*(j-idx)-side*dz,.52,a.y+dz*(j-idx)+side*dx);
       out.rotation.y=moving<1?Math.atan2(dx,dz)+(back?Math.PI:0):back?Math.PI:-2.3;
       alignToStreet(out);
-    });
+    },ready,true);
   }
-  function waiting(x,y,z,role,angle,index){
+  function waiting(x,y,z,role,angle,index,stop){
     add('waiting-'+role,()=>personModel(role,roles.indexOf(role)),body,(t,out)=>{
-      out.position.set(x,y,z);out.rotation.y=angle+.14*Math.sin(t*.46+index);alignToStreet(out);
+      out.position.set(x+(stop?.x??0),y,z);out.rotation.y=angle+.14*Math.sin(t*.46+index);alignToStreet(out);
     });
   }
-  busStops.forEach(({x,z,side},i)=>{
+  busStops.forEach((stop,i)=>{
+    const {z,side}=stop;
     ready=stage("bus-"+i);
-    for(let n=0;n<=i%3;n++)waiting(x-1.35+n*1.02,.43,z+side*3.49,'commuter',side>0?Math.PI:0,i+n);
+    for(let n=0;n<=i%3;n++)waiting(-1.35+n*1.02,.43,z+side*3.49,'commuter',side>0?Math.PI:0,i+n,stop);
   });
   ready=stage("market");
   for(let i=-2;i<=2;i++)waiting(2+i*4.2,.51,274.95,'worker',0,i);
@@ -169,7 +184,8 @@ function ferryRoute(){
     const phase=time%88,leg=phase<40?0:1;
     const duration=leg?41:33,u=T.MathUtils.clamp((phase-(leg?47:7))/duration,0,1);
     const ease=u*u*(3-2*u),p=trip[leg].getPointAt(ease),dir=trip[leg].getTangentAt(ease);
-    out.position.set(p.x,-1.24+.035*Math.sin(time*1.3),p.y);out.rotation.y=Math.atan2(dir.x,dir.y);
+    out.position.set(p.x,-1.24+.035*Math.sin(time*1.3),p.y);
+    out.rotation.y=Math.atan2(dir.x,dir.y);
   };
 }
 export function cityLife(scene,roads,plan,construction){
@@ -187,9 +203,9 @@ export function cityLife(scene,roads,plan,construction){
   const groups=new Map(),walkMaterial=animatedMaterial(),out=new T.Object3D();
   const rand=generator(plan.seed^3803);
   const serviceSteps=new Map();
-  function add(key,geometry,mat,pose,ready){
+  function add(key,geometry,mat,pose,ready,walksHome=false){
     if(!groups.has(key))groups.set(key,{geometry:geometry(),mat,poses:[]});
-    groups.get(key).poses.push({pose,ready});
+    groups.get(key).poses.push({pose,ready,walksHome});
   }
   function tireHeight(car,x,z){
     let y=.20+regionalDeck(car,x,z);
@@ -197,12 +213,16 @@ export function cityLife(scene,roads,plan,construction){
     if(z>88&&z<152&&causeways.some(cx=>Math.abs(cx-x)<2.7))y+=bridgeHeight(z);
     return y;
   }
-  for(const car of roads.cars){
+  const carRoutines=new Map();
+  for(const [i,car] of roads.cars.entries()){
     const r=rand(),kind=car.bus?'bus':r<.09?'scooter':r<.20?'taxi':r<.29?'van':r<.34?'truck':r<.48?'hatch':r<.61?'suv':r<.70?'wagon':r<.76?'mpv':r<.81?'pickup':'sedan';
     const variant=['taxi','bus','truck'].includes(kind)?0:Math.floor(rand()*4);
-    const demand=households[1+Math.floor(rand()*Math.min(45,households.length-1))];
+    // Each trip needs an occupied home and a destination, including in the outer boroughs.
+    const demand=households[Math.min(households.length-1,1+Math.floor(Math.sqrt(rand())*(households.length-1)))];
+    const destination=kind==='truck'||kind==='van'?firstWorks:firstShop;
+    if(!['bus','taxi','truck'].includes(kind)&&i%11!==0)carRoutines.set(car,dailyRoutine('modern',plan.seed+'/driver/'+i));
     const service={bus:busReady,truck:firstWorks,van:firstShop,taxi:stage('pier-north')};
-    serviceSteps.set(car,Math.max(demand,service[kind]??0));
+    serviceSteps.set(car,Math.max(demand,destination,service[kind]??0));
     add(kind+variant,()=>vehicleModel(kind,variant),body,(_,o)=>{
       const {x,z,yaw}=car;
       const dx=Math.sin(yaw),dz=Math.cos(yaw),halfAxle=car.bus?1.70:1.28;
@@ -212,7 +232,7 @@ export function cityLife(scene,roads,plan,construction){
       o.rotation.z=Math.atan2(tireHeight(car,x+dz*.68,z-dx*.68)-tireHeight(car,x-dz*.68,z+dx*.68),1.36);
     },()=>car.active?edgeStep(car.edge):Infinity);
   }
-  pedestrians(add,walkMaterial,roads.busStops,plan,households);
+  pedestrians(add,walkMaterial,roads,plan,households);
   for(let line=0;line<2;line++)for(let k=-1;k<=1;k++){
     add('train'+line+'_'+k,()=>trainModel(line,k),body,(t,o)=>{
       const train=metroPose(t+line*trainCycle*.51+16);
@@ -241,28 +261,50 @@ export function cityLife(scene,roads,plan,construction){
       }
     },stage('islet-ferry'));
   }
-  const reach=8*Math.cos(plan.geography.phase);
-  const shippingLane=new T.CatmullRomCurve3([[295,-81],[296,-55],[313,-30],[351,-29],[375+reach,-60],[372+reach,-105],[350,-142-reach],[319,-152],[301,-130],[295,-99]].map(([x,z])=>new T.Vector3(x,0,z)),true);
   add('feeder',feederModel,body,(t,o)=>{
-    const u=Math.max(0,(t+8)%110-19)/91;
-    const f=u<.1?u*u/.18:u>.9?1-(1-u)*(1-u)/.18:(u-.05)/.9;
-    const pos=shippingLane.getPointAt(f),dir=shippingLane.getTangentAt(f);
-    o.position.set(pos.x,-1.24,pos.z);o.rotation.y=Math.atan2(dir.x,dir.z);
+    const pose=construction.feederAt(t);o.position.set(pose.x,-1.24,pose.z);o.rotation.y=pose.yaw;
   },stage("feeder"));
-  regionalLife(add,body,walkMaterial,stage);
+  regionalLife(add,body,walkMaterial,stage,households);
+  const peopleNames={commuter:'通勤者',shopper:'购物居民',student:'学生',jogger:'慢跑者',worker:'工人',
+    museumGuest:'博物馆访客',railGuest:'到站旅客',boarding:'乘车旅客',airportGuest:'抵达旅客',airBoard:'登机旅客'};
+  const vehicles={bus:'公共汽车',scooter:'踏板车',taxi:'出租车',van:'厢式货车',truck:'载货卡车',hatch:'两厢轿车',
+    suv:'运动型多用途车',wagon:'旅行车',mpv:'多用途客车',pickup:'皮卡',sedan:'小轿车',bicycle:'自行车'};
   for(const [name,g] of groups){
     g.poses.sort((a,b)=>(Number(a.ready)||0)-(Number(b.ready)||0));
     g.mesh=new T.InstancedMesh(g.geometry,g.mat,g.poses.length);g.mesh.name=name;g.mesh.frustumCulled=false;
+    const role=name.replace(/^waiting-/,'').replace(/\d+$/,'');
+    if(peopleNames[role])g.mesh.userData.personTitle=(name.startsWith('waiting-')?'候车的':'')+peopleNames[role];
+    if(vehicles[role])g.mesh.userData.vehicleTitle=vehicles[role];
+    if(peopleNames[role]||role==='bicycle'){
+      const duty=role==='museumGuest'?'visitor':role==='shopper'?'trader':/Guest|boarding|airBoard/.test(role)?'passenger':role;
+      for(const [i,p] of g.poses.entries()){
+        p.routine=dailyRoutine('modern',plan.seed+'/'+name+'/'+i,duty);
+      }
+    }
+    if(peopleNames[role])g.mesh.userData.activity=(id,hour)=>{
+      const progress=returnProgress(g.poses[id].routine,hour);
+      if(g.poses[id].indoors)return '在住处休息';
+      if(progress!==0)return '准备返家';
+      return name.startsWith('waiting-')?'在街边等候':({student:'外出上学',shopper:'外出采买',jogger:'沿街慢跑',museumGuest:'参观博物馆',worker:'当班中'})[role]??'外出途中';
+    };
+    if(vehicles[role]||peopleNames[role])g.mesh.userData.actorIds=new Int32Array(g.poses.length);
     if(/^(?:train\d|ferry\d|express-?\d|isletFerry|feeder|airliner\d|airMark\d|landingGear\d)/.test(name)){
+      const parts=new Map();
+      g.poses.forEach(({ready},id)=>{
+        if(!parts.has(ready))parts.set(ready,[]);
+        parts.get(ready).push(id);
+      });
+      g.mesh.userData.partsForStep=parts;
+      g.mesh.userData.actorIds=new Int32Array(g.poses.length);
       g.mesh.userData.workSteps=new Int32Array(g.poses.length);
       g.mesh.userData.stepAtHit=hit=>g.mesh.userData.workSteps[hit.instanceId];
     }
     g.mesh.receiveShadow=true;g.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(g.mesh);
     if(g.mat===walkMaterial){
       const n=g.poses.length;
-      g.previous=new Float32Array(n*3).fill(NaN);g.gait=new T.InstancedBufferAttribute(new Float32Array(n*2),2);
+      g.previous=new Float32Array(n*3).fill(NaN);g.stride=new Float32Array(n*2);g.gait=new T.InstancedBufferAttribute(new Float32Array(n*2),2);
       g.gait.setUsage(T.DynamicDrawUsage);g.geometry.setAttribute('gait',g.gait);
-      for(let i=0;i<n;i++)g.gait.setXY(i,i*2.399,0);
+      for(let i=0;i<n;i++)g.stride[i*2]=i*2.399;
     }
   }
   const lightGeometry=new T.BoxGeometry(.21,.20,.21);
@@ -293,11 +335,22 @@ export function cityLife(scene,roads,plan,construction){
   }
   const shadePose=new T.Object3D();
   let previous=-1,lampTick=-1,previousStep=-1;
+  let previousHour,previousTrafficMinute;
   const signalSteps=roads.signals.map(construction.signalStep);
-  return (time,step)=>{
-    if(time===previous&&step===previousStep)return;
+  let previousOffset;
+  return (time,step,hour=12,clockOffset=0)=>{
+    const clockJump=previousOffset!==clockOffset;previousOffset=clockOffset;
+    if(time===previous&&step===previousStep&&hour===previousHour&&!clockJump)return;
+    previousHour=hour;
+    const minute=Math.floor(hour*60);
+    if(step!==previousStep||minute!==previousTrafficMinute){
+      previousTrafficMinute=minute;
+      roads.setOpen(edge=>edgeStep(edge)<=step,car=>{
+        const routine=carRoutines.get(car);
+        return serviceSteps.get(car)<=step&&(!routine||returnProgress(routine,hour)>=0);
+      });
+    }
     if(step!==previousStep){
-      roads.setOpen(edge=>edgeStep(edge)<=step,car=>serviceSteps.get(car)<=step);
       lamps.count=4*signalSteps.filter(s=>s<=step).length;
       for(let i=0;i<3;i++)if(step<stage('aircraft-'+i))hideAircraftShadow(i);
     }
@@ -315,23 +368,32 @@ export function cityLife(scene,roads,plan,construction){
     let shadowIndex=0;
     for(const g of groups.values()){
       let count=0;
-      g.poses.forEach(({pose,ready},i)=>{
+      g.poses.forEach((actor,i)=>{
+        const {pose,ready,routine,walksHome}=actor;
         if(step<(typeof ready==='function'?ready():ready))return;
-        out.scale.setScalar(1);out.rotation.set(0,0,0,'YXZ');pose(time,out);
+        const progress=routine?returnProgress(routine,hour):0;
+        out.scale.setScalar(1);out.rotation.set(0,0,0,'YXZ');
+        const onRoute=(walksHome||progress>=0)&&pose(time,out,progress,clockJump)!==false;
+        actor.indoors=!onRoute&&progress!==0;
+        if(!onRoute){
+          if(g.gait)g.previous[i*3]=g.previous[i*3+2]=NaN;
+          return;
+        }
         if(out.position.z>250&&Math.abs(out.position.x)>plan.routeLimit&&out.position.y<9) return;
         if(g.gait){
           const k=i*3,px=out.position.x,pz=out.position.z,old=g.previous;
           const step=Number.isFinite(old[k])?Math.hypot(px-old[k],pz-old[k+1]):0;
           const distance=step<1.5?step:0,speed=dt>0?distance/dt:0;
-          const amp=T.MathUtils.lerp(g.gait.getY(i),Math.min(1.28,speed/.9),1-Math.exp(-dt*9));
-          const phase=(g.gait.getX(i)+distance*5.9/(.94+.12*Math.sin(i*3.14+.75*i)))%(Math.PI*2);
-          g.gait.setXY(i,phase,amp);
+          const amp=T.MathUtils.lerp(g.stride[i*2+1],Math.min(1.28,speed/.9),1-Math.exp(-dt*9));
+          const phase=(g.stride[i*2]+distance*5.9/(.94+.12*Math.sin(i*3.14+.75*i)))%(Math.PI*2);
+          g.stride[i*2]=phase;g.stride[i*2+1]=amp;g.gait.setXY(count,phase,amp);
           if(Number.isFinite(old[k+2])&&step<1.5){
-            const turn=out.rotation.y-old[k+2];
-            out.rotation.y=old[k+2]+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*9));
+            const heading=distance>.00001?Math.atan2(px-old[k],pz-old[k+1]):out.rotation.y;
+            out.rotation.y=walkingYaw(old[k+2],heading,1-Math.exp(-dt*9));
           }
           old[k]=px;old[k+1]=pz;old[k+2]=out.rotation.y;
         }
+        if(g.mesh.userData.actorIds)g.mesh.userData.actorIds[count]=i;
         if(g.mesh.userData.workSteps)g.mesh.userData.workSteps[count]=ready;
         out.updateMatrix();g.mesh.setMatrixAt(count++,out.matrix);
         if(g.shadow){

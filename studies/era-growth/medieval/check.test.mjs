@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {budgets} from '../budgets.js';
 import {catalog,byId,recipe,serves,DOG,BRIDGE,HALL,DOCK,idFor} from './catalog.js';
 import {generateMedieval,surveyBorough,scheduleConstruction} from './plan.js';
@@ -20,8 +21,10 @@ import {towns} from '../eras.js';
 import {checkTownPlain} from '../plain-check.mjs';
 
 test('the twelve medieval pools meet their own source quotas with loadable GLBs and surveyed paving',()=>{
-  assert.equal(catalog.length,399);assert.equal(byId.size,399);
-  for(const [group,limits] of Object.entries(budgets))assert.equal(catalog.filter(e=>e.group===group).length,limits[1][0]);
+  const original=catalog.filter(a=>!a.harborOnly);
+  assert.equal(original.length,399);assert.equal(byId.size,catalog.length);
+  assert.equal(catalog.filter(a=>a.harborOnly).length,8);
+  for(const [group,limits] of Object.entries(budgets))assert.equal(original.filter(e=>e.group===group).length,limits[1][0]);
   for(const a of catalog.filter(e=>e.model)){
     const url=new URL(towns.medieval.model(a),new URL('../',import.meta.url));assert.ok(existsSync(url),url.pathname);
     assert.ok(a.bounds.length===6&&a.bounds[4]>a.bounds[1],a.id);
@@ -52,7 +55,7 @@ test('100 charters reproduce a buildable town, three open landmark approaches, a
   const areas=[];
   const draws=new Set(),shapes=new Set(),lanes=new Set(),landscapes=new Set(),landmarks=new Set();
   for(const seed of [137,894,2701,0xffffffff,...Array.from({length:96},(_,i)=>Math.imul(i,2654435761)>>>0)]){
-    const p=generateMedieval(seed),lots=constructionLots(p),visible=new Set(),polys=[];
+    const p=generateMedieval(seed,1),lots=constructionLots(p),visible=new Set(),polys=[];
     checkTownPlain(p,byId);
     const survey=surveyBorough(seed),original=survey.elements,area=builtArea(lots)/builtArea(original);
     areas.push(area);
@@ -121,6 +124,57 @@ test('100 charters reproduce a buildable town, three open landmark approaches, a
   assert.equal(landmarks.size,catalog.filter(a=>a.group==='landmark').length);
   assert.equal(shapes.size,4);assert.ok(lanes.size>=3);assert.equal(draws.size,100);assert.equal(landscapes.size,6);
   const p=generateMedieval(894);assert.deepEqual(p,generateMedieval(894));assert.deepEqual(p,JSON.parse(JSON.stringify(p)));
+});
+
+test('old charter blueprints reproduce the archived order, roads, geometry and planting',()=>{
+  const hashes=new Map([
+    [137,'f0f3e68d9101f922cb3b634db72f4312dc125edb85f71ecd4f6dbe4b00e8a48a'],
+    [894,'4eff386c1e7aa32cff47f52042733138ace56bad2763a856acf0aa05bd5dee55'],
+    [2701,'01524628ae3ab43a805a860ce3b06e1ddd824579f79f471e2d6a476323d0abfc'],
+    [2,'eb8586f2247e774d43e62346b6ad8959db3b3859d48b81a990a55e248a89911c'],
+  ]);
+  for(const [seed,expected] of hashes){
+    const charter=towns.medieval.generate(seed,1);
+    assert.equal(createHash('sha256').update(JSON.stringify(charter)).digest('hex'),expected);
+  }
+});
+
+test('working waterfronts occupy real shore and backland and open each door on its construction step',t=>{
+  const traditions=new Set(),combinations=new Set(),banks=new Set();
+  for(const seed of [137,894,2701,2,2140813768,4077198353,84895852,1549107668,...Array.from({length:24},(_,i)=>Math.imul(i,2654435761)>>>0)]){
+    const p=towns.medieval.generate(seed),lots=constructionLots(p),w=p.harborWorks,site=lots.filter(e=>e.harborYard);
+    const frame=withinOverview(p.overview),seen=new Set();
+    assert.equal(lots.length,300);assert.equal(new Set(p.order).size,300);assert.equal(site.length,10);
+    assert.equal(lots[0].asset,DOG);assert.equal(lots[1].group,'home');
+    assert.equal(lots[11].asset,BRIDGE);assert.equal(lots.at(-1).asset,p.kit.landmark[2]);
+    assert.equal(lots.filter(e=>e.group==='home').length,58);
+    assert.deepEqual(new Set(w.lots),new Set(site.map(e=>e.id)));
+    assert.ok(ground(p.terrain,w.quay.x,w.quay.z)<.014);
+    traditions.add(w.name);banks.add(w.side);combinations.add(site.map(e=>e.harborRole).sort().join());
+    for(const e of lots){assert.ok(e.requires.every(key=>seen.has(key)),seed+' '+e.id);seen.add(e.id);}
+    const fixed=lots.filter(e=>e.site==='land'||e.site==='shore'||e.site==='dock').map(e=>[e,footprint(byId.get(e.asset),e,e.scale,e.yaw)]);
+    const slip=site.find(e=>e.harborRole==='slip'),saw=site.find(e=>e.harborRole==='timber');
+    assert.equal(recipe(saw.asset).output,'timber');assert.equal(site.filter(e=>byId.get(e.asset).harborOnly).length,6);
+    for(const e of site){
+      const a=byId.get(e.asset),shape=footprint(a,e,e.scale,e.yaw),d=bankDistance(p.terrain,e.x,e.z);
+      assert.ok(shape.every(q=>bankDistance(p.terrain,q.x,q.z)>.59&&frame(q,p.terrain.quayRise+a.bounds[4])));
+      assert.ok(fixed.every(([other,poly])=>e===other||!polygonsOverlap(shape,poly,.02)),seed+' '+e.id);
+      if(['repair','rope','spar','timber'].includes(e.harborRole))assert.ok(d>=20&&d<=39,seed+' '+e.id+' '+d);
+      if(e===slip){
+        const x=e.x+Math.sin(e.yaw)*a.bounds[5],z=e.z+Math.cos(e.yaw)*a.bounds[5];
+        assert.ok(bankDistance(p.terrain,x,z)<1.76);
+        const first=e.launchWay[0],wet=e.launchWay.slice(-4);
+        assert.ok(Math.hypot(first.x-x,first.z-z)<.02);
+        assert.ok(wet.every(q=>q.y<.014&&ground(p.terrain,q.x,q.z)<.014));
+        assert.ok(Math.hypot(wet[0].x-wet.at(-1).x,wet[0].z-wet.at(-1).z)>1);
+      }
+      const stage=p.order.indexOf(e.id),route=walkingRoute(p,{node:p.campKey,front:p.camp},e,stage);
+      assert.deepEqual(route.at(-1),e.front,seed+' '+e.id+' stage '+stage);
+      assert.ok(!e.requires.includes(undefined));
+    }
+  }
+  assert.equal(traditions.size,4);assert.equal(combinations.size,4);assert.equal(banks.size,2);
+  t.diagnostic('Four shipyard rosters and both working banks verified.');
 });
 
 test('a grain cart loads at the farm and unloads at the actual mill, and a barge trades only at built berths',()=>{
@@ -218,8 +272,8 @@ test('a junction occupies one surface at every build stage and both travel direc
     const coordinates=new Set();
     for(let i=0;i<pos.count;i++)coordinates.add(pos.getX(i)+'/'+pos.getZ(i));
     assert.equal(coordinates.size,pos.count);
-    assert.equal(mesh.userData.pickLot({point:{x:0,z:z+3}})?.id,lots.length===2?'alley':undefined);
-    assert.equal(mesh.userData.pickLot({point:{x:-2,z}})?.id,'main');
+    assert.equal(mesh.userData.roadAt(0,z+3)<.03,lots.length===2);
+    assert.ok(mesh.userData.roadAt(-2,z)<.03);
     assert.ok(mesh.geometry.attributes.finish.array.every(Number.isFinite));
     mesh.geometry.dispose();mesh.material.dispose();
   }

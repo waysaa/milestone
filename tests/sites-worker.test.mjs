@@ -73,7 +73,7 @@ test("ships the era viewer and its five scenes from the default entry", async ()
   assert.match(home, /href="\/studies\/creek-hamlet\/index\.html"/);
   const viewer = new URL("studies/creek-hamlet/", client);
   for (const file of [
-    "index.html", "settlement.html", "source/era-shell.js",
+    "index.html", "settlement.html", "source/era-shell.js", "source/era-evolution.js", "source/era-hud.css",
     "sailing/index.html", "industrial/index.html", "modern/index.html",
   ]) {
     await access(new URL(file, viewer));

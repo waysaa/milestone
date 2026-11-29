@@ -86,7 +86,7 @@ def additions():
         ('works_hall','铁厂锯齿顶机修车间',WORKS,[(-28,5)],saw_hall,'拱窗砖墙上方的五跨锯齿采光顶朝同一方向开窗。'),
         ('gasholder','伸缩式煤气柜',WORKS,[(-57,19)],lambda m:gas_holder(m,0,0),'套筒储气罐沿外部环形导架升降。'),
         ('blast_furnace','铆接高炉',WORKS,[(4,9,0,0,1),(17,14,0,0,.88)],lambda m:furnace(m,0,0),'炉腹风口、三圈检修台与顶部煤气管共同组成炼铁高炉。'),
-        ('skip_lift','高炉斜桥料车轨',WORKS,[(4,9),(17,14)],lambda m:skip_lift(m,0,0),'双轨斜桥把装料小车送向炉顶。'),
+        ('skip_lift','高炉斜桥料车轨',WORKS,[(4,9),(17,14)],lambda m:skip_lift(m,0,0,working=True),'双轨斜桥把装料小车送向炉顶。'),
         ('boiler_island','西锅炉间',WORKS,[(-31,20)],lambda m:hall(m,0,0,25,9.5,5.2),'锅炉楼处在两根砖烟囱前方，屋脊设通风采光带。'),
         ('boiler_stack','铁厂主砖烟囱',WORKS,[(-41,25.5)],lambda m:chimney(m,0,0,31,1.6),'加厚的基脚、收分筒身与冠口铁箍可分别查看。'),
         ('coal_bunker','高架筛煤储斗',WEST,[(-133.8,3.8)],coal_tip,'斜桥上端接高架料斗，筛过的煤从下部出料。'),

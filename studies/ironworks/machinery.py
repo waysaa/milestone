@@ -27,11 +27,11 @@ def steam_engine(m):
     for y in (-.58,.58):m.beam((-.7,y,.45),(0,y,3.79),.38,'teal')
     m.tube((-2.74,0,.52),(-2.74,0,2.60),.78,'teal')
     for z in (.55,2.48):m.lathe(-2.74,0,[(z,.88),(z+.16,.88)],'iron')
-    m.beam((-2.75,0,3.59),(2.59,0,3.9),.37,'iron',.47)
-    m.beam((-2.74,0,2.6),(-2.74,0,3.64),.14,'steel')
+    m.joint('walkingBeam',(0,0,3.75),lambda q:q.beam((-2.74,0,-.16),(2.51,0,.15),.37,'iron',.47))
+    m.joint('beamPiston',(-2.74,0,2.55),lambda q:q.beam((0,0,0),(0,0,1),.14,'steel'))
     m.joint('flywheel',(2.47,-.91,1.96),lambda q:fly(q,1.44))
     m.tube((2.47,-1.34,1.96),(2.47,1.10,1.96),.18,'iron')
-    m.beam((2.51,0,3.9),(2.49,0,1.93),.16,'steel')
+    m.joint('crankRod',(2.47,0,1.96),lambda q:q.beam((0,0,0),(0,0,1),.16,'steel'))
 
 
 def converter(m):
@@ -85,14 +85,14 @@ def tool(m,kind):
             m.tube((-l*.31,0,1.63),(l*.29,0,1.63),.22,'steel')
             m.box(.20,-.06,1.31,.61,1.34,.37,'iron')
             m.joint('flywheel',(-l*.34,-.71,1.56),lambda q:fly(q,.38))
-            if kind=='planer':m.box(0,0,2.19,1.13,1.97,.46,'bottle')
-            if kind=='shaper':m.box(0,0,1.88,1.62,.51,.38,'oxide')
+            if kind=='planer':m.joint('planerSlide',(0,0,2.19),lambda q:q.box(0,0,0,1.13,1.97,.46,'bottle'))
+            if kind=='shaper':m.joint('planerSlide',(0,0,1.88),lambda q:q.box(0,0,0,1.62,.51,.38,'oxide'))
         elif kind in ('drill','press','saw'):
             m.lathe(-.54,.31,[(1.09,.19),(2.94,.19)],'iron')
             m.box(-.05,.25,2.82,1.48,.55,.32,'teal')
             if kind=='saw':m.joint('flywheel',(.42,-.04,1.47),lambda q:fly(q,.70,'steel'))
             else:
-                m.tube((.44,.25,2.83),(.44,.25,1.5),.11 if kind=='drill' else .26,'steel')
+                m.joint('quill',(.44,.25,2.83),lambda q:q.tube((0,0,0),(0,0,-1.33),.11 if kind=='drill' else .26,'steel'))
                 m.box(.44,.2,1.19,.97,.91,.13,'iron')
             m.joint('flywheel',(-.54,-.26,2.72),lambda q:fly(q,.43))
         else:
@@ -101,7 +101,12 @@ def tool(m,kind):
             for i in range(9):
                 x=(i-4)*l*.095
                 if kind=='loom':m.beam((x,-.60,1.43),(x,.65,2.49),.055,'linen')
-                else:m.lathe(x,0,[(1.17,.14),(1.85,.14),(2,.11)],'linen',10)
+                else:
+                    def bobbin(q):
+                        q.lathe(0,0,[(0,.14),(.68,.14),(.83,.11)],'linen',10)
+                        q.beam((.135,0,.04),(.139,.02,.64),.028,'wood')
+                    m.joint('bobbin',(x,0,1.17),bobbin)
+            if kind=='loom':m.joint('shuttle',(0,.03,1.91),lambda q:q.box(0,0,0,.55,.18,.12,'wood'))
             for y in (-.66,.66):m.beam((-l/2,y,2.45),(l/2,y,2.45),.13,'wood')
             m.joint('flywheel',(-l*.40,-.82,1.49),lambda q:fly(q,.54))
     else:raise ValueError(kind)

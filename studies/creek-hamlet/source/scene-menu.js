@@ -4,6 +4,18 @@ export function sceneVisit(seed) {
   return visit && (seed == null || visit.seed === Number(seed)) ? visit : null;
 }
 
+export function sceneParked() {
+  return window.frameElement?.dataset.parked === 'true';
+}
+
+export function scenePainted() {
+  const frame = window.frameElement;
+  const token = frame?.eraPaintToken;
+  if (token == null) return;
+  frame.eraPaintToken = null;
+  parent.postMessage({type: 'era-painted', token}, location.origin);
+}
+
 export function connectSceneMenu(read, act, clockState) {
   const origin = location.origin;
   let focusedStep = null;
@@ -39,6 +51,12 @@ export function connectSceneMenu(read, act, clockState) {
     if (event.source !== parent || event.origin !== origin || event.data?.type !== 'era-menu-command') return;
     const {action, value} = event.data;
     actionQueue = actionQueue.then(async () => {
+      if (action === 'present') {
+        if (value.finale) await act('finale', value.settle);
+        if (frame) frame.eraPaintToken = value.token;
+        return;
+      }
+      if (action === 'view' && !read().views?.some(([id,,disabled]) => id === value && !disabled)) return;
       if (action !== 'hour' && action !== 'workState') focusedStep = action === 'milestone' ? Number(value) : null;
       await act(action, value);
       sync();

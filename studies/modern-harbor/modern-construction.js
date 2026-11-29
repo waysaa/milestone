@@ -1,8 +1,12 @@
+import {lotMeshes} from './lot-meshes.js';
 import * as T from 'three';
+import {feederRoute,containerService} from './container-service.js';
 import {CityMeshes,generator} from './mesh.js';
 import {contains} from './coastal-survey.js';
 import {boroughGround,gateAccess} from './borough-paving.js';
 import {coastalLandscape} from './coastal-relief.js';
+import {cityLandmark,landmarkBridge} from './city-landmark-models.js';
+import {landmarkDesigns} from './city-landmark-plan.js';
 import {towerNames} from './metropolitan-districts.js';
 import {buildTower} from './tower-families.js';
 import * as civic from './civic.js';
@@ -22,7 +26,7 @@ import {roads,tunnelPortals,countryside,airport,airportPavement,passengerStation
 import {highwayHeight,highway,railway} from './regional-routes.js';
 import {constructionStreets,paveStreets} from './construction-streets.js';
 
-function building(mesh,mats,lot){
+function building(mesh,mats,lot,entrance=mesh){
   const {block:b,dx,dz,variant:v}=lot,kind=lot.design??lot.kind;let m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
   const railSide=b.region==='island'&&b.j===1;
   let x=b.x+dx,z=b.z+dz+(railSide?4.7:0),w=b.w-7,d=b.d-7;
@@ -39,7 +43,7 @@ function building(mesh,mats,lot){
       const shop=kind==='retail',scale=Math.min(1.6,plot.width/(shop?8.6:10.8),plot.depth/(shop?11:13.6));
       const depth=(shop?5.8:6.40)*scale;
       const offset=plot.depth/2-depth-.85;
-      const street=transformedMeshes(mesh,frame);
+      const street=transformedMeshes(entrance,frame);
       const apron=shop?Math.min(plot.depth,9.5*scale):Math.min(plot.depth,8.7*scale);
       street.box(0,.18,plot.depth/2-apron/2,plot.width-.15,.36,apron,'#c6bba8');
       const foot=frame.clone().multiply(new T.Matrix4().makeTranslation(0,0,offset));
@@ -51,7 +55,7 @@ function building(mesh,mats,lot){
     }
     if(gate){
       const p=new T.Vector3(gate[0],0,gate[1]).applyMatrix4(frame);
-      if(lot.plot)gateAccess(mesh,b,lot,[p.x,p.z]);
+      if(lot.plot)gateAccess(entrance,b,lot,[p.x,p.z]);
       return [p.x,p.z];
     }
     return;
@@ -67,8 +71,9 @@ function building(mesh,mats,lot){
       const finish=kind==='market'?'#bc9979':kind==='school'||kind==='greenhouse'?'#c4b697':'#c1b9ab';
       // Public paving supports the doors, stalls and ground-floor glazing.
       // The strip of stone at the road and the planted corners frame the entry.
-      m.box(0,.225,(front+rear)/2,wide,.45,front-rear,finish);
-      m.box(0,.245,front-.72,wide,.49,1.42,'#d1c9b9');
+      const paving=transformedMeshes(entrance,frame);
+      paving.box(0,.225,(front+rear)/2,wide,.45,front-rear,finish);
+      paving.box(0,.245,front-.72,wide,.49,1.42,'#d1c9b9');
       if(tower){
         for(const side of [-1,1]){
           m.box(side*(wide/2-1.2),.66,front-1.9,1.55,.42,2.14,'#a7a391');
@@ -76,8 +81,8 @@ function building(mesh,mats,lot){
         }
       }
     }
-    const entrance=new T.Vector3(0,0,d/2).applyMatrix4(frame);
-    gateAccess(mesh,b,lot,[entrance.x,entrance.z]);
+    const gate=new T.Vector3(0,0,d/2).applyMatrix4(frame);
+    gateAccess(entrance,b,lot,[gate.x,gate.z]);
   }
   if(Object.hasOwn(towerNames,kind)){buildTower(m,mats,x,z,kind,v);return;}
   if(['gallery','science','library','greenhouse','school','market'].includes(kind)){civic[kind](m,mats,x,z);return;}
@@ -110,22 +115,26 @@ function building(mesh,mats,lot){
   }
 }
 
+function meshBounds(source){
+  const extent=new T.Box3(),box=new T.Box3();
+  for(const [geometry,list] of source.batches){
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    for(const [matrix] of list)extent.union(box.copy(geometry.boundingBox).applyMatrix4(matrix));
+  }
+  for(const list of source.surfaces.values())for(const geometry of list){
+    geometry.computeBoundingBox();extent.union(geometry.boundingBox);
+  }
+  return extent;
+}
 // Store every physical part in construction order within its usual material
 // batch. Viewing another stage only changes draw counts and ranges.
-function bindStages(scene,buckets,plan){
+function bindStages(scene,buckets,plan,objects){
   const city=new CityMeshes(),when=new WeakMap(),changes=[];
-  const bounds=new Map(),targets=[],box=new T.Box3();
+  const bounds=new Map(),targets=[];
   for(const [step,source] of buckets.entries()){
     if(!source)continue;
     if(step&&!plan.lots[step].block){
-      const extent=new T.Box3();
-      for(const [geometry,list] of source.batches){
-        if(!geometry.boundingBox)geometry.computeBoundingBox();
-        for(const [matrix] of list)extent.union(box.copy(geometry.boundingBox).applyMatrix4(matrix));
-      }
-      for(const list of source.surfaces.values())for(const geometry of list){
-        geometry.computeBoundingBox();extent.union(geometry.boundingBox);
-      }
+      const extent=meshBounds(source);
       if(!extent.isEmpty())bounds.set(step,extent);
     }
     for(const [from,to] of [[source.batches,city.batches],[source.surfaces,city.surfaces]]){
@@ -138,6 +147,7 @@ function bindStages(scene,buckets,plan){
     }
   }
   city.finish(scene,(mesh,chunk)=>{
+    objects.bind(mesh,chunk);
     const ranges=[];let count=0;
     for(const item of chunk){
       count+=mesh.isInstancedMesh?1:(item.index?.count??item.attributes.position.count);
@@ -146,13 +156,18 @@ function bindStages(scene,buckets,plan){
       else ranges.push({step,count});
     }
     if(mesh.isInstancedMesh)mesh.computeBoundingSphere();
-    if(ranges.some(r=>r.step>0)){
-      mesh.userData.stepAtHit=hit=>{
-        const slot=mesh.isInstancedMesh?hit.instanceId:hit.faceIndex*3;
-        return ranges.find(r=>r.count>slot)?.step;
-      };
-      targets.push(mesh);
+    const owners=[];let end=0;
+    for(const item of chunk){
+      end+=mesh.isInstancedMesh?1:(item.index?.count??item.attributes.position.count);
+      const step=plan.stage.get(objects.ownerOf(item));
+      if(owners.length&&owners.at(-1).step===step)owners.at(-1).end=end;
+      else owners.push({step,end});
     }
+    mesh.userData.stepAtHit=hit=>{
+      const slot=mesh.isInstancedMesh?hit.instanceId:hit.faceIndex*3;
+      return owners.find(range=>range.end>slot)?.step;
+    };
+    targets.push(mesh);
     changes.push({mesh,ranges});
   });
   function show(step){
@@ -196,14 +211,17 @@ export function constructModern(scene,mats,plan,traffic){
     if(!Number.isInteger(step))throw new Error('Missing construction step');
     return buckets[step]??=new CityMeshes();
   };
+  const objects=lotMeshes();
   const stage=id=>plan.stage.get(id),part=id=>at(stage(id)),nature=at(0);
+  const owned=id=>objects.packet(part(id),id);
+  const drive=part;
   const random=generator(plan.seed^0x3645);
   coastalLandscape(nature,plan,random);
-  countryside(nature,mats,x=>part('farm-'+x),random,(x,z)=>contains(plan.shores[0],x,z));
-  district.lakePark(nature,part('lake-bridge'),part('lake-pier'));
-  resortShore(nature,(id,i)=>id==='boardwalk'?part('kiosk-1'):part(id==='kayaks'?id:id+'-'+i),plan.marina);
+  countryside(nature,mats,x=>owned('farm-'+x),random,(x,z)=>contains(plan.shores[0],x,z));
+  district.lakePark(nature,owned('lake-bridge'),owned('lake-pier'));
+  resortShore(nature,(id,i)=>id==='boardwalk'?part('kiosk-1'):owned(id==='kayaks'?id:id+'-'+i),plan.marina);
   westernStreets(part('bridge-west'));
-  for(let i=0;i<8;i++)landingHouse(part('west-house-'+i),i);
+  for(let i=0;i<8;i++)landingHouse(owned('west-house-'+i),i);
   for(const b of plan.blocks){
     if(b.region==='port'||b.region==='south'&&civicSites.has(b.i+','+b.j))continue;
     const mesh=at(b.step),m=b.region==='south'?blockMeshes(mesh,b.x,b.z):mesh;
@@ -212,20 +230,31 @@ export function constructModern(scene,mats,plan,traffic){
     const railSide=b.region==='island'&&b.j===1,depth=b.d-6.8-(railSide?6:0),z=b.z+(railSide?3:0);
     m.ground(b.x,.15,z,b.w-5.6,.30,depth+.9,'#d5cbb6');
     m.ground(b.x,.33,z,b.w-6.7,.09,depth,'#a9b78b');
-    if(!railSide)tree(m,b.x+b.w*.34,z+depth*.41,.60,.35);
+    if(!railSide&&!plan.landmarks?.some(l=>l.block===b))tree(m,b.x+b.w*.34,z+depth*.41,.60,.35);
   }
+  const iconBounds=new Map();
   let founderGate;
   for(const [step,lot] of plan.lots.entries()){
-    if(lot.block){
-      const gate=building(at(step),mats,lot);
+    if(landmarkDesigns[lot.design]){
+      const mesh=owned(lot.id);
+      if(lot.constructionKind==='bridge')landmarkBridge(mesh,lot.worldSite.x,lot.design);
+      else cityLandmark(mesh,lot,drive(lot.id));
+      const bounds=meshBounds(mesh);
+      if(lot.constructionKind==='bridge'){
+        const {x}=lot.worldSite;
+        bounds.expandByPoint(new T.Vector3(x-2.65,0,88)).expandByPoint(new T.Vector3(x+2.65,.5,152));
+      }
+      iconBounds.set(lot.id,bounds);
+    }else if(lot.block){
+      const gate=building(owned(lot.id),mats,lot,drive(lot.id));
       if(step===1){
         founderGate=gate;
         const [x,z]=gate,street=lot.block.x-lot.block.w/2;
-        at(step).beam(new T.Vector3(x,.40,z),new T.Vector3(street+1.12,.148,z),.075,'#c6baa0',1.15);
+        drive(lot.id).beam(new T.Vector3(x,.40,z),new T.Vector3(street+1.12,.148,z),.075,'#c6baa0',1.15);
       }
     }
     if(lot.islet){
-      const {x,z,rz}=lot.islet,mesh=at(step);
+      const {x,z,rz}=lot.islet,mesh=owned(lot.id);
       if(lot.id.startsWith('islet-pier')){
         mesh.box(x,.20,z+rz,2.2,.45,rz*.65,'#ad9373');
         for(const side of [-1,1])mesh.column(x+side*.82,-.42,z+rz*1.23,.13,1.62,'#826f5f');
@@ -234,10 +263,10 @@ export function constructModern(scene,mats,plan,traffic){
       }else district.tiledVilla(mesh,mats,x,z+rz*.55,4.5,4.5,3,2);
     }
     if(lot.site){
-      const {x,z,yaw,side,width,depth}=lot.site,m=at(step);
+      const {x,z,yaw,side,width,depth}=lot.site,m=owned(lot.id);
       const angle=yaw-Math.PI/2+(side>0?Math.PI:0);
       const frame=new T.Matrix4().makeRotationY(angle).setPosition(x,.40,z);
-      m.box(x,.19,z,width,.39,depth,'#abb98d',angle);
+      part(lot.id).box(x,.19,z,width,.39,depth,'#abb98d',angle);
       if(lot.kind==='midrise'){
         const local=transformedMeshes(m,frame);
         district.midrise(local,mats,0,0,8,6.5,6+lot.variant%3,lot.variant);
@@ -247,37 +276,41 @@ export function constructModern(scene,mats,plan,traffic){
   for(const site of plan.approaches)if(site.treeOnly)tree(nature,site.x,site.z,.63);
   paveStreets(streets,at,founderGate);
   roads(nature,path=>at(streets.regional.get(path)),x=>{
-    if(highwayHeight(x)>.36)return part(x<0?'overpass-west':'overpass-east');
+    if(highwayHeight(x)>.36)return owned(x<0?'overpass-west':'overpass-east');
     return part('station');
   },plan.routeLimit);
-  artery(nature,key=>key==='island'?null:part('bridge-'+key));
+  artery(nature,key=>key==='island'?null:owned('bridge-'+key));
   const cycleStep=stage('pier-south');
   southConnections(nature,(type,x)=>{
-    if(type==='bridge')return part(x===-82?'bridge-south':'bridge-south-east');
+    if(type==='bridge')return owned(x===-82?'bridge-south':'bridge-south-east');
     if(type==='cycle')return at(cycleStep);
-    return part(x===36?'pier-south':'pier-north');
+    return owned(x===36?'pier-south':'pier-north');
   });
   if(plan.passages.length){
-    const m=part('islet-terminal');m.box(285,.28,-62,16,.60,3.7,'#c3ab88');
+    const m=owned('islet-terminal');m.box(285,.28,-62,16,.60,3.7,'#c3ab88');
     for(const x of [280,286,292])for(const side of [-1,1])m.column(x,-.35,-62+side*1.45,.19,1.52,'#91816c');
     m.box(274.5,.14,-62,8.5,.28,3.5,'#b7ae99');
   }
-  metro(part('metro'),s=>part('metro-'+stops.indexOf(s)));
-  containerQuay(part('quay'),i=>part('crane-'+i));tracks(part('station'),plan.routeLimit);passengerStation(part('station'),mats);railYard(part('yard'));
+  metro(part('metro'),s=>owned('metro-'+stops.indexOf(s)));
+  containerQuay(owned('quay'),i=>owned('crane-'+i),true);tracks(part('station'),plan.routeLimit);passengerStation(owned('station'),mats);railYard(owned('yard'));
   if(Number.isFinite(plan.routeLimit)){
     tunnelPortals(part('station'),railway,plan.routeLimit,7);tunnelPortals(part('station'),highway,plan.routeLimit,10);
   }
-  airportPavement(part('runway'));airport(part('airport'),mats,false);airfieldEquipment(part('fuel'));
-  for(const [i,s] of traffic.busStops.entries())busShelters(part('bus-'+i),[s]);
+  airportPavement(part('runway'));airport(owned('airport'),mats,false);airfieldEquipment(owned('fuel'));
+  for(const [i,s] of traffic.busStops.entries())busShelters(owned('bus-'+i),[s]);
   const signalStep=n=>Math.max(...n.out.map(streets.edgeStep));
   traffic.signals.sort((a,b)=>signalStep(a)-signalStep(b));
   for(const node of traffic.signals)signalPosts(at(signalStep(node)),[node]);
   const wheel=new T.Group();scene.add(wheel);
-  const turnWheel=promenadeWheel(part('wheel'),wheel);
+  const turnWheel=plan.stage.has('wheel')?promenadeWheel(owned('wheel'),wheel):()=>{};
   const lightStreets=streetlights(nature,scene,null,{at,stage,...streets});
-  const {show,bounds,targets,assembly}=bindStages(scene,buckets,plan);
-  wheel.userData.stepAtHit=()=>stage('wheel');targets.push(wheel);
-  return {streets,bounds,targets,assembly,signalStep,cycleStep,turnWheel,lightStreets,founderGate,show(step){
+  objects.collect();
+  const {show,bounds,targets,assembly}=bindStages(scene,buckets,plan,objects);
+  if(plan.stage.has('wheel'))iconBounds.set('wheel',new T.Box3().setFromObject(wheel).expandByPoint(new T.Vector3(103,.55,76)));
+  wheel.userData.stepAtHit=()=>stage('wheel');if(plan.stage.has('wheel'))targets.push(wheel);
+  const feederAt=feederRoute(plan.geography.phase),handling=containerService(scene,stage,feederAt);
+  targets.push(...handling.targets);
+  return {objects,streets,bounds,iconBounds,targets,assembly,signalStep,cycleStep,feederAt,animate(time,visible){turnWheel(time);handling.update(time,visible);},lightStreets,founderGate,show(step){
     show(step);wheel.visible=step>=stage('wheel');lightStreets.stage(step);
   }};
 }

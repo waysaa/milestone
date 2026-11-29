@@ -3,11 +3,11 @@ import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,Raycaster,Vector3} from 'three';
+import {BufferGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial,DoubleSide,Raycaster,Vector3,Group} from 'three';
 import {mainlandSurface,placeMainlandTrees,waterfrontGround} from './coastal-terrain.js';
-import {streetProjection} from './seed-shore.js';
+import {streetProjection,placePortModel} from './seed-shore.js';
 import {islandRadius} from './coastal-geography.js';
-import {voyage} from './sea-traffic.js';
+import {voyage,crewedFleet} from './sea-traffic.js';
 import {surveyHarbor,harborConstruction,nextHarborSeed} from './harbor-plan.js';
 
 const read=name=>readFileSync(new URL(name,import.meta.url));
@@ -37,6 +37,38 @@ test('the 200 distinct catalog types resolve to independently placed textured me
   }
   assert.equal(meshes.size,200);
 });
+test('street figures and deck crew face the way their exported models actually move',()=>{
+  const models=new Group(),hull=new Mesh(new BufferGeometry(),new MeshBasicMaterial());
+  for(const r of items.filter(r=>r.clothes)){
+    const name='port_'+String(r.id).padStart(3,'0'),node=document.nodes.find(n=>n.name===name);
+    const mesh=new Mesh(new BufferGeometry(),new MeshBasicMaterial());mesh.name=name;
+    mesh.quaternion.fromArray(node.rotation??[0,0,0,1]);placePortModel(mesh,r);models.add(mesh);
+    for(const walker of [mesh,mesh.clone(false)])for(const yaw of [-2.8,-1.2,0,.6,2.6]){
+      walker.rotation.y=yaw;
+      assert.ok(walker.getWorldDirection(new Vector3()).dot(new Vector3(Math.sin(yaw),0,Math.cos(yaw)))>.9999,name);
+    }
+  }
+  const ship=items.find(r=>r.hull&&!r.route&&r.length>=14&&r.crew.length>=3);
+  hull.geometry.setIndex([0,1,2]);hull.geometry.setAttribute('_pose',new Float32BufferAttribute([0,0,0],1));
+  placePortModel(hull,ship);
+  const crew=crewedFleet(ship,hull,new Group(),models);
+  const sailor=hull.children[2],last=new Vector3(),nose=new Vector3();
+  let steps=0,turns=0,previousDirection=0;
+  for(let i=0;i<800;i++){
+    const t=i*.06;hull.rotation.y=t*.7;hull.rotation.z=.06*Math.sin(t);
+    crew.tick(t,13);
+    const dx=sailor.position.x-last.x;last.copy(sailor.position);
+    if(i===0||Math.abs(dx)<.0001)continue;
+    const direction=Math.sign(dx);
+    if(previousDirection&&direction!==previousDirection)turns++;
+    previousDirection=direction;
+    const point=sailor.localToWorld(nose.set(0,0,1));
+    hull.worldToLocal(point).sub(sailor.position).normalize();
+    assert.ok(direction*nose.x>.95,'face along the deck with each moving step');steps++;
+  }
+  assert.ok(turns>=4&&steps>500);
+});
+
 test('the register balances ships, buildings, people and street uses across six districts',()=>{
   const groups=Object.fromEntries(Object.entries(Object.groupBy(items,r=>r.group)).map(([k,rows])=>[k,rows.length]));
   assert.deepEqual(groups,{'战船':9,'货船':12,'客船':9,'作业船':10,'建筑':60,'人物':24,'街具':36,'物产与植被':24,'港工':16});
@@ -77,6 +109,14 @@ test(label+' all seven scheduled services clear the anchored fleet',()=>{
   assert.equal(new Set(moving.map(r=>r.service)).size,7);
   for(const r of moving){
     const trip=voyage(r);
+    if(seed!==null){
+      assert.ok(r.dwell>=(r.berthWard==null?18:25),r.name+' leaves the anchorage too early');
+      const a=new Vector3(),b=new Vector3(),direction=new Vector3();
+      for(const [leg,start,end] of [[trip.out,0,2],[trip.back,trip.back.duration-2,trip.back.duration]]){
+        leg.sample(start,a,direction);leg.sample(end,b,direction);
+        assert.ok(a.distanceTo(b)<r.length*.20,r.name+' surges alongside the berth');
+      }
+    }
     for(const {curve} of [trip.out,trip.back])for(let k=0;k<640;k++){
       const p=curve.getPointAt(k/640);
       for(const other of fleet.filter(v=>!v.route)){
@@ -159,14 +199,14 @@ test('articulated figures and crews survive the compressed export; mainland meet
   assert.ok(bounds.min[2]<-900&&bounds.min[0]<-900&&bounds.max[0]>900);
   assert.ok(!document.nodes.some(n=>n.name==='Outer_islets'));
 });
-test('day rollover, automatic seasons and weather, and a manual time jump use the medieval cadence',async()=>{
+test('the harbor shares the thirty-day seasons, daily weather and time previews',async()=>{
   const {portCalendar,jumpTo}=await import('./climate.js');
   const state={env:0,offset:0,weather:'auto',season:'auto'};
-  assert.equal(portCalendar(state).hour,10.3);state.env=370;
-  assert.equal(portCalendar(state).season,1);assert.equal(portCalendar(state).weather,2);
+  assert.equal(portCalendar(state).hour,10.3);state.env=30*700;
+  assert.equal(portCalendar(state).season,1);assert.equal(portCalendar(state).weather,0);
   jumpTo(state,18);assert.ok(Math.abs(portCalendar(state).hour-18)<.00001);
-  state.season='3';state.weather='0';state.env+=700;
-  assert.equal(portCalendar(state).season,3);assert.equal(portCalendar(state).weather,0);
+  state.season='3';state.weather='6';state.env+=700;
+  assert.equal(portCalendar(state).season,3);assert.equal(portCalendar(state).weather,6);
   assert.ok(Math.abs(portCalendar(state).hour-18)<.00001);
 });
 
@@ -183,12 +223,18 @@ test('the quay handcart and passenger make a continuous round trip between ship 
     const grid={path:(a,b)=>[place(row.ward,...a,1.493),place(row.ward,...b,1.493)]};
     const {out:{curve},period}=voyage(row);
     const update=berthService(row,ship,world,model,curve,period,grid,place,items);
-    const subject=world.children[0],previous=new Vector3();
+    const subject=world.children[0],porter=world.children.find(o=>o.name==='port_104'),previous=new Vector3();
+    const lastPorter=new Vector3(),forward=new Vector3(),delta=new Vector3();
     ship.position.copy(curve.getPointAt(0));ship.rotation.y=row.berthHeading*Math.PI/180;
-    update(0,row.dwell,0);const deck=subject.position.clone();previous.copy(deck);
+    update(0,row.dwell,0);const deck=subject.position.clone();previous.copy(deck);if(porter)lastPorter.copy(porter.position);
     let furthest=0;
     for(let t=.05;t<period;t+=.05){
       update(t,row.dwell,0);assert.ok(subject.position.distanceTo(previous)<.25,row.name+' jumped');
+      if(porter){
+        delta.subVectors(porter.position,lastPorter);lastPorter.copy(porter.position);delta.y=0;
+        assert.ok(delta.length()<.25,'porter stays on foot through bends and reversals');
+        if(delta.length()>.0001)assert.ok(porter.getWorldDirection(forward).dot(delta.normalize())>.95);
+      }
       furthest=Math.max(furthest,subject.position.distanceTo(deck));previous.copy(subject.position);
     }
     assert.ok(furthest>8,row.name+' reached its street');
@@ -539,4 +585,210 @@ test('seeded cape slopes and ward backs have upward-facing dry ground',()=>{
     }
     quay.material.dispose();
   }
+});
+
+test('the earlier formal plan retains its original construction order, addresses and flagship',async()=>{
+  const {createHash}=await import('node:crypto');
+  const legacy=[
+    [0,'b31c7234b544b3d07258061343111cbd471d0c52e23c7593d95f3dea2fe4a4dc'],
+    [137,'fce55fb614df65ba98688e2592dd7747c3e56909c1e08e05ff79dae0069ede58'],
+    [894,'b206889e114a7bae00db3be5767ea4ce0459afd4d5b82d723398a02b9c9f4125'],
+  ];
+  for(const [seed,fingerprint] of legacy){
+    const port=surveyHarbor({items,wards},seed,1),lots=harborConstruction(port,seed);
+    assert.equal(createHash('sha256').update(JSON.stringify(lots)).digest('hex'),fingerprint);
+    assert.equal(port.terminals.waterfronts,undefined);
+  }
+});
+
+test('one hundred ports survey four working waterfronts, occupied berths and closed freight chains',()=>{
+  const pool=new Set(),primaries=new Set();
+  for(let i=0;i<100;i++){
+    const seed=(i*2654435761)>>>0,port=surveyHarbor({items,wards},seed);
+    const lots=harborConstruction(port,seed),terminals=port.terminals;
+    const steps=new Map(lots.flatMap((lot,step)=>lot.members.map(id=>[id,step])));
+    const all=terminals.waterfronts.flatMap(front=>front.stations);
+    assert.ok(lots.length>=380&&lots.length<=420);
+    assert.equal(lots.at(-1).members[0],1);
+    assert.equal(steps.size,lots.reduce((n,l)=>n+l.members.length,0));
+    assert.equal(all.length,16);
+    const primary=terminals.waterfronts.find(f=>f.primary);primaries.add(primary.key);
+    assert.equal(primary.stations.length,6);
+    assert.equal(primary.key,{spars:'shipyard',bales:'exchange',casks:'fleet'}[terminals.docks[0].freight]);
+    assert.deepEqual(terminals.waterfronts.map(f=>f.stations.length).sort(),[3,3,4,6]);
+    assert.ok(primary.stations.filter(s=>s.craft.length>13).length>=3);
+    assert.ok(all.filter(s=>s.branch>0).length>=8);
+    assert.ok(Math.max(...all.map(s=>s.branch))>=2);
+    const city=[...port.items.filter(r=>r.plan||r.mooring),...terminals.buildings];
+    const span=axis=>Math.max(...city.map(r=>r.position[axis]))-Math.min(...city.map(r=>r.position[axis]));
+    assert.ok(span(0)/span(2)<2.65,'the working port fills the depth of both coves '+seed);
+    const depths=all.map(s=>s.coastalRoot.local(...s.at(0,0))[1]+s.coastalRoot.reach);
+    assert.ok(depths.some(d=>d<24)&&depths.some(d=>d>=24&&d<62)&&depths.some(d=>d>=62),'inner, middle and outer docks '+seed);
+    for(const front of terminals.waterfronts){
+      const models=new Set(front.stations.flatMap(s=>s.rows.map(r=>r.frontModel)));
+      assert.ok(models.size>=8);
+      for(const key of models)pool.add(key);
+    }
+    for(const s of all){
+      assert.ok(s.main.landward);
+      if(!s.parent)assert.ok(s.landRows.length>=4);
+      for(const r of s.rows){
+        const step=steps.get(r.id),lot=lots[step];
+        assert.ok(r.requires.every(id=>steps.get(id)<step),r.name);
+        assert.equal(lot.name,r.name);assert.equal(lot.constructionKind,r.constructionKind);
+        assert.deepEqual([lot.x,lot.z],[r.position[0],r.position[2]]);
+        assert.ok(r.size?.every(d=>Number.isFinite(d)&&d>0),r.frontModel);
+        assert.ok(!['home','residential'].includes(r.constructionKind));
+      }
+      const hull=s.craft,[u,v]=s.local(hull.position[0],hull.position[2]);
+      for(const longitudinal of [-.50,0,.52])for(const lateral of [-.5,.5]){
+        const [x,z]=s.at(u+hull.length*longitudinal,v+hull.beam*lateral);
+        assert.ok(z>terminals.coast(x),hull.name);
+        assert.ok(port.islands.every(island=>islandRadius(island,x,z,0)>1),hull.name);
+      }
+    }
+  }
+  assert.equal(primaries.size,3);assert.ok(pool.size>=90);
+});
+
+test('waterfront approaches have one exposed surface along the boards and through each bend',async()=>{
+  const {waterfrontModel}=await import('./waterfront-models.js');
+  const access=[[-5.8,-4.8],[-5.8,-15],[7.5,-24],[7.5,-34]];
+  const ray=new Raycaster(),down=new Vector3(0,-1,0);
+  for(const frontModel of ['slipQuay','supplyQuay','exchangeQuay','fleetQuay']){
+    const mesh=waterfrontModel({frontModel,access});
+    for(let k=1;k<access.length;k++){
+      const [x,z]=access[k-1],[u,v]=access[k],len=Math.hypot(u-x,v-z);
+      for(const f of [.013,.14,.43,.77,.985])for(const side of [-.35,.19]){
+        ray.set(new Vector3(x+(u-x)*f+side*(v-z)/len,5,z+(v-z)*f-side*(u-x)/len),down);
+        const hits=ray.intersectObject(mesh,false);
+        assert.ok(hits.length&&hits[0].point.y>1.2,`${frontModel} gap in span ${k}`);
+        if(hits.length>1)assert.ok(hits[0].distance+.012<hits[1].distance,`${frontModel} competing deck faces in span ${k}`);
+      }
+    }
+    mesh.geometry.dispose();
+  }
+});
+
+test('merchant and naval approach bends and apron thresholds have one wearing surface',async()=>{
+  const {dockModel}=await import('./dock-models.js');
+  const ray=new Raycaster(),down=new Vector3(0,-1,0);
+  let onApron=0,onTrestle=0;
+  for(const seed of [9,0,4,137,894]){
+    for(const dock of surveyHarbor({items,wards},seed).terminals.docks){
+      const mesh=dockModel(dock.apron,dock);
+      for(let i=1;i<dock.access.length;i++){
+        const [x,z]=dock.access[i-1],[u,v]=dock.access[i],length=Math.hypot(u-x,v-z);
+        if(length<.00001)continue;
+        for(const t of [.017,.24,.53,.78,.981])for(const side of [-.39,.16]){
+          const px=x+(u-x)*t+side*(v-z)/length,pz=z+(v-z)*t-side*(u-x)/length;
+          const inside=Math.abs(px)<14&&pz> -3.5&&pz<8;
+          ray.set(new Vector3(px,1.49,pz),down);
+          const hits=ray.intersectObject(mesh,false).filter(h=>h.point.y>1.4);
+          const label=seed+' '+dock.apron.name+' at '+px+', '+pz;
+          if(inside){
+            onApron++;
+            assert.ok(hits.length<=1&&hits.every(h=>Math.abs(h.point.y-1.42)<.001),label);
+          }else{
+            onTrestle++;
+            assert.equal(hits.length,1,label);
+            assert.ok(hits[0].face.normal.y>.99&&Math.abs(hits[0].point.y-1.45)<.001,label);
+          }
+        }
+      }
+      mesh.geometry.dispose();
+    }
+  }
+  assert.ok(onApron>50&&onTrestle>50);
+});
+
+test('port geometry fits the measured footprint; a commissioned lighter carries the quay cargo',async()=>{
+  const {waterfrontModel,waterfrontHandling}=await import('./waterfront-models.js');
+  const {groupFinishedBerths}=await import('./waterfront-estates.js');
+  const {Group}=await import('three');
+  const sizes=JSON.parse(read('waterfront-sizes.json'));
+  for(const [frontModel,expected] of Object.entries(sizes)){
+    const deck=expected.length===6,row={frontModel,...(deck?{access:[]}:{})};
+    const {boundingBox}=waterfrontModel(row).geometry;
+    const dimensions=deck?[...boundingBox.min.toArray(),...boundingBox.max.toArray()]:row.size;
+    assert.ok(dimensions.every((v,i)=>Math.abs(v-expected[i])<.001),frontModel);
+  }
+  for(const seed of [0,894,9]){
+    const port=surveyHarbor({items,wards},seed),all=port.terminals.waterfronts.flatMap(f=>f.stations);
+    const model=new Group(),meshes=new Map();
+    for(const s of all)for(const r of s.rows){
+      const expected=[...r.size],mesh=waterfrontModel(r);
+      mesh.position.fromArray(r.position);mesh.rotation.y=r.heading*Math.PI/180;meshes.set(r.id,mesh);
+      mesh.userData.id=r.id;model.add(mesh);
+      assert.ok(r.size.every((v,i)=>Math.abs(v-expected[i])<.035),r.name+' '+expected+' / '+r.size);
+      assert.ok(mesh.geometry.attributes.color&&mesh.geometry.attributes.normal);
+    }
+    const site=all.find(s=>s.craft.length<12),boat=meshes.get(site.craft.id);
+    const crane=meshes.get(site.crane.id),handle=waterfrontHandling(site,meshes);
+    const [sling,cable]=crane.children,visible=new Set(site.rows.map(r=>r.id));
+    handle(0,new Set([site.deck.id]));assert.ok(!sling.visible&&!cable.visible);
+    const interval=39,offset=site.index*.113;
+    const tick=cycle=>handle((cycle-offset+3)*interval,visible);
+    tick(.145);const hold=sling.position.clone(),moored=boat.position.clone();assert.ok(sling.visible&&cable.visible);
+    tick(.50);assert.ok(sling.position.z<hold.z-4.5,'cargo crosses the gunwale');assert.ok(Math.abs(sling.position.y-.05)<.05);
+    tick(.25);assert.ok(sling.position.y>hold.y+1.1,'load clears the deck');
+    tick(.998);assert.ok(boat.position.distanceTo(moored)>2,'laden tender warps clear');assert.ok(!cable.visible);
+    const batch=groupFinishedBerths(model,port.terminals,meshes),before=model.children.length;
+    batch(visible,()=>false);
+    assert.equal(model.children.length,before+1);
+    assert.ok(meshes.get(site.main.id).layers.isEnabled(1)&&boat.layers.isEnabled(0)&&crane.layers.isEnabled(0));
+    batch(visible,id=>id===site.main.id);
+    assert.ok(meshes.get(site.main.id).layers.isEnabled(0)&&!model.children.at(-1).visible);
+  }
+});
+
+test('the inland transfer streets meet the actual terrain, open with their depots, and carry a loaded cart',async()=>{
+  const {Group}=await import('three');
+  const {dressWaterfrontLand}=await import('./waterfront-land.js');
+  const {estateHaulage}=await import('./waterfront-estates.js');
+  const {waterfrontModel}=await import('./waterfront-models.js');
+  for(const seed of [0,894,9]){
+    const port=surveyHarbor({items,wards},seed),legacy=surveyHarbor({items,wards},seed,1);
+    const stations=port.terminals.waterfronts.flatMap(f=>f.stations);
+    const coastDepth=port.shore.outside.map((edge,i)=>Math.max(...Array.from({length:145},(_,t)=>legacy.shore.outside[i](t)[1]-edge(t)[1])));
+    assert.ok(Math.min(...coastDepth)>40&&Math.max(...coastDepth)>70);
+    const model=new Group(),main=new Mesh(mainlandSurface(port,[]));
+    main.name='Mainland';model.add(main,waterfrontGround(port,[]));
+    const land=dressWaterfrontLand(model,port),paving=model.children.filter(p=>p.userData.groundPaving);
+    assert.ok(paving.length>25);
+    land.update(new Set([0]));assert.ok(paving.every(p=>!p.visible));
+    const built=new Set(stations.flatMap(s=>s.rows.map(r=>r.id)));
+    land.update(built);assert.ok(paving.every(p=>p.visible));
+    const central=port.terminals.estates[1];
+    assert.ok(Math.abs(central.parcels[0].position[0])<85);
+    for(const e of port.terminals.estates){
+      assert.ok(Math.hypot(e.road.at(-1)[0]-e.road[0][0],e.road.at(-1)[1]-e.road[0][1])>32);
+      for(const r of e.parcels){
+        const [x,,z]=r.position;
+        assert.ok(model.getObjectByName(r.name+'基座').visible&&Number.isFinite(land.height(x,z)));
+      }
+      const cart=waterfrontModel(e.cart);
+      const tick=estateHaulage(e,new Map([[e.cart.id,cart]]),land.height,waterfrontModel);
+      const places=new Set(),states=new Set();
+      for(let t=0;t<100;t+=2){
+        tick(t,built);places.add(Math.round(cart.position.z));states.add(cart.children[0].visible);
+        assert.ok(Number.isFinite(cart.position.y));
+      }
+      assert.ok(places.size>8&&states.size===2);
+    }
+    land.update(new Set());assert.ok(paving.every(p=>!p.visible));
+    for(const part of model.children)part.geometry?.dispose();
+  }
+});
+
+test('moving port tools keep their footing, share the town clock and leave other copies at rest',async()=>{
+  const {waterfrontModel}=await import('./waterfront-models.js'),{harborMotion}=await import('./harbor-motion.js');
+  const a=waterfrontModel({frontModel:'chainCapstan'}),b=waterfrontModel({frontModel:'chainCapstan'});
+  const source=b.geometry.attributes.position.array.slice(),move=harborMotion(a,7);
+  move(4,true);const before=a.geometry.attributes.position.array.slice();move(4,true);
+  assert.deepEqual(a.geometry.attributes.position.array,before);
+  move(5,true);assert.notDeepEqual(a.geometry.attributes.position.array,before);
+  const first=b.geometry.userData.joints[0].start*3;
+  assert.deepEqual(a.geometry.attributes.position.array.slice(0,first),source.slice(0,first));
+  assert.deepEqual(b.geometry.attributes.position.array,source);
 });

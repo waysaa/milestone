@@ -3,6 +3,7 @@ import {footPlacement} from '../../creek-hamlet/source/worker-motion.js';
 import {walkingRoute} from '../streets.js';
 import {idFor,byId} from './catalog.js';
 import {stream,bankWidth} from './river.js';
+import {advanceRowboat} from '../river-motion.js';
 
 // Some of the original occupational portraits have one baked mesh. Bind their lower
 // bodies locally so coats, faces and tools retain the original atlas during a walk.
@@ -30,9 +31,10 @@ function bindBoots(mesh){
   return legs;
 }
 export function townsPerson(root){
-  const legs=[],arms=[],joints=new Map();let torso;
+  const legs=[],arms=[],joints=new Map();let torso,peel;
   root.traverse(o=>{
     const p=o.userData;
+    if(o.name==='peel-and-loaf'){peel=o;peel.visible=false;}
     if(p.porterPart)joints.set(p.porterPart+p.porterSide,o);
     if(p.porterTorso||p.boroughTorso)torso=o;
     if(p.gaitLeg||/^leg[LR]/i.test(o.name))legs.push([o,p.gaitLeg??(/legL/i.test(o.name)?-1:1)]);
@@ -50,6 +52,7 @@ export function townsPerson(root){
     const load=actor.loadBlend,stride=1-.21*load,phase=actor.stridePhase;
     const beat=2*Math.PI*phase,swing=Math.sin(beat),breath=Math.sin(time*1.65+actor.index);
     const contact=actor.hold>0?Math.sin(Math.PI*Math.min(1,actor.hold/2.2))**2:0;
+    if(peel)peel.visible=actor.hold>0&&!walk&&actor.dest?.asset==='03-bakery'&&actor.workOrder?.motion==='bake'&&!actor.offDuty&&!actor.cargo;
     const handling=actor.workOrder?.action==='pick'||actor.workOrder?.action==='deliver';
     const crouch=handling ? .065*contact : 0;
     const drop=-.022+.011*Math.cos(2*beat)*walk-crouch;
@@ -70,6 +73,7 @@ export function townsPerson(root){
       const upper=joints.get('upperArm'+sign),fore=joints.get('forearm'+sign);
       upper.rotation.set(T.MathUtils.lerp(sign*.43*swing*walk-.03,-.19,load),0,-sign*.052*load);
       fore.rotation.x=T.MathUtils.lerp(-.16-.09*walk,-1.23,load);
+      if(peel?.visible){upper.rotation.x=-.76+.21*Math.cos(time*1.7);fore.rotation.x=-.41;}
     }
     if(actor.parcel){
       actor.parcel.position.set(0,.93+drop-.045*contact,.39);
@@ -87,7 +91,7 @@ export function horseDelivery(plan,cart){
     fiber:[[73],[22]],
   }[good].map(numbers=>numbers.map(idFor));
   let load,rigged=false;
-  return (o,dt,visible,step,work,height)=>{
+  return (o,dt,visible,step,work,height,dispatch=true)=>{
     if(!rigged){
       o.traverse(part=>{
         if(/^wheel[LR]/i.test(part.name))wheels.push(part);
@@ -96,8 +100,13 @@ export function horseDelivery(plan,cart){
       });
       rigged=true;
     }
+    if(halt>0||index>=route.length){
+      for(const hoof of hooves)hoof.rotation.z=T.MathUtils.damp(hoof.rotation.z,0,7,dt);
+    }
     if(halt>0){halt-=dt;return;}
     if(index>=route.length){
+      // Finish the current leg, then keep the cart and its load at the gate overnight.
+      if(!dispatch){hooves.forEach(hoof=>hoof.rotation.z=0);return;}
       const [source,sink]=stations.map(ids=>visible.find(e=>ids.includes(e.asset)));
       if(!source||!sink){halt=.8;return;}
       if(destination){
@@ -134,7 +143,7 @@ export function horseDelivery(plan,cart){
     const turn=Math.atan2(Math.sin(heading-o.rotation.y),Math.cos(heading-o.rotation.y));
     o.rotation.y+=T.MathUtils.clamp(turn,-dt*3.1,dt*3.1);
     wheels.forEach(w=>w.rotation.z=travel/(.53*cart.scale));
-    hooves.forEach((h,i)=>h.rotation.z=Math.sin(travel*7.6+(i===0||i===3?0:Math.PI))*.27);
+    hooves.forEach((h,i)=>h.rotation.z=Math.sin(travel*5.32+(i===0||i===3?0:Math.PI))*.27);
   };
 }
 
@@ -143,7 +152,11 @@ export function horseDelivery(plan,cart){
 export function portService(plan,boat,meta){
   const t=plan.terrain,passenger=meta.number===49,fishBoat=meta.number===54;
   let berth,target,cargo,points=[],index=0,rest=0;
-  const width=(meta.bounds[5]-meta.bounds[2])*boat.scale*.5;
+  const bridge=plan.elements?.find(e=>e.site==='crossing');
+  const bounds=meta.hullBounds??meta.bounds;
+  const length=(bounds[3]-bounds[0])*boat.scale;
+  const lowFreighter=[10,145].includes(meta.number)||boat.asset==='burgh-haul-1';
+  const width=(bounds[5]-bounds[2])*boat.scale*.5;
   const berthAt=d=>{
     const x=d.x;
     return {x,z:stream(t,x)+d.side*Math.max(.15,bankWidth(t,x)-width-.65)};
@@ -155,11 +168,25 @@ export function portService(plan,boat,meta){
       const f=i/n,x=from.x+(to.x-from.x)*f;
       const blend=f*f*(3-2*f),lane=a*(1-blend)+b*blend;
       const half=Math.max(.1,bankWidth(t,x)-width-.55);
-      line.push({x,z:stream(t,x)+Math.max(-half,Math.min(half,lane))});
+      let z=stream(t,x)+Math.max(-half,Math.min(half,lane));
+      if(bridge&&(from.x-bridge.x)*(to.x-bridge.x)<0){
+        const offshore=T.MathUtils.smoothstep(Math.abs(x-bridge.x),length*.55+2,length*.55+9);
+        z=bridge.z*(1-offshore)+z*offshore;
+      }
+      line.push({x,z});
     }
     return line;
   }
   return (o,dt,time,docks,work)=>{
+    const slip=docks.find(d=>d.harborRole==='slip');
+    let shipyard=false;
+    if(slip&&lowFreighter){
+      const downstream=!bridge||slip.x>bridge.x+length*.6+3;
+      const vault=bridge?1.52*bridge.span/9.6:0;
+      const headroom=t.quayRise-.30+.13+1.29*Math.sqrt(Math.max(0,1-((width+.18)/vault)**2));
+      shipyard=downstream||slip.x<bridge.x-length*.6-3&&width+.18<vault&&bounds[4]*boat.scale+.15<headroom;
+    }
+    if(slip&&!shipyard)docks=docks.filter(d=>d!==slip);
     if(!docks.length)return;
     if(rest>0){rest-=dt;return;}
     if(index>=points.length){
@@ -178,7 +205,7 @@ export function portService(plan,boat,meta){
       else if(target&&!target.id)target=berth;
       else if(fishBoat)target={x:Math.max(t.bridgeX+9,berth.x-7),z:0};
       else if(peers.length){
-        target=peers[(boat.copy-1)%peers.length];
+        target=shipyard&&berth.id!==slip.id?slip:peers[(boat.copy-1)%peers.length];
         if(passenger)cargo='passengers';
         else{
           const stock=work.stock(berth),good=Object.keys(stock).find(k=>stock[k]>0&&k!==unloaded);
@@ -188,13 +215,10 @@ export function portService(plan,boat,meta){
       const end=target.id?berthAt(target):{x:target.x,z:stream(t,target.x)};
       points=approach(o.position,end);index=0;rest=1.65;
       o.userData.freight=cargo??null;
+      o.userData.shipyardShipment=shipyard&&(berth?.id===slip.id||target.id===slip.id)?cargo:null;
     }
-    const p=points[index],dx=p.x-o.position.x,dz=p.z-o.position.z,d=Math.hypot(dx,dz);
-    if(d<=.006){index++;return;}
-    const f=Math.min(1,dt*(passenger?1.26:1.02)/d);
-    o.position.x+=dx*f;o.position.z+=dz*f;o.position.y=-.032+.019*Math.sin(time*1.7);
-    const angle=Math.atan2(dz,-dx),turn=Math.atan2(Math.sin(angle-o.rotation.y),Math.cos(angle-o.rotation.y));
-    o.rotation.y+=T.MathUtils.clamp(turn,-dt*1.1,dt*1.1);
-    o.rotation.z=.012*Math.sin(time*1.37);if(f===1)index++;
+    index=advanceRowboat(o,points,index,dt,passenger?1.26:1.02,Math.PI/2,1.1);
+    o.position.y=-.032+.019*Math.sin(time*1.7);
+    o.rotation.z=.012*Math.sin(time*1.37);
   };
 }

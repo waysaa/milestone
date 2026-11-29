@@ -41,11 +41,16 @@ test('a batch that includes the primary site retains its assembly, while reloadi
   }));
   sites.state({live:true,seed:3,progress:0,sites:[step]});
   const site = sites.get(1);
-  sites.animate(10);
+  sites.animate(10,false);
+  assert.equal(site.crew.visible,false);
+  assert.equal(sites.get(1).entry.earned,1);
+  sites.animate(10,true);
+  assert.equal(site.crew.visible,true);
   sites.state({live:true,seed:3,progress:5,sites:[]});
   sites.animate(10);
   assert.equal(sites.get(1),site);
-  sites.animate(12);
+  sites.animate(12,false);
+  assert.equal(site.crew.visible,false);
   assert.ok(phases.at(-1)>0 && phases.at(-1)<1);
   sites.animate(15);
   assert.ok(!sites.get(1));
@@ -55,4 +60,13 @@ test('a batch that includes the primary site retains its assembly, while reloadi
   sites.state({live:true,seed:3,progress:5,sites:[]});
   sites.animate(16);
   assert.equal(phases.length,before);
+
+  const paused = constructionSites(new Group(),'ancient',resolve,() => false);
+  paused.state({live:true,seed:3,progress:0,sites:[step,{...step,id:'shed',step:2}]});
+  paused.state({live:true,seed:3,progress:1,sites:[{...step,id:'shed',step:2}]});
+  paused.animate(0);
+  assert.equal(paused.visualStep(1),0);
+  paused.settle();
+  assert.equal(paused.visualStep(1),1);
+  assert.equal(paused.get(2).entry.id,'shed');
 });

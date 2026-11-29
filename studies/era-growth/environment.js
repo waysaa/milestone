@@ -1,20 +1,17 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
+import {fireflies} from '../creek-hamlet/source/fireflies.js';
 import {sceneVisit} from '../creek-hamlet/source/scene-menu.js';
 import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
-import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
+import {settlementWater} from './water-surface.js';
 
 export function settlementClimate(scene,plan,landscape,hemi,sun,sunOffset,trees){
   const world=new T.Group();scene.add(world);
   const time={value:0},wet={value:0},gold={value:0};
-  const water=landscape.water.material;
-  water.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{uLife:time,uWet:wet,uGold:gold});
-    shader.vertexShader='varying vec2 riverXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n riverXZ=position.xz;');
-    shader.fragmentShader='varying vec2 riverXZ; uniform float uLife,uWet,uGold;\n'+rainRingsGLSL+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      float flow=sin(riverXZ.x*1.3-riverXZ.y*4.7-uLife*1.6+.8*sin(riverXZ.y*2.+uLife*.4));
-      float fleck=smoothstep(.86,1.,flow)*(1.-smoothstep(.12,.65,fwidth(flow)));
-      diffuseColor.rgb+=vec3(.05,.09,.08)*fleck+vec3(.30,.22,.09)*uGold*fleck+vec3(.42,.52,.52)*rainRings(riverXZ,uLife,uWet);`);
-  };
+  const meadow=landscape.land,base=meadow.material;
+  meadow.material=winterPaint(base,'land',plan.terrain.geography?'(1.-use)*smoothstep(.08,.48,snowPosition.y)':'smoothstep(.05,.42,snowPosition.y)');
+  meadow.geometry.addEventListener('dispose',()=>base.dispose());
+  settlementWater(landscape.water,plan,time,wet,gold);
   const emitsLight=e=>['home','trade','landmark','industry'].includes(e.group);
   const lampCapacity=plan.elements.filter(emitsLight).length;
   const lamps=new T.InstancedMesh(new T.SphereGeometry(.12,8,6),new T.MeshBasicMaterial({color:'#ffbc64',toneMapped:false}),lampCapacity);
@@ -27,6 +24,8 @@ export function settlementClimate(scene,plan,landscape,hemi,sun,sunOffset,trees)
   if(plan.terrain.geography)scene.fog=new T.Fog(0xc7cbb7,373,680);
   const color=new T.Color(),light=new T.Color(),matrix=new T.Matrix4();
   let season,foggy=false;
+  const insects=fireflies(world,plan.scenery.filter(p=>p.clearedAt==null||p.clearedAt===Infinity)
+    .map(p=>[p.x,landscape.height(p.x,p.z),p.z]),plan.seed);
   const clock=outdoorClimate(world,null,({hour,season:next,foggy:mist,rainfall,night,altitude,cloud,dusk})=>{
     const rim=dusk*(1-night)*(1-cloud);
     foggy=mist;wet.value=rainfall;gold.value=rim;
@@ -39,14 +38,14 @@ export function settlementClimate(scene,plan,landscape,hemi,sun,sunOffset,trees)
     sunOffset.set(-42*Math.cos((hour-6)*Math.PI/12)-28*Math.max(0,altitude),12+42*Math.max(0,altitude),19);
     lamps.visible=pools.visible=night>.16;pools.material.uniforms.glow.value=.52*night;
     if(season!==next){
-      season=next;landscape.land.material.color.set(next>=2?'#efc680':next===0?'#f0ffdd':'#ffffff');
+      season=next;landscape.land.material.color.set(next===3?'#e2e9db':next===2?'#efc680':next===0?'#f0ffdd':'#ffffff');
       for(const tree of trees.children){
         const tint=next>=2?'#ecc37c':next===0?'#f1ffde':'#ffffff';
         for(let i=0;i<tree.instanceMatrix.count;i++)tree.setColorAt(i,color.set(tint));
         tree.instanceColor.needsUpdate=true;
       }
     }
-  },sceneVisit(plan.seed)?.clock);
+  },sceneVisit(plan.seed)?.clock,insects);
   return {clock,get foggy(){return foggy;},tick(){time.value=clock.state.time;},lights(lots){
     let i=0;
     for(const e of lots.filter(emitsLight)){

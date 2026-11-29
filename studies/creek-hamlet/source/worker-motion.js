@@ -31,7 +31,7 @@ export function footPlacement(phase,stride){
 }
 const ankleTarget=new Vector3(),inversePelvis=new Quaternion(),levelFoot=new Quaternion();
 const pitchAxis=new Vector3(1,0,0);
-function solveLeg(b,side,z,ankleHeight,pitch){
+export function solveLeg(b,side,z,ankleHeight,pitch){
   const upper=.240,lower=.247;
   // Keep the support foot underneath the path as the pelvis rolls and shifts over it.
   ankleTarget.set(side*.093,ankleHeight,z).sub(b.root.position).sub(b.pelvis.position);

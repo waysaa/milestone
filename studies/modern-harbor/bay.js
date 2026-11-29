@@ -1,6 +1,8 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
 import * as T from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {generator,vec,weathering} from './mesh.js';
 import {tree,palm} from './planting.js';
 import {islands,coastPoint} from './island-plan.js';
@@ -9,7 +11,7 @@ import {transformedMeshes} from './survey.js';
 export function land(m,outline,color){
   const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
   const geo=new T.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
-  m.surface(geo,weathering(new T.MeshStandardMaterial({color,roughness:1}),.12));
+  m.surface(geo,winterPaint(weathering(new T.MeshStandardMaterial({color,roughness:1}),.12),'land'));
 }
 function yacht(mesh,x,z,yaw,design){
   const frame=new T.Matrix4().makeRotationY(yaw).setPosition(x,-1.25,z);
@@ -184,7 +186,8 @@ export function sea(scene,shores=islands){
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
     ${rainRingsGLSL}
     void main(){vec2 p=world.xz;float w=noise(p*vec2(.15,.73)+vec2(time*.16,-time*.22));
-    float waves=sin(p.y*1.23+p.x*.19+time*1.6+w*4.)*.5+.5;vec2 uv=reflected.xy/reflected.w;
+    float phase=p.y*1.23+p.x*.19+time*1.6+w*4.;
+    float waves=.5+.5*sin(phase)*(1.-smoothstep(.6,3.14,fwidth(phase)));vec2 uv=reflected.xy/reflected.w;
     float impacts=rainRings(p,time,wet);
     uv+=vec2((w-.5)*.008,(waves-.5)*.005)*(1.+wet*.65)+impacts*.0018;vec3 mirrored=texture2D(tDiffuse,clamp(uv,.001,.999)).rgb;
     float variation=noise(p*.055)*.6+noise(p*.017)*.4;
@@ -205,14 +208,67 @@ export function sea(scene,shores=islands){
     #include <colorspace_fragment>
     #include <fog_fragment>
     }`}});reflector.material.fog=true;reflector.rotation.x=-Math.PI/2;reflector.position.y=-1.25;
-  const renderReflection=reflector.onBeforeRender.bind(reflector);let last=-1000;
-  reflector.onBeforeRender=(...args)=>{if(performance.now()-last>145){last=performance.now();renderReflection(...args);}};
+  const renderReflection=reflector.onBeforeRender.bind(reflector);
+  const lastView=new T.Matrix4(),currentView=new T.Matrix4();
+  let last=-Infinity;
+  reflector.onBeforeRender=(renderer,scene,camera,...rest)=>{
+    const now=performance.now();
+    currentView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const moving=currentView.elements.some((v,i)=>Math.abs(v-lastView.elements[i])>1e-6);
+    if(moving||now-last>145){
+      last=now;lastView.copy(currentView);renderReflection(renderer,scene,camera,...rest);
+    }
+  };
   scene.add(reflector);return reflector;
 }
 
 // A slow observation wheel marks the neighborhood end of the promenade.
 export function promenadeWheel(m,scene){
-  const x=103,z=76,hub=12.0,r=9.9;
+  const x=103,z=72.7,hub=16.5,r=13.8;
+  const mounts=[];
+  const carousel=new T.Group();
+  m.box(104,.48,76.3,26.4,.18,15.2,'#dad0ba');
+  m.box(95,1.17,81.8,5.1,1.4,2.3,'#ba7459');m.box(95,2,81.8,5.7,.30,2.9,'#e5c99c');
+  for(const bx of [93.4,97.8,114.1]){
+    m.box(bx,.87,70.1,2.7,.23,.76,'#aa8765');m.box(bx,1.27,69.79,2.7,.68,.14,'#a47d5e');
+    for(const dx of [-.92,.92])m.box(bx+dx,.68,70.09,.28,.32,.47,'#73827a');
+  }
+  for(const px of [92.4,97.5]){
+    m.box(px,2.05,81.68,.20,2.92,.20,'#68998c');
+    m.box(px,1.35,81.72,1.15,.53,.95,'#daba92');
+  }
+  for(let i=0;i<9;i++)m.box(92.58+i*.61,2.99,82.06,.61,.18,1.68,i%2?'#fff0d2':'#ac6351');
+  for(const z of [75.8,77.4])for(let j=0;j<4;j++){
+    m.column(97.2+1.37*j,.96,z,.069,.86,'#849c8f');
+    if(j<3)m.box(97.88+1.37*j,1.29,z,1.39,.073,.077,'#b59b76');
+  }
+  m.box(x,.90,z,4.2,.72,2.8,'#b6a891');
+  for(let i=0;i<3;i++)m.box(x,.65+.20*i,z+2.6-i*.44,2.3,.20+i*.40,.48,'#d9cbb4');
+  carousel.position.set(110,.61,81);scene.add(carousel);
+  const ride=(geo,color,x,y,z,parent=carousel)=>{
+    const part=new T.Mesh(geo,new T.MeshStandardMaterial({color}));
+    part.position.set(x,y,z);part.castShadow=true;parent.add(part);return part;
+  };
+  ride(new T.CylinderGeometry(3.28,3.32,.32,24),'#af7854',0,.16,0);
+  for(let k=0;k<12;k++){
+    const segment=new T.ConeGeometry(3.51,1.26,2,1,true,k*Math.PI/6,Math.PI/6);
+    ride(segment,k%2?'#f1d6a1':'#ae594d',0,4.37,0);
+  }
+  ride(new T.SphereGeometry(.23,10,6),'#cfae61',0,5.09,0);
+  ride(new T.CylinderGeometry(.28,.36,3.65,12),'#c89e6a',0,2.01,0);
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4,u=2.32*Math.cos(angle),v=2.32*Math.sin(angle);
+    ride(new T.CylinderGeometry(.07,.07,3.43,8),'#cbab69',u,2,v);
+    const mount=new T.Group();carousel.add(mount);mounts.push(mount);
+    const horse=ride(new T.SphereGeometry(1,9,7),i%2?'#e9d1a2':'#68948d',u,1.35,v,mount);
+    horse.scale.set(.66,.34,.27);horse.rotation.y=-angle+Math.PI/2;
+    const head=ride(new T.SphereGeometry(.29,8,6),'#b5926e',u-.47*Math.sin(angle),1.68,v+.47*Math.cos(angle),mount);
+    head.scale.y=1.4;
+    for(const dx of [-.31,.32])for(const dz of [-.11,.11]){
+      const foot=ride(new T.CylinderGeometry(.060,.053,.49,6),'#986d50',u+dx*Math.sin(angle)+dz*Math.cos(angle),1.03,v-dx*Math.cos(angle)+dz*Math.sin(angle),mount);
+      foot.rotation.z=.23*Math.cos(angle);
+    }
+  }
   for(const sz of [-1,1])for(const sx of [-1,1]){
     m.beam(vec(x+sx*6.5,.6,z+sz*3.8),vec(x,hub,z+sz*1.3),.54,'#cad7c9');
   }
@@ -227,10 +283,32 @@ export function promenadeWheel(m,scene){
   for(const dz of [-.87,.87]){
     const rim=new T.Mesh(new T.TorusGeometry(r,.18,6,88),trim);rim.position.z=dz;parts.add(rim);
   }
-  const cabins=[],box=new T.BoxGeometry(1.12,1.12,1.8);
-  for(let i=0;i<20;i++){
-    const angle=i*Math.PI/10,pivot=new T.Group(),cab=new T.Mesh(box,i%2?trim:new T.MeshStandardMaterial({color:'#be8068'}));
-    pivot.position.set(r*Math.cos(angle),r*Math.sin(angle),0);cab.position.y=-.71;pivot.add(cab);parts.add(pivot);cabins.push(pivot);
+  const cabinMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.52});
+  function cabinGeometry(paint){
+    const pieces=[];
+    function box(x,y,z,w,h,d,color){
+      const geometry=new T.BoxGeometry(w,h,d).translate(x,y,z),rgb=new T.Color(color);
+      const colors=Array.from({length:geometry.attributes.position.count},()=>rgb.toArray()).flat();
+      geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));pieces.push(geometry);
+    }
+    box(0,-.03,0,.24,.23,1.82,'#817d6d');
+    for(const z of [-.63,.63])box(0,-.22,z,.14,.36,.14,'#bcb092');
+    box(0,-.39,0,1.25,.12,1.76,'#f0dfbd');
+    box(0,-.76,0,1.12,.67,1.58,'#547780');
+    box(0,-1.09,0,1.14,.35,1.61,paint);
+    for(const x of [-.563,.563])for(const z of [-.73,.02,.73])box(x,-.72,z,.067,.58,.064,'#f2dfbe');
+    const cabin=mergeGeometries(pieces);pieces.forEach(geometry=>geometry.dispose());return cabin;
   }
-  return time=>{const a=time*.045;parts.rotation.z=a;for(const cab of cabins)cab.rotation.z=-a;};
+  const cabins=[],liveries=['#b97459','#628c82'].map(cabinGeometry);
+  for(let i=0;i<20;i++){
+    const angle=i*Math.PI/10,pivot=new T.Group(),cab=new T.Mesh(liveries[i%2],cabinMaterial);
+    cab.castShadow=true;cab.receiveShadow=true;
+    pivot.position.set(r*Math.cos(angle),r*Math.sin(angle),0);pivot.add(cab);parts.add(pivot);cabins.push(pivot);
+  }
+  return time=>{
+    carousel.rotation.y=time*.29;
+    mounts.forEach((mount,i)=>{mount.position.y=.21*Math.sin(time*1.16+i*Math.PI/4);});
+    parts.rotation.z=time*.045;
+    for(const cab of cabins)cab.rotation.z=-parts.rotation.z;
+  };
 }

@@ -1,3 +1,4 @@
+import {meadowGrass} from '../../creek-hamlet/source/meadow-grass.js';
 import * as T from 'three';
 import {random,hash} from '../../../src/random.ts';
 import {ground,bankDistance} from './river.js';
@@ -37,15 +38,18 @@ export function countryside(plan){
   }
   const land=coloredMesh(pos,col,idx,{roughness:1});land.receiveShadow=true;
   const water=coloredMesh(wp,wc,wi,{roughness:.43,metalness:.12});
+  const boundary=townOutline(plan.elements,plan.streets,t);
+  root.add(meadowGrass(land,plan.seed,(x,y,z)=>y>.48&&!insideIsland(boundary,x,z,-.8)&&
+    !(plan.exits??[]).some(path=>path.slice(1).some((q,i)=>edgeDistance({x,z},path[i],q)<2))));
   addRidgeRocks(root,plan);
-  return {root,water,land,updateLots:streetGround(land.material,plan),tick(){}};
+  return {root,water,land,updateLots:streetGround(land.material,plan)};
 }
 
 export function outerWoodland(plan){
   const t=plan.terrain,r=random(hash(plan.seed+':outer-woods')),trees=['detail-poplar','detail-hazel','detail-apple'],out=[];
   const expanded=Boolean(plan.overview);
   const town=townOutline(expanded?plan.elements.slice(0,200):plan.elements,
-    expanded?plan.streets.filter(st=>!st.id.startsWith('garden-lane-')):plan.streets,t);
+    expanded?plan.streets.filter(st=>!st.id.startsWith('garden-lane-')&&!st.id.startsWith('shipyard-lane-')):plan.streets,t);
   for(let i=0;i<167;i++){
     const cx=(r()-.5)*475,cz=(r()-.5)*370,id=trees[Math.floor(r()*trees.length)],spread=4+r()*9;
     for(let k=0;k<13;k++){
@@ -59,7 +63,7 @@ export function outerWoodland(plan){
   // A new street or plot only opens a gap in the part of the grove it occupies.
   const lots=plan.elements.slice(200);
   const plots=lots.map(e=>({lot:e,shape:footprint(byId.get(e.asset),e,e.scale,e.yaw)}));
-  const lanes=plan.streets.filter(st=>st.id.startsWith('garden-lane-'));
+  const lanes=plan.streets.filter(st=>st.id.startsWith('garden-lane-')||st.id.startsWith('shipyard-lane-'));
   const routes=lots.map(e=>({points:[e.approach,e.front],width:.45}));
   for(const lane of lanes){
     const station=Math.max(0,...lots.filter(e=>e.lane===lane.id).map(e=>e.station));
@@ -76,7 +80,7 @@ export function outerWoodland(plan){
 // Blend packed earth and stone into the actual frontage and yard of every
 // occupied plot. Moving the construction cursor restores the earlier meadow.
 function streetGround(material,plan){
-  const size=256,span=224,cx=plan.island.x,cz=plan.island.z,pixel=span/size;
+  const size=plan.harborWorks?512:256,span=224,cx=plan.island.x,cz=plan.island.z,pixel=span/size;
   const pixels=new Uint8Array(size*size),wear=new T.DataTexture(pixels,size,size,T.RedFormat);
   wear.minFilter=wear.magFilter=T.LinearFilter;wear.needsUpdate=true;
   material.addEventListener('dispose',()=>wear.dispose());
@@ -92,19 +96,38 @@ function streetGround(material,plan){
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.405,.308)*(.95+.09*grain*fine),use);
       diffuseColor.rgb*=1.+(grain-.5)*.045*fine;`);
   };
+  const lanes=new Map(plan.streets.map(st=>[st.id,st.points]));
+  function haulTrack(a,b,width){
+    const pad=width*1.35;
+    const col=x=>Math.max(0,Math.min(size,Math.floor((x-cx)/pixel+size/2)));
+    const row=z=>Math.max(0,Math.min(size,Math.floor((z-cz)/pixel+size/2)));
+    for(let j=row(Math.min(a.z,b.z)-pad);j<row(Math.max(a.z,b.z)+pad);j++){
+      for(let i=col(Math.min(a.x,b.x)-pad);i<col(Math.max(a.x,b.x)+pad);i++){
+        const p={x:(i+.5-size/2)*pixel+cx,z:(j+.5-size/2)*pixel+cz};
+        const d=edgeDistance(p,a,b)/width+.055*Math.sin(p.x*1.45+p.z*.53);
+        const k=j*size+i;pixels[k]=Math.max(pixels[k],(1-T.MathUtils.smoothstep(d,.45,1.27))*237);
+      }
+    }
+  }
   return lots=>{
     pixels.fill(0);
     for(const e of lots){
-      if(!['home','industry','trade','civic','landmark','garden'].includes(e.group)||e.site!=='land')continue;
+      if(e.site!=='land'||!e.harborYard&&!['home','industry','trade','civic','landmark','garden'].includes(e.group))continue;
+      if(e.harborYard){
+        const path=lanes.get(e.lane)??[];
+        for(let i=1;i<path.length;i++)haulTrack(path[i-1],path[i],1.33);
+        if(e.harborRole==='slip')haulTrack(e,e.launchWay?.[0]??plan.harborWorks.quay,2.26);
+      }
       const b=byId.get(e.asset).bounds,c=Math.cos(e.yaw),s=Math.sin(e.yaw);
-      const w=(b[3]-b[0])*e.scale*.55+.64,h=(b[5]-b[2])*e.scale*.55+.92;
+      const w=(b[3]-b[0])*e.scale*.55+(e.harborYard?1.85:.64);
+      const h=(b[5]-b[2])*e.scale*.55+(e.harborYard?2.61:.92);
       const fx=(b[0]+b[3])*e.scale*.5,fz=(b[2]+b[5])*e.scale*.5+.6;
       const x=e.x+fx*c+fz*s,z=e.z+fz*c-fx*s,r=Math.hypot(w,h)*1.3;
       const u=(x-cx)/pixel+size/2,v=(z-cz)/pixel+size/2;
       for(let j=Math.max(0,Math.floor(v-r/pixel));j<Math.min(size,v+r/pixel);j++){
         for(let i=Math.max(0,Math.floor(u-r/pixel));i<Math.min(size,u+r/pixel);i++){
           const dx=(i+.5-u)*pixel,dz=(j+.5-v)*pixel;
-          const d=Math.max(Math.abs(dx*c-dz*s)/w,Math.abs(dx*s+dz*c)/h);
+          const d=Math.max(Math.abs(dx*c-dz*s)/w,Math.abs(dx*s+dz*c)/h)+(e.harborYard?.068*Math.sin(dx*1.07+dz*.72):0);
           const value=(1-T.MathUtils.smoothstep(d,.62,1.24))*(e.group==='garden'?166:224);
           const k=j*size+i;pixels[k]=Math.max(pixels[k],value);
         }

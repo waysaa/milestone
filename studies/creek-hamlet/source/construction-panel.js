@@ -16,7 +16,7 @@ const stamp = time => time ? new Date(time).toLocaleString('zh-CN', {month:'nume
 const api = '/api/construction/';
 const chunk = 15;
 
-export function mountConstructionPanel({root, home, onState, onLocate, onReturn, onPreview}) {
+export function mountConstructionPanel({root, home, onOpen, onClose, onState, onLocate, onReturn, onPreview, getEnteredEra}) {
   const toggle = root.getElementById('task-toggle');
   const panel = root.getElementById('town-tasks');
   const css = element('link');
@@ -39,15 +39,11 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
   function open(show = true) {
     panel.hidden = !show;
     toggle.setAttribute('aria-expanded', String(show));
-    if (show) render();
-    else toggle.focus();
+    if (show) { onOpen(); render(); }
+    else { onClose(); root.getElementById('status-switch').focus({preventScroll:true}); }
   }
   toggle.addEventListener('click', () => open(panel.hidden));
   panel.querySelector('[data-close]').onclick = () => open(false);
-  root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !panel.hidden) { event.stopPropagation(); open(false); }
-  });
-
   function taskRow(task) {
     const row = button('', () => { selected = task.id; selectedLot = null; render(); }, 'task-row');
     row.append(element('span', task.title || '任务详情'), element('small', stamp(task.completedAt || task.startedAt)));
@@ -58,10 +54,11 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
     open();
   }
   function locate(era, lot) {
+    open(false);
     onLocate(era, lot.step);
     selected = null; selectedLot = {era,step:lot.step};
     render();
-    if (matchMedia('(max-width:685px)').matches) open(false);
+
   }
   function lotButton(era, lot) {
     const world = snapshot.world.eras[era], built = lot.step <= world.progress;
@@ -81,7 +78,8 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
     });
     if (!response.ok) {
       if (response.status === 401) token = null;
-      throw Error('本机服务返回 ' + response.status);
+      const detail=await response.json().catch(()=>null);
+      throw Error(detail?.error || '本机服务返回 ' + response.status);
     }
     return response.json();
   }
@@ -182,8 +180,9 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
       body.append(element('p', '还需 ' + (lot.required - lot.earned) + ' 条不同任务线完成。', 'task-meta'));
     }
     body.append(button(done || onsite ? '在地图中查看' : '预览建成样式', () => {
+      open(false);
       if (done || onsite) onLocate(era,step); else onPreview(era,step);
-      if (matchMedia('(max-width:685px)').matches) open(false);
+
     }));
     body.append(element('h4', '贡献任务'));
     for (const id of lot.taskIds) {
@@ -235,7 +234,8 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
     status.textContent = disconnected ? '本机服务连接中断 · 正在重连' : snapshot.connected ? '本地 Codex 已连接' : (snapshot.issue || '等待本地 Codex 连接');
     const era = snapshot.world.activeEra, city = snapshot.world.eras[era], target = city?.sites?.[0] || city?.lots?.[city.progress + 1];
     site.replaceChildren();
-    site.append(button(eraNames[era] + ' · 返回正式城镇', () => { onReturn(era); back(); }));
+    const entered = getEnteredEra?.() ?? era;
+    site.append(button(eraNames[entered] + ' · 返回正式城镇', () => { onReturn(entered); back(); }));
     if (target) site.append(button((city.sites.length ? '查看工地 · ' : '下一项 · ') + target.name,
       () => city.sites.length ? locate(era,target) : showLot(era,target.step)));
     site.append(button(catalogEra ? '任务列表' : '建设清单', () => {
@@ -276,5 +276,5 @@ export function mountConstructionPanel({root, home, onState, onLocate, onReturn,
   window.addEventListener('pageshow', schedule);
   window.addEventListener('pagehide', () => clearTimeout(timer));
   schedule();
-  return {refresh, showLot};
+  return {refresh,showLot,render,open,close(){if(!panel.hidden)open(false);},showTask(id){selected=id;selectedLot=null;open();}};
 }

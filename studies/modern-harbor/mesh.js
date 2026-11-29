@@ -1,3 +1,4 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -6,6 +7,7 @@ export function generator(seed) {
   return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
 }
 const cube=new T.BoxGeometry(1,1,1);
+export const roofSlab=cube.clone();roofSlab.userData.roof=true;
 const cylinder=new T.CylinderGeometry(1,1,1,16);
 const sphere=new T.IcosahedronGeometry(1,1);
 const up=vec(0,1,0);
@@ -43,7 +45,7 @@ export class CityMeshes {
     for(const [geo,items] of this.batches){
       const chunks=items.length>1600?districts(items,([m])=>[m.elements[12],m.elements[14]]):[items];
       for(const chunk of chunks){
-        const mesh=new T.InstancedMesh(geo,geo.hasAttribute('color')?canopyMaterial:stone,chunk.length);
+        const mesh=new T.InstancedMesh(geo,geo.userData.roof?winterPaint(stone,'roof'):geo.hasAttribute('color')?canopyMaterial:stone,chunk.length);
         chunk.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c);});
         mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
         track?.(mesh,chunk);

@@ -91,8 +91,8 @@ function smoke(scene,plan,construction) {
   const vents=[
     ...(plan.family===4?[{key:plan.coreHall,x:-28,y:25.5,z:25.75,r:1.05,life:11.5,dx:1.15,lift:.91,dark:.75}]:[]),
     {key:'blast_furnace/0',x:22,y:26,z:23.05,r:.87,life:12,dx:1.15,lift:.86,dark:.55},
-    ...[[mainPose,'rail-bridge','Locomotive'],[activeShunter,'rail-bridge','Fireless'],
-        [passengerPose,'passenger/0','SaddleTank'],[mineralPose,'mineral-bridge',plan.rail.mineralEngine]].map(
+    ...[[plan.trains?.main??mainPose,'rail-bridge','Locomotive'],[activeShunter,'rail-bridge','Fireless'],
+        [plan.trains?.passenger??passengerPose,'passenger/0','SaddleTank'],[mineralPose,'mineral-bridge',plan.rail.mineralEngine]].map(
       ([pose,key,engine])=>{
         const fireless=engine==='Fireless';
         const along=fireless?2.54:2.64,lateral=fireless?.98:0;
@@ -118,7 +118,8 @@ function smoke(scene,plan,construction) {
   }
   for(const vent of vents){
     if(!vent.funnel){
-      const [x,y]=vent.mapped?[vent.x,vent.y]:plan.map(vent.x,vent.y);vent.origin=[x,y,vent.z];
+      const moved=vent.key===plan.coreHall?plan.modules?.hall:vent.key==='blast_furnace/0'?plan.modules?.furnace:null;
+      const [x,y]=vent.mapped?[vent.x,vent.y]:(moved?.world??plan.map)(vent.x,vent.y);vent.origin=[x,y,vent.z];
     }
     vent.stage=construction.stage.get(vent.key);
   }

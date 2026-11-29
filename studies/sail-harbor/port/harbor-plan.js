@@ -1,6 +1,7 @@
 import {portTrade,fitTrade,tradeDraw} from './port-trades.js';
 import {coastalGeography,riverBars} from './coastal-geography.js';
 import {surveyShoreline} from './shoreline.js';
+import {chartWaterfronts,waterfrontConstruction} from './waterfront-plan.js';
 import {chartSquadron,surveyCapeDocks} from './cape-docks.js';
 import {upperStreetBuildings} from './upper-street.js';
 import {placeAnchoredShips} from './anchorage.js';
@@ -28,7 +29,7 @@ export function nextHarborSeed(currentFamily,draw){
 
 // Adjacent quay faces pivot on their surveyed joint. This retains the length
 // of every working face, the original stairs and the landing-to-door distances.
-export function surveyHarbor(source,seed){
+export function surveyHarbor(source,seed,version=2){
   const {rand,family}=harborDraw(seed);
   const trade=portTrade(seed,family),shipwright=tradeDraw(seed);
   const geography=coastalGeography(source,family,seed);
@@ -141,7 +142,7 @@ export function surveyHarbor(source,seed){
     }
     return point;
   }
-  const shore=surveyShoreline({wards,geography,map});
+  const shore=surveyShoreline({wards,geography,map,version,seed,primary:trade.freight});
   geography.fitUplands(shore.land);
   const addresses=new Map();
   for(let w=0;w<6;w++){
@@ -172,8 +173,16 @@ export function surveyHarbor(source,seed){
   });
   const terminals=surveyCapeDocks(shore,items,wards,trade);
   chartSquadron(items,terminals);
+  for(const ship of items.filter(r=>r.route)){
+    // Work the berth, or wait at the inshore anchorage if this is a patrol.
+    if(ship.berthWard!=null){
+      // Preserve the spacing between ships sharing a single landing.
+      ship.dwell*=2.8;ship.away*=2.8;ship.cruise/=2.8;
+    }else ship.dwell=18;
+  }
   const islands=placeAnchoredShips(items,wards,local,rand,geography,seed,terminals);
   if(family===2)islands.push(...riverBars(map,geography,seed));
+  if(version>=2)chartWaterfronts(shore,items,terminals,trade,seed,islands);
   const survey={wards,items,shore,terminals,upperStreet:upperStreetBuildings(items,wards,seed,trade),map:shore.land,rigid,local:(i,x,z)=>local(wards[i],x,z),oldLocal:(i,x,z)=>local(old[i],x,z),
     geography,islands,name:geography.name};
   return survey;
@@ -253,5 +262,5 @@ export function harborConstruction(data,seed){
     const jobs=projects[i].map(r=>({name:r.name,members:[r.id],ward:r.mooring?data.terminals.basins[r.mooring.terminal].ward:r.ward}));
     lots.splice(Math.ceil(base*phases[i]),0,...jobs);
   }
-  return lots;
+  return waterfrontConstruction(lots,data.terminals,seed);
 }

@@ -91,12 +91,14 @@ def winding(m):
         m.beam((-2,-1.87,z),(2,-1.6,z+3.3),.17,'oxide')
     for x in (-1.12,1.12):
         # Head sheaves in vertical YZ planes.
-        for i in range(24):
-            a=i*math.tau/24;b=(i+1)*math.tau/24
-            p=(x,2.03*math.cos(a),17.7+2.03*math.sin(a))
-            q=(x,2.03*math.cos(b),17.7+2.03*math.sin(b))
-            m.beam(p,q,.20,'oxide')
-            if i%2==0:m.beam((x,0,17.7),p,.13,'iron')
+        def sheave(w):
+            for i in range(24):
+                a=i*math.tau/24;b=(i+1)*math.tau/24
+                p=(0,2.03*math.cos(a),2.03*math.sin(a))
+                q=(0,2.03*math.cos(b),2.03*math.sin(b))
+                w.beam(p,q,.20,'oxide')
+                if i%2==0:w.beam((0,0,0),p,.13,'iron')
+        m.joint('headSheave' if x<0 else 'returnSheave',(x,0,17.7),sheave)
         m.beam((x,-1.9,17.85),(x,-1.9,.9),.062,'black')
         m.beam((x,.7,19.55),(x,12.4,3.52),.073,'black')
     gable(m,0,0,20.0,5.85,5.6,1.04,'roof')

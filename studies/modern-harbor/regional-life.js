@@ -15,18 +15,19 @@ function travelers(add,walkMat,name,path,period,arrival,duration,count,reverse=f
   for(let k=0;k<count;k++){
     const variant=k%3;
     add(name+variant,()=>personModel(k%2?'commuter':'shopper',2*variant),walkMat,(t,out)=>{
-      const phase=T.MathUtils.euclideanModulo(t-arrival-k*.73,period),u=Math.min(1,phase/duration);
-      const progress=(reverse?1-u:u)*n,j=Math.min(n-1,Math.floor(progress));
+      const phase=T.MathUtils.euclideanModulo(t-arrival-k*.73,period);
+      if(phase>=duration)return false;
+      const u=phase/duration,progress=(reverse?1-u:u)*n,j=Math.min(n-1,Math.floor(progress));
       const a=samples[j],b=samples[j+1],delta=progress-j;
       out.position.copy(a).lerp(b,delta);
       const dx=b.x-a.x,dz=b.z-a.z,spread=((k%3)-1)*.28/(Math.hypot(dx,dz)||1);
       out.position.x-=dz*spread;out.position.z+=dx*spread;
       out.rotation.y=Math.atan2(dx,dz)+(reverse?Math.PI:0);
-      out.scale.setScalar(phase<duration?.92+(k%4)*.038:0);
+      out.scale.setScalar(.92+(k%4)*.038);
     });
   }
 }
-export function regionalLife(register,body,walkMat,stage){
+export function regionalLife(register,body,walkMat,stage,households){
   let ready=stage('station');
   const add=(...args)=>register(...args,ready);
   const rand=generator(619);
@@ -74,9 +75,10 @@ export function regionalLife(register,body,walkMat,stage){
   const markings=airlineTitles(2);add('airMark2',()=>markings.geometry,markings.material,parked);
   ready=stage('overpass-east');
   for(const reverse of [false,true]){
-    const speed=12.7,count=112;
+    const speed=12.7,count=72;
     for(let i=0;i<count;i++){
-      const offset=(i+.36*rand())*highway.length/count,kind=['sedan','suv','truck','wagon','van','sedan','mpv','pickup'][i%8],variant=i%5;
+      ready=Math.max(stage('overpass-east'),households[Math.floor((i+.5)*households.length/count)]);
+      const offset=((i*29)%count+.36*rand())*highway.length/count,kind=['sedan','suv','truck','wagon','van','sedan','mpv','pickup'][i%8],variant=i%5;
       add(kind+variant,()=>vehicleModel(kind,variant),body,(t,o)=>{
         const phase=(offset+t*speed)%highway.length;
         along(o,highway,reverse?highway.length-phase:phase,(reverse?-1:1)*1.17,(x)=>highwayHeight(x)+.055,reverse);

@@ -1,3 +1,4 @@
+import {meadowGrass} from '../../creek-hamlet/source/meadow-grass.js';
 import * as T from 'three';
 import {sampleShore} from './shoreline.js';
 import {hash,random} from '../../../src/random.ts';
@@ -42,23 +43,61 @@ function shoreColor(tint,g,x,z,grade){
 const beachSand=new T.Color(0xd6c398);
 const beachDrop=2.15;
 
+function harborClearings(terminals){
+  if(!terminals.waterfronts)return ()=>false;
+  const buildings=terminals.buildings.filter(r=>r.landward).map(r=>{
+    const [x,,z]=r.position,a=r.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    return {x,z,c,s,w:r.size[0]/2+2.8,d:r.size[2]/2+2.8};
+  });
+  const streets=terminals.estates.flatMap(e=>e.road.slice(1).map(([x,z],i)=>{
+    const [ax,az]=e.road[i],dx=x-ax,dz=z-az;
+    return {ax,az,dx,dz,length:dx*dx+dz*dz};
+  }));
+  return (x,z)=>buildings.some(b=>{
+    const dx=x-b.x,dz=z-b.z;
+    return Math.abs(dx*b.c-dz*b.s)<b.w&&Math.abs(dx*b.s+dz*b.c)<b.d;
+  })||streets.some(({ax,az,dx,dz,length})=>{
+    const t=length?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/length)):0;
+    return (x-ax-t*dx)**2+(z-az-t*dz)**2<15;
+  });
+}
+
 // Each authored tree follows the ground at its root. Projecting every leaf
 // separately would stretch crowns across the steeper banks and split estuary trees.
 export function placeMainlandTrees(geometry,survey){
   const {position,_rootx,_rootz}=geometry.attributes,g=survey.geography;
-  const roots=new Map(),omit=new Uint8Array(position.count),gradeAt=beachProfile(survey);
+  const roots=new Map(),omit=new Uint8Array(position.count),gradeAt=beachProfile(survey),reserved=harborClearings(survey.terminals);
   for(let i=0;i<position.count;i++){
     const x=_rootx.getX(i),z=_rootz.getX(i),key=x+','+z;
     let root=roots.get(key);
     if(!root){
-      const [u,v]=survey.map(x,z);
-      root={dx:u-x,dz:v-z,dy:g.relief(x,z,[u,v])-beachDrop*(1-gradeAt(u,v)),
+      let tx=x,tz=z,[u,v]=survey.map(x,z);
+      // Survey the tree line just outside future working land. Move the root
+      // and the whole crown together to a nearby dry patch on the same bank.
+      if(reserved(u,v)){
+        const dir=random(hash(key))()*Math.PI*2;
+        search:for(let radius=6;radius<=48;radius+=4){
+          for(let k=0;k<10;k++){
+            const angle=dir+k*.6283,px=x+radius*Math.cos(angle),pz=z+radius*Math.sin(angle);
+            if(g.inland(px,pz)<5||g.family===2&&(x-g.riverX(z))*(px-g.riverX(pz))<=0)continue;
+            const [wx,wz]=survey.map(px,pz);
+            if(reserved(wx,wz))continue;
+            tx=px;tz=pz;u=wx;v=wz;break search;
+          }
+        }
+      }
+      const delta=tx===x&&tz===z?0:g.baseHeight(tx,g.inland(tx,tz))-g.baseHeight(x,g.inland(x,z));
+      root={dx:u-x,dz:v-z,dy:delta+g.relief(tx,tz,[u,v])-beachDrop*(1-gradeAt(u,v)),
         omit:g.family===2&&Math.abs(x-g.riverX(z))<=3.5};
       roots.set(key,root);
     }
     omit[i]=root.omit;
     position.setXYZ(i,position.getX(i)+root.dx,position.getY(i)+root.dy,position.getZ(i)+root.dz);
   }
+  geometry.userData.groveFloor=[...roots].filter(([,root])=>!root.omit).map(([key,root])=>{
+    const [x,z]=key.split(',').map(Number);
+    return [x+root.dx,g.baseHeight(x,g.inland(x,z))+root.dy,z+root.dz];
+  });
   if(omit.some(Boolean))geometry.setIndex(Array.from(geometry.index.array).filter(id=>!omit[id]));
   geometry.deleteAttribute('_rootx');geometry.deleteAttribute('_rootz');
   position.needsUpdate=true;geometry.computeBoundingBox();geometry.computeBoundingSphere();
@@ -325,7 +364,10 @@ export function coastalScenery(model,survey,bankFaces,seed){
       for(let k=0;k<n;k++)trees.push([...sample(groves),rock?1.9+rand()*2.2:1.7+rand()*2.4,rock]);
     }
   }
-  const geo=survey.geography;
+  const geo=survey.geography,reserved=harborClearings(survey.terminals);
+  const mainland=model.getObjectByName('Mainland');
+  const grass=meadowGrass(mainland,seed,(x,y,z)=>y>1.7&&!reserved(x,z));
+  model.add(grass);
   if(geo.family===1)model.add(ridgeOutcrops(survey,seed));
   if(geo.family===1)for(let j=0;j<380;j++){
     const x=(rand()-.5)*205,d=23+rand()*88,z=-geo.rearHeight(x)-d,h=geo.relief(x,z);

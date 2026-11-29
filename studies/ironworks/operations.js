@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {mainPose,passengerPose} from './rail-circuits.js';
+import {runDistance} from './timetable.js';
 
 const clamp = T.MathUtils.clamp;
 const smooth = t => { const f=clamp(t,0,1); return f*f*(3-2*f); };
@@ -8,8 +9,8 @@ const shuntLength=14.1;
 
 function freightCycle(time,loadHeight=.63) {
   const cycle=Math.floor(time/52), t=time-cycle*52;
-  const arrival=smooth(t/15), departure=smooth((t-34)/15);
-  const x=-34+28.55*(arrival-departure);
+  const arrival=runDistance(t,28.55,15,3.6),departure=runDistance(t-34,28.55,15,3.6);
+  const x=-34+arrival-departure;
   const fromY=cycle%2 ? -10 : -5, toY=cycle%2 ? -5 : -10;
   const move=smooth((t-22)/6), lift=smooth((t-19)/3)-smooth((t-28)/3);
   const y=T.MathUtils.lerp(fromY,toY,move);
@@ -34,12 +35,19 @@ function instancedPart(template, count, scene) {
     records.push({mesh,offset:part.matrixWorld.clone()});
   });
   const matrix=new T.Matrix4();
-  return (index, pose)=>{
+  const draw=(index, pose)=>{
     for (const {mesh,offset} of records) {
       mesh.setMatrixAt(index,matrix.multiplyMatrices(pose,offset));
       mesh.instanceMatrix.needsUpdate=true;
     }
   };
+  draw.own=(slot,owner)=>{
+    for(const {mesh} of records){
+      (mesh.userData.vehicles??=[])[slot]=owner;
+      owner.parts.push({node:mesh,slot});
+    }
+  };
+  return draw;
 }
 
 // Fit the same shipment to a rail flatcar, crane sling or road lorry.
@@ -67,7 +75,8 @@ export function freightLoad(model,cargo,[width,height,depth]){
   return {holder,height:size.y*fit};
 }
 
-export function operate(model,scene,rail) {
+export function operate(model,scene,rail,plan) {
+  const mainTrain=plan?.trains?.main??mainPose,passengerTrain=plan?.trains?.passenger??passengerPose;
   const {mineralPose,cargo}=rail;
   // The colliery engine, passenger tank and fireless shunters share a track gauge and wheelbase.
   const counts={DriverWheelset:15,CouplingRods:5,CoalWagon:6,PlateWagon:7};
@@ -102,6 +111,20 @@ export function operate(model,scene,rail) {
     for(let j=0;j<3;j++)draw.DriverWheelset(index*3+j,along(-.35+(j-1)*1.64,.76,spin));
     draw.CouplingRods(index,along(-.35+.36*Math.cos(spin),.76+.36*Math.sin(spin)));
   }
+  const vehicle=name=>({name,parts:[]});
+  const fleet=['正线蒸汽货运机车','矿运蒸汽机车','通勤列车蒸汽机车','东端调车机车','西端调车机车'].map(vehicle);
+  for(const [index,{key,slot}] of engines.entries()){
+    const owner=fleet[index];draw[key].own(slot,owner);
+    for(let j=0;j<3;j++)draw.DriverWheelset.own(index*3+j,owner);
+    draw.CouplingRods.own(index,owner);
+  }
+  for(let i=0;i<6;i++)draw.CoalWagon.own(i,vehicle(i<4?'正线运煤车厢':'调车场运煤车厢'));
+  for(let i=0;i<7;i++){
+    const wagon=vehicle(i<2?'正线平板货车':i===2?'装卸平板车':'矿运平板货车');
+    draw.PlateWagon.own(i,wagon);
+    if(i!==2)drawLoad.own(i,wagon);
+  }
+  drawLoad.own(2,vehicle(plan?.rail.cargoName??'铁路货物'));
   const carriage=(p,height=0)=>pose(p.x,p.z+height,p.y,0,p.angle);
   const hidden=new T.Matrix4().makeScale(0,0,0);
   function hideEngine(index){
@@ -110,14 +133,14 @@ export function operate(model,scene,rail) {
   }
   return (time,mineralReady=true,passengerReady=true)=>{
     const transfer=freightCycle(time+18,height);
-    engine(0,mainPose(time));
-    if(passengerReady)engine(2,passengerPose(time));else hideEngine(2);
+    engine(0,mainTrain(time));
+    if(passengerReady)engine(2,passengerTrain(time));else hideEngine(2);
     if(mineralReady)engine(1,mineralPose(time));
     else hideEngine(1);
     engine(3,shunter(transfer,false));engine(4,shunter(transfer,true));
     for(let i=0;i<4;i++){
       const behind=7.05+i*5.92;
-      draw.CoalWagon(i,carriage(mainPose(time,behind)));
+      draw.CoalWagon(i,carriage(mainTrain(time,behind)));
       const p=mineralReady?mineralPose(time,behind):null;
       draw.PlateWagon(i+3,p?carriage(p):hidden);
       drawLoad(i+3,p?carriage(p,1.16):hidden);
@@ -125,7 +148,7 @@ export function operate(model,scene,rail) {
     draw.CoalWagon(4,pose(-31,railHeight,-14.2));
     draw.CoalWagon(5,pose(-37,railHeight,-14.2));
     for(let i=0;i<2;i++) {
-      const p=mainPose(time,7.05+(i+4)*5.92);
+      const p=mainTrain(time,7.05+(i+4)*5.92);
       draw.PlateWagon(i,carriage(p));
       drawLoad(i,carriage(p,1.16));
     }

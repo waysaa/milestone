@@ -1,6 +1,15 @@
 import * as T from 'three';
 import {coastalScenery,mainlandSurface,placeMainlandTrees,waterfrontGround} from './coastal-terrain.js';
 
+export function placePortModel(mesh,row){
+  const yaw=T.MathUtils.degToRad(row.heading);
+  mesh.position.fromArray(row.position);
+  // Imported compass headings beyond 90° can decompose into half-turns on X and Z.
+  // Walking clones and rolling hulls need world-up yaw as their first rotation.
+  if(row.clothes||row.hull)mesh.rotation.set(0,yaw,0,'YXZ');
+  else mesh.rotation.y=yaw;
+}
+
 // Roads and coursed quay stone share each surveyed joint. The rounded waterline
 // blends into a transverse station at the back of the promenade.
 export function streetProjection(survey,ward){

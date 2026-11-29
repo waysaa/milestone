@@ -1,58 +1,57 @@
 import {timetable} from './timetable.js';
 import {passengerTrack,passengerSchedule,passengerPose} from './rail-circuits.js';
-import {regionPose,districtTransfer} from './region-traffic.js';
+import {regionPose,districtTransfer,transitLines} from './region-traffic.js';
+import {surveyedRoute} from './surveyed-route.js';
 const mod=(x,n)=>((x%n)+n)%n;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const ramp=t=>t*t*(3-2*t);
 
-const half=129,r=2.9,straight=2*half,turn=Math.PI*r,loop=2*(straight+turn);
-const road=timetable([0,half-72,half-43,half-19,half+89,straight+turn,straight+turn+half-15,straight+turn+half+65,loop],4.3,3.2);
 export const motorKeys=['bus','tourer','taxi','steel_lorry','mail_van','beer_lorry','oil_lorry','delivery','coupe','coal_lorry','baker_van'];
-export function motorAt(key,t){
-  const index=motorKeys.indexOf(key);
-  const s=road.at(t+32+road.duration*index/motorKeys.length),d=s.distance;
-  let x,y,angle;
-  if(d<straight){x=-half+d;y=-48+r;angle=0;}
-  else if(d<straight+turn){const a=(d-straight)/r;x=half+r*Math.sin(a);y=-48+r*Math.cos(a);angle=-a;}
-  else if(d<2*straight+turn){x=half-(d-straight-turn);y=-48-r;angle=-Math.PI;}
-  else{const a=(d-2*straight-turn)/r;x=-half-r*Math.sin(a);y=-48-r*Math.cos(a);angle=-Math.PI-a;}
-  const handlesMail=key==='mail_van'&&s.stopped&&(s.station===half-43||s.station===half+89);
-  const door=handlesMail?ramp(clamp(s.stopTime/.58,0,1))*ramp(clamp((road.dwell-s.stopTime)/.55,0,1)):0;
-  return {...s,x,y,z:.15,angle,door,wheel:-d/(key==='bus'||key.endsWith('lorry')?.52:.41)};
+export const motorPhase=key=>(motorKeys.indexOf(key)*.271+.14)%1;
+export function motorAt(key,t,lines=transitLines){
+  const route=lines.motors.get(key),s=route.sample(t,motorPhase(key));
+  const handling=key==='mail_van'&&s.stopped;
+  const door=handling?ramp(clamp(s.stopTime/.58,0,1))*ramp(clamp((route.line.dwell-s.stopTime)/.55,0,1)):0;
+  return {...s,door,wheel:-s.distance/(key==='bus'||key.endsWith('lorry')?.52:.41)};
 }
 
-const tram=timetable([-116,-72,-20,12,89,118,89,12,-20,-72,-116],4.35,4.4);
-const rail=passengerSchedule;
-export const tramAt=t=>tram.at(t+30);
-function postalService(t,index,clerk){
-  const phase=32+road.duration*motorKeys.indexOf('mail_van')/motorKeys.length;
-  const elapsed=mod(t+phase,road.duration*3),stopA=road.sections[2].start,stopB=road.sections[4].start;
-  const visits=[[stopA,0,true],[stopB,1,false],[stopB+road.duration,1,true],[stopA+2*road.duration,0,false]];
+const tramCalls=[-116,-72,-20,12,89,118,89,12,-20,-72,-116];
+function postalService(t,index,clerk,lines=transitLines){
+  const route=lines.motors.get('mail_van'),cycle=route.period,dwell=route.line.dwell;
+  const elapsed=mod(t+cycle*motorPhase('mail_van'),cycle*3);
+  const [first,second]=['post','bridge'].map(k=>route.segments.find(s=>s.stop.node===k));
+  const visits=[[first.start,0,true],[second.start,1,false],[second.start+cycle,1,true],[first.start+2*cycle,0,false]];
   let atDepot=0,loaded=false,event;
   for(const [start,depot,pickup] of visits){
     if(elapsed<start)break;
-    if(elapsed<start+road.dwell){event={depot,pickup,age:elapsed-start};break;}
+    if(elapsed<start+dwell){event={depot,pickup,age:elapsed-start};break;}
     atDepot=depot;loaded=pickup;
   }
   const depot=clerk?index:(event?.depot??atDepot);
-  const x=(depot?89:-43)-1.95;
+  const stop=(depot?second:first).stop.pose;
+  function approach(along,side,height,heading){
+    const c=Math.cos(stop.angle),s=Math.sin(stop.angle);
+    return {x:stop.x+c*along-s*side,y:stop.y+s*along+c*side,z:height,angle:stop.angle+heading};
+  }
   if(clerk){
     const reach=event?.depot===depot?Math.sin(Math.PI*clamp((event.age-.2)/2.8,0,1)):0;
-    return {x:x-.46,y:-42.45-2.54*reach,z:.19,angle:-Math.PI/2,stride:Math.sin(reach*11)*.74};
+    const returning=event?.depot===depot&&event.age>1.6;
+    return {...approach(-2.41,2.65-2.54*reach,.19,returning?Math.PI/2:-Math.PI/2),stride:(returning?-1:1)*Math.sin(reach*11)*.74};
   }
   if(event){
     let f=ramp(clamp((event.age-.35)/1.1,0,1));
     if(!event.pickup)f=1-ramp(clamp((event.age-1.43)/1.08,0,1));
-    return {x:x+.20*f,y:-42.47-2.63*f,z:.22+.56*f,angle:0,visible:f<.99};
+    return {...approach(-1.95+.20*f,2.63-2.63*f,.22+.56*f,0),visible:f<.99};
   }
-  if(loaded){const car=motorAt('mail_van',t);return {...car,visible:false};}
-  return {x,y:-42.47,z:.22,angle:0,visible:true};
+  if(loaded){const car=motorAt('mail_van',t,lines);return {...car,visible:false};}
+  return {...approach(-1.95,2.63,.22,0),visible:true};
 }
-function rider(key,t){
+function rider(key,t,lines,services,trains){
   const bus=key==='marketwife',electric=key==='commuter';
-  const schedule=bus?road:electric?tram:rail;
-  const offset=bus?32:electric?30:23;
-  const a=bus?3:1,b=bus?4:electric?4:2;
+  const route=bus?lines.motors.get('bus'):null;
+  const schedule=bus?{duration:route.period,dwell:route.line.dwell,sections:route.segments}:electric?services.tramSchedule:trains.schedule;
+  const offset=bus?route.period*motorPhase('bus'):electric?30:23;
+  const a=bus?route.segments.findIndex(s=>s.stop.node==='station'):1,b=bus?route.segments.findIndex(s=>s.stop.node==='bridge'):electric?4:2;
   const cycle=schedule.duration;
   const first=schedule.sections[a].start,second=schedule.sections[b].start;
   const boarding=schedule.dwell*.75;
@@ -71,52 +70,90 @@ function rider(key,t){
     platform=stop;aboard=enters;
   }
   const stop=event?.stop??platform;
-  const stationDistance=schedule.sections[stop].a;
-  const px=bus?stationDistance-half:electric?stationDistance+3.25:passengerTrack.sample(stationDistance).x;
-  const street=bus?-42.22:electric?-46.37:-25.5;
-  const door=bus?-44.18:electric?-46.99:-24.20;
+  const px=bus?0:electric?tramCalls[stop]+3.25:passengerTrack.sample(passengerSchedule.sections[stop].a).x;
+  const street=bus?2.88:electric?-46.37:-25.5;
+  const door=bus?.92:electric?-46.99:-24.20;
   const height=bus?.20:electric?.26:1.025;
+  function platformPose(side,heading){
+    if(!bus){
+      const [x,y]=services.project(px,side),[tx,ty]=services.project(px+.1*Math.cos(heading),side+.1*Math.sin(heading));
+      return {x,y,angle:Math.atan2(ty-y,tx-x)};
+    }
+    const p=route.segments[stop].stop.pose;
+    return {x:p.x-Math.sin(p.angle)*side,y:p.y+Math.cos(p.angle)*side,angle:p.angle+heading};
+  }
   if(event){
     const k=event.enters?event.f:1-event.f;
-    return {x:px,y:street+(door-street)*k,z:height+.17*k,angle:event.enters?-Math.PI/2:Math.PI/2,
-      stride:Math.sin(k*11)*Math.sin(k*Math.PI),visible:true};
+    return {...platformPose(street+(door-street)*k,Math.sign((door-street)*(event.enters?1:-1))*Math.PI/2),z:height+.17*k,
+      stride:Math.sin((event.enters?k:1-k)*11)*Math.sin(k*Math.PI),visible:true};
   }
   if(aboard){
-    const car=bus?motorAt('bus',t):electric?{x:tramAt(t).distance,y:-48,angle:0}:passengerPose(t,8.45);
+    const car=bus?motorAt('bus',t,lines):electric?services.tram(t):trains.passenger(t,8.45);
     return {x:car.x,y:car.y,z:1.5,angle:car.angle,stride:0,visible:false};
   }
-  return {x:px,y:street,z:height,angle:-Math.PI/2,stride:0,visible:true};
+  return {...platformPose(street,-Math.PI/2),z:height,stride:0,visible:true};
 }
-const bargeLeg=81,bargeRadius=3.7,bargeTurn=bargeRadius*Math.PI,bargeHalf=bargeLeg+bargeTurn;
-const navigation=timetable([0,39,bargeLeg,bargeHalf,bargeHalf+39,bargeHalf+bargeLeg,2*bargeHalf],1.75,6.6);
-function lighterAt(t,index){
-  const d=navigation.at(t+index*navigation.duration*.5+25).distance;
-  let x,y,angle;
-  if(d<bargeLeg){x=48+bargeRadius;y=-177+d;angle=Math.PI/2;}
-  else if(d<bargeHalf){const a=(d-bargeLeg)/bargeRadius;x=48+bargeRadius*Math.cos(a);y=-96+bargeRadius*Math.sin(a);angle=Math.PI/2+a;}
-  else if(d<bargeHalf+bargeLeg){x=48-bargeRadius;y=-96-(d-bargeHalf);angle=-Math.PI/2;}
-  else{const a=(d-bargeHalf-bargeLeg)/bargeRadius;x=48-bargeRadius*Math.cos(a);y=-177-bargeRadius*Math.sin(a);angle=-Math.PI/2+a;}
-  return {x,y,z:-2.69+.021*Math.sin(t*.93+index),angle};
+const identity=(x,y)=>[x,y];
+
+function canalCircuit(south,north,radius){
+  const east=48+radius,west=48-radius,points=[];
+  for(let y=south;y<north;y++)points.push([east,y]);
+  for(let i=0;i<24;i++){
+    const a=Math.PI*i/24;points.push([48+radius*Math.cos(a),north+radius*Math.sin(a)]);
+  }
+  for(let y=north;y>south;y--)points.push([west,y]);
+  for(let i=0;i<24;i++){
+    const a=Math.PI*i/24;points.push([48-radius*Math.cos(a),south-radius*Math.sin(a)]);
+  }
+  points.push(points[0]);return points;
 }
 
-export function transportPose(item,t,index){
-  if(item.service==='districtRide'||item.service==='districtFreight')return districtTransfer(item.service==='districtFreight',t,index);
-  if(item.service==='lighter')return lighterAt(t,index);
-  if(item.service==='regional')return regionPose(item.key,t,index);
-  if(item.service==='postload'||item.service==='postclerk')return postalService(t,index,item.service==='postclerk');
-  if(item.service==='motor')return motorAt(item.key,t);
-  if(item.service==='tram'){
-    const v=tramAt(t);return {x:v.distance,y:-48,z:.21,angle:0,wheel:-v.distance/.41};
-  }
+export function surveyWaterAndTram(project=identity){
+  const survey=points=>surveyedRoute(points,points.map(([x,y])=>project(x,y)));
+  const tramTrack=survey(Array.from({length:235},(_,i)=>[i-116,-48]));
+  const tramSchedule=timetable(tramCalls.map(x=>tramTrack.distanceAt(x+116)),4.35,4.4,2.65);
+  const tram=t=>{
+    const call=tramSchedule.at(t+30);
+    return {...tramTrack.sample(call.distance,false,1.6),z:.21,wheel:-call.distance/.41,stopped:call.stopped};
+  };
+  const bargeLeg=81,bargeRadius=3.7,bargeHalf=bargeLeg+48*bargeRadius*Math.sin(Math.PI/48);
+  const lighterTrack=survey(canalCircuit(-177,-96,bargeRadius));
+  const lighterSchedule=timetable([0,39,bargeLeg,bargeHalf,bargeHalf+39,bargeHalf+bargeLeg].map(lighterTrack.distanceAt).concat(lighterTrack.length),1.75,6.6,2.4);
+  const lighter=(t,index)=>{
+    const call=lighterSchedule.at(t+index*lighterSchedule.duration*.5+25);
+    return {...lighterTrack.sample(call.distance,true),stopped:call.stopped,z:-2.69+.021*Math.sin(t*.93+index)};
+  };
+  const tugTrack=survey(canalCircuit(-79,17,2.1)),crossings=[-48,-21].map(y=>project(48,y));
+  const tug=t=>{
+    const p=tugTrack.sample(48+t*1.65,true);
+    const near=Math.min(...crossings.map(([x,y])=>Math.hypot(p.x-x,p.y-y)));
+    return {...p,z:-2.50+.033*Math.sin(t*.95),fold:ramp(clamp((12-near)/6,0,1))};
+  };
+  return {project,tram,tramSchedule,lighter,lighterSchedule,tug,tugPeriod:tugTrack.length/1.65};
+}
+const originalServices=surveyWaterAndTram(),originalTrains={passenger:passengerPose,schedule:passengerSchedule};
+
+export function walkingService(item,index){
+  const [a,b]=item.workRoutes?.[index]??item.route;
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]),run=length/.94,hold=1.6;
+  return {a,b,length,run,hold,period:2*(hold+run),offset:item.id*.71+index*3.19};
+}
+
+export function transportPose(item,t,index,lines=transitLines,services=originalServices,trains=originalTrains){
+  if(item.service==='districtRide'||item.service==='districtFreight')return districtTransfer(item.service==='districtFreight',t,index,lines);
+  if(item.service==='lighter')return services.lighter(t,index);
+  if(item.service==='regional')return regionPose(item.key,t,index,lines);
+  if(item.service==='postload'||item.service==='postclerk')return postalService(t,index,item.service==='postclerk',lines);
+  if(item.service==='motor')return motorAt(item.key,t,lines);
+  if(item.service==='tram')return services.tram(t);
   if(item.service==='passenger'){
-    const p=passengerPose(t,8.45+index*9.25);
+    const p=trains.passenger(t,8.45+index*9.25);
     return {...p,wheel:-p.distance/.46};
   }
-  if(item.service==='ride')return rider(item.key,t);
+  if(item.service==='ride')return rider(item.key,t,lines,services,trains);
   if(item.service==='walk'){
-    const [a,b]=item.workRoutes?.[index]??item.route,dx=b[0]-a[0],dy=b[1]-a[1];
-    const length=Math.hypot(dx,dy),run=length/.94,hold=1.6;
-    const at=mod(t+item.id*.71+index*3.19,2*(hold+run)),reverse=at>=hold+run;
+    const {a,b,length,run,hold,period,offset}=walkingService(item,index),dx=b[0]-a[0],dy=b[1]-a[1];
+    const at=mod(t+offset,period),reverse=at>=hold+run;
     const leg=reverse?at-hold-run:at,travel=clamp(leg-hold,0,run)*.94;
     const u=reverse?1-travel/length:travel/length,phase=travel*5.8;
     const weight=ramp(clamp(travel/.25,0,1))*ramp(clamp((length-travel)/.25,0,1));
@@ -125,12 +162,7 @@ export function transportPose(item,t,index){
     return {x:a[0]+dx*u,y:a[1]+dy*u,z:(a[2]??.15)+weight*.033*Math.sin(phase)**2,
       angle:Math.atan2(dy,dx)+Math.PI*((reverse?1:0)+(reverse?-1:1)*turning),stride,phase,weight};
   }
-  if(item.service==='tug'){
-    const a=t*.048;const y=-31+50*Math.sin(a);
-    const near=Math.min(Math.abs(y+48),Math.abs(y+21));
-    return {x:48+2.1*Math.cos(a),y,z:-2.50+.033*Math.sin(t*.95),angle:Math.atan2(50*Math.cos(a),-2.1*Math.sin(a)),
-      fold:ramp(clamp((12-near)/6,0,1))};
-  }
+  if(item.service==='tug')return services.tug(t);
   return null;
 }
 

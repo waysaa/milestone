@@ -28,7 +28,7 @@ def handcart(w,load=True,two=False,root=None):
     if load:
         for x,y in [(-.21,-.03),(.19,.02)]:sack(w,x,y,.59,(.19,.25,.46))
 
-def skiff(w,length,beam,h,cog=False):
+def skiff(w,length,beam,h,cog=False,steering_oar=True):
     stations=[(-.50,.025,1.22),(-.41,.53,1),(-.22,.90,.88),(0,1,.83),(.25,.96,.86),(.43,.66,1),(.5,.40,1.13)]
     for sign in (-1,1):
         for (u,r,a),(v,s,b) in zip(stations,stations[1:]):
@@ -63,7 +63,7 @@ def skiff(w,length,beam,h,cog=False):
             for y in (-1.45,1.45):rod(w,(0,0,11.52),(x,y,1.55),.035,'b19b74')
         plank_floor(w,4.54,0,2.19,2.64,beam*.60)
         for sy in (-1,1):rail(w,3.2,sy*beam*.30,2.5,0,3.05)
-    else:
+    elif steering_oar:
         rod(w,(length*.29,-.20,h*1.1),(length*.51,-.74,h*.18),.035,OAK[1])
         oval(w,(length*.51,-.74,h*.17),(.17,.079,.05),OAK[2],10)
 

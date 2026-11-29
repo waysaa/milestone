@@ -45,10 +45,15 @@ export function villageWork(rules={}){
     return (make(e.asset)?.needs[good]??0)>(stock(e)[good]??0);
   }
   const suitable=(r,s)=>Object.entries(r.needs).every(([k,n])=>(s[k]??0)>=n);
-  function next(worker,lots,camp){
+  function next(worker,lots,camp,residents=[]){
+    const occupied=new Map();
+    for(const person of residents){
+      if(person===worker||person.offDuty||!person.dest)continue;
+      occupied.set(person.dest.id,(occupied.get(person.dest.id)??0)+1);
+    }
     const nearby=[...lots].sort((a,b)=>{
       const p=worker.here??camp;
-      return Math.hypot(p.x-a.x,p.z-a.z)-Math.hypot(p.x-b.x,p.z-b.z);
+      return Math.hypot(p.x-a.x,p.z-a.z)-Math.hypot(p.x-b.x,p.z-b.z)+8*((occupied.get(a.id)??0)-(occupied.get(b.id)??0));
     });
     if(worker.cargo){
       const {good,source}=worker.cargo;
@@ -87,7 +92,7 @@ export function villageWork(rules={}){
     const previous=worker.here?.id,choices=tasks.filter(t=>t.dest.id!==previous);
     const pool=choices.length?choices:tasks;
     if(pool.length)return pool[(worker.trip+worker.index)%Math.min(6,pool.length)];
-    const home=nearby.find(e=>e.group==='home')??camp;
+    const home=worker.home??nearby.find(e=>e.group==='home')??camp;
     return {dest:home,action:'rest',motion:'rest',label:'返回住处'};
   }
   function finish(worker,job){

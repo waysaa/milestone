@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {elevation,houseWindowPanels} from './elevations.js';
-import {ring,vec} from './mesh.js';
+import {ring,vec,roofSlab} from './mesh.js';
 import {tree} from './planting.js';
 import {transformedMeshes} from './survey.js';
 
@@ -22,6 +22,7 @@ const gable=roofProfile([[-.5,0],[0,1],[.5,0]]);
 const gambrel=roofProfile([[-.5,0],[-.35,.70],[0,1],[.35,.70],[.5,0]]);
 const shed=roofProfile([[-.5,0],[-.5,1],[.5,0]]);
 const hip=new T.CylinderGeometry(.45,1,1,4,1,false,Math.PI/4);
+for(const g of [hip,gable,gambrel,shed])g.userData.roof=true;
 hip.scale(Math.SQRT1_2,1,Math.SQRT1_2).translate(0,.5,0);
 
 function houseBody(m,x,z,w,d,h,wall,bottom=0){
@@ -51,7 +52,7 @@ function sideWindows(m,x,z,w,d,h){
 function porch(m,x,z,w,d,height,roof=metal[0]){
   m.box(x,.12,z,w,.24,d,'#b19d7c');
   for(const side of [-1,1])m.box(x+side*(w/2-.22),height/2,z+d/2-.24,.18,height,.18,trim);
-  m.box(x,height+.08,z,w+.32,.24,d+.32,roof);
+  m.instance(roofSlab,x,height+.08,z,w+.32,.24,d+.32,roof);
 }
 function chimney(m,x,z,top){
   m.box(x,top-.80,z,.63,1.8,.84,'#99816a');m.box(x,top+.12,z,.80,.19,1,'#73746b');
@@ -175,7 +176,7 @@ function gablePair(m,v){
 function modernWing(m,mats,x,z,w,d,y,h,v){
   const loop=ring(x,z,w,d,.035);
   elevation(m,mats.home[v%4],loop,loop,y,y+h);
-  m.box(x,y+h+.1,z,w+.36,.23,d+.36,roofWhite);
+  m.instance(roofSlab,x,y+h+.1,z,w+.36,.23,d+.36,roofWhite);
 }
 function poolVilla(m,v,mats){
   modernWing(m,mats,-1.04,-1.8,7.1,3.73,0,3.08,v+1);
@@ -203,7 +204,7 @@ function butterflyVilla(m,v,mats){
 function hipVilla(m,v){
   houseBody(m,-.57,-.8,6.94,5.48,4.05,siding[v%5]);
   pitched(m,hip,-.57,-.8,7.70,6.18,4.05,2.16,slate[v%4]);
-  m.box(-.57,6.21,-.8,3.49,.11,2.81,slate[v%4]);
+  m.instance(roofSlab,-.57,6.21,-.8,3.49,.11,2.81,slate[v%4]);
   houseBody(m,2.12,1.02,2.9,3.06,2.86,trim);
   pitched(m,hip,2.12,1.02,3.34,3.56,2.86,1.01,slate[(v+1)%4]);
   for(const xx of [-2.23,.93])windowBay(m,xx,1.83,-3.61,1.51,1.33,-1);
@@ -214,7 +215,7 @@ function rowHouses(m,v){
   for(let i=0;i<3;i++){
     const x=(i-1)*2.92,z=-.53+(i===1?.32:0),h=6.2+(i+v)%3*.62;
     houseBody(m,x,z,2.91,5.7,h,brick[(v+i)%4]);
-    m.box(x,h+.16,z,3.02,.32,5.92,slate[(v+i)%4]);
+    m.instance(roofSlab,x,h+.16,z,3.02,.32,5.92,slate[(v+i)%4]);
     m.box(x,h+.52,z+2.74,2.88,.64,.23,siding[(v+i)%5]);
     houseDoor(m,x-.66,z+2.89,.80);
     windowBay(m,x+.58,1.45,z+2.89,1.13,1.27);
@@ -345,15 +346,24 @@ const streetEdge={orchardCottage:3.65,longhouse:2.88,barnHome:2.50,porchHouse:3.
   poolVilla:3.47,patioVilla:2.65,butterflyVilla:3,hipVilla:2.83,rowHouses:2.86,galleryFlats:2.58,
   gableRow:2.62,courtFlats:3.25,lanternLofts:3.10};
 
+function houseScale(ward,width,depth){
+  return ward?Math.min(ward==='town'?1.83:1.57,width/(ward==='town'?9.9:10.1),depth/10.85)
+    :Math.min(1.24,width/12.3,depth/12.3);
+}
+function entryOffset(entry,width,scale,v){
+  return entry?Math.min(1.45,Math.max(0,(width/scale-13)*.18))*((v%3)-1):0;
+}
+export function residentialGate(kind,v,width,depth,ward){
+  const entry=entrances[kind],scale=houseScale(ward,width,depth);
+  return [entry?(entry[0]+entryOffset(entry,width,scale,v))*scale:0,depth/2];
+}
+
 export function buildResidence(mesh,mats,kind,v,frame,width,depth,ward=null,gathering=false){
   // Keep the garden boundary fixed to its frontage even on narrow legacy lots.
-  const scale=ward?Math.min(ward==='town'?1.83:1.57,width/(ward==='town'?9.9:10.1),depth/10.85)
-    :Math.min(1.24,width/12.3,depth/12.3);
+  const scale=houseScale(ward,width,depth);
   const transform=frame.clone().multiply(new T.Matrix4().makeScale(scale,scale,scale));
   const m=transformedMeshes(mesh,transform),w=width/scale,d=depth/scale;
-  const entry=entrances[kind];
-  // On deep plots vary the setback, with the front gate still at the road or lane.
-  const dx=entry?Math.min(1.45,Math.max(0,(w-13)*.18))*((v%3)-1):0;
+  const entry=entrances[kind],dx=entryOffset(entry,width,scale,v);
   const setback=ward==='town'?.68:ward==='village'?1.15:2.1;
   const dz=ward&&entry ? Math.max(0,d/2-streetEdge[kind]-setback/scale)
     :entry?Math.min(2.20,Math.max(0,(d-13)*.25))*((Math.floor(v/3)%3)-1):0;

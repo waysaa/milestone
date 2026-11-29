@@ -88,7 +88,7 @@ import {railway,highway,airportRoad,gardenRoad,quayRoad,coastDrive,flightCycle,f
 import {surveyed,surveyFrame} from './survey.js';
 import {Mesh,Raycaster,Vector3} from 'three';
 import {vehicleModel,bikeModel,ferryModel} from './mobile-models.js';
-import {roadNetwork,lanePosition,surveyBusStops} from './road-network.js';
+import {roadNetwork,lanePosition,laneTurn,surveyBusStops} from './road-network.js';
 import {lanePoints,nearestOnStreet,onBlock,streetTypes,streetSample,surveyLine} from './borough-streets.js';
 
 test('mainland continues beyond town and the curved roads and airport share the traffic network',()=>{
@@ -194,6 +194,13 @@ test('full overview is the pan limit, with developed districts reachable at deta
     const t=new Vector3(x,2,z);constrainCityTarget(t,75,900);
     assert.deepEqual([t.x,t.z],[x,z]);
   }
+  for(const height of [0,2,31,80]){
+    const t=new Vector3(-40,height,150);
+    constrainCityTarget(t,810,900);
+    const settled=t.clone();
+    for(let i=0;i<120;i++)constrainCityTarget(t,810,900);
+    assert.ok(t.distanceTo(settled)<1e-10,'a stationary camera must not drift between frames');
+  }
   for(const [x,z] of [[4000,0],[0,-4000],[-1800,1800],[1800,1800]]){
     const t=new Vector3(x,1,z);constrainCityTarget(t,75,900);
     assert(t.x>=-264&&t.x<=449&&t.z>=-118&&t.z<=442);
@@ -298,13 +305,17 @@ test('aircraft speed is continuous through approach, rollout, gate, pushback and
   }
 });
 
+import {createHash} from 'node:crypto';
+import {Box3} from 'three';
+import {landmarkDesigns} from './city-landmark-plan.js';
+import {cityLandmark,landmarkBridge} from './city-landmark-models.js';
 import {towerNames} from './metropolitan-districts.js';
 import {modernFamily,surveyModern} from './modern-plan.js';
 import {constructionStreets} from './construction-streets.js';
 
 test('modern seeds reserve dry parcels and open the road to each facility within its own construction step',()=>{
   const busStops=streetTraffic().busStops,counts=[],families=new Set(),towerKits=new Set(),foundTowers=new Set();
-  const founders=new Set(),finales=new Set(),fleets=new Set();
+  const founders=new Set(),finales=new Set(),fleets=new Set(),landmarkSets=new Set(),stadiumSites=new Set(),models=new Set();
   for(let i=0;i<100;i++){
     const seed=Math.imul(i,2654435761)>>>0,plan=surveyModern(seed,busStops),roads=constructionStreets(plan);
     counts.push(plan.lots.length);families.add(modernFamily(seed));
@@ -316,7 +327,25 @@ test('modern seeds reserve dry parcels and open the road to each facility within
     const firstStreet=[...roads.links.values()].filter(link=>link.step===1);
     assert.equal(firstStreet.length,1);
     assert.equal(firstStreet[0].a.x,avenues[founder.block.i]);assert.equal(firstStreet[0].a.x,firstStreet[0].b.x);
-    founders.add(founder.kind);finales.add(plan.lots.at(-1).id);fleets.add(plan.ferries.join('/'));
+    founders.add(founder.kind);const finale=plan.lots.at(-1);
+    assert(finale.block?.region==='island'&&finale.milestone&&finale.constructionKind==='landmark');
+    finales.add(finale.design??finale.id);fleets.add(plan.ferries.join('/'));
+    assert(plan.landmarks.length>=6&&plan.landmarks.length<=8);
+    assert.deepEqual(new Set(plan.landmarks),new Set(plan.lots.filter(l=>l.milestone)));
+    const designs=plan.landmarks.map(l=>l.design??l.id);
+    assert.equal(new Set(designs).size,designs.length);
+    landmarkSets.add(designs.sort().join('/'));
+    const sports=plan.landmarks.find(l=>l.id==='metro-stadium'),site=sports.worldSite;
+    assert(site.width>=55&&site.depth>=39);stadiumSites.add(sports.access.join('/'));
+    assert.equal(sports.access[0],'borough');assert(sports.curb.every(Number.isFinite));
+    if(sports.design==='aquaticArena')assert(sports.shoreGap>=0&&sports.shoreGap<=24);
+    const selection=plan.landmarks.filter(l=>landmarkDesigns[l.design]);
+    assert.deepEqual(new Set(selection.map(l=>landmarkDesigns[l.design].family)),new Set(['tower','bridge','sports','culture']));
+    for(const l of selection){
+      models.add(l.design);assert.equal(l.name,landmarkDesigns[l.design].name);assert(Number.isFinite(l.worldSite.x)&&Number.isFinite(l.worldSite.z));
+      if(l.constructionKind==='bridge')assert(l.id==='bridge-south'||l.id==='bridge-south-east');
+      else assert.equal(l.constructionKind,'landmark');
+    }
     assert.equal(new Set(plan.ferries).size,3);
     assert.equal(new Set(plan.marina).size,4);
     for(const design of ['gableRow','courtFlats','lanternLofts','musicLawn','waterGarden']){
@@ -421,7 +450,9 @@ test('modern seeds reserve dry parcels and open the road to each facility within
   assert.equal(families.size,3);assert(new Set(counts).size>5);
   assert(towerKits.size>50);assert.deepEqual(foundTowers,new Set(Object.keys(towerNames)));
   assert.equal(founders.size,6);assert.equal(fleets.size,6);
-  assert.deepEqual(finales,new Set(['wheel','concert','tidal','broadcast']));
+  assert.deepEqual(finales,new Set(['wheel','concert','tidal','broadcast',...Object.keys(landmarkDesigns).filter(k=>['tower','culture'].includes(landmarkDesigns[k].family))]));
+  assert.deepEqual(models,new Set(Object.keys(landmarkDesigns)));
+  assert(landmarkSets.size>=80&&stadiumSites.size>=30);
 });
 
 test('the three working ferries have distinct hulls inside the surveyed berth envelope',()=>{
@@ -661,4 +692,72 @@ test('a narrow residential court admits one vehicle through its turn and exit',(
     }
   }
   assert(courts.size>0&&turns.size>0);
+});
+
+test('an unfinished street turns cars on the paved head with forward tangents at both ends',()=>{
+  const plan=surveyModern(2),edges=roadNetwork(null,plan.blocks.filter(b=>b.field));
+  for(const edge of [edges.find(e=>!e.street&&!e.path&&e.dx===1),edges.find(e=>e.court)]){
+    const reverse=edge.to.out.find(e=>e.to===edge.from),{curve,length}=laneTurn(edge,reverse);
+    assert.ok(length>5.5);
+    for(const [t,leg,d] of [[0,edge,edge.length-3.1],[1,reverse,3.1]]){
+      const a=lanePosition(leg,d),b=lanePosition(leg,d+.12),direction=curve.getTangent(t);
+      assert.ok((direction.x*(b[0]-a[0])+direction.z*(b[1]-a[1]))/Math.hypot(b[0]-a[0],b[1]-a[1])>.998);
+    }
+    const head=lanePosition(edge,edge.length,true),apex=curve.getPoint(.5);
+    assert.ok(Math.hypot(apex.x-head[0],apex.z-head[1])<1);
+  }
+});
+
+
+test('the original formal city keeps its exact seed book and commissioned structures',()=>{
+  const versions=[
+    [0,'81cec9cd628c4e38614602791c8a047d780cd34acefc571d2296f7c903f93739'],
+    [1,'2125040834f449186fce1dd922c1bb60b8ae6da10db2516c1d481ebc3a3ab14e'],
+    [4,'a0d78398a91c1f28b1acd40a5e1a4c95db8110a4c451dfa483c09832861fb99b'],
+  ];
+  for(const [seed,hash] of versions){
+    const plan=surveyModern(seed,surveyBusStops(),1);
+    assert.equal(createHash('sha256').update(JSON.stringify(plan.lots.map(l=>[l.id,l.name]))).digest('hex'),hash);
+    assert.equal(plan.landmarks.length,0);
+  }
+});
+
+test('city landmark models have distinct physical silhouettes and stay within the surveyed grounds',()=>{
+  const profiles=new Set();
+  for(const [design,{family}] of Object.entries(landmarkDesigns)){
+    const m=new CityMeshes(),bridge=family==='bridge',sports=family==='sports';
+    const width=sports?57:23.3,depth=sports?40:17;
+    if(bridge)landmarkBridge(m,0,design);
+    else cityLandmark(m,{design,worldSite:{x:0,z:0,angle:0,width,depth},curb:[0,25]});
+    const bounds=new Box3(),part=new Box3();
+    for(const [g,list] of m.batches){
+      g.computeBoundingBox();
+      for(const [matrix] of list)bounds.union(part.copy(g.boundingBox).applyMatrix4(matrix));
+    }
+    for(const list of m.surfaces.values())for(const g of list){
+      g.computeBoundingBox();bounds.union(g.boundingBox);g.dispose();
+    }
+    const size=bounds.getSize(new Vector3());
+    assert(size.y>(family==='tower'?45:family==='bridge'?14:7),design);
+    assert(size.x<=width+.01&&(bridge||size.z<=depth+(sports?5.1:.02)),design+' exceeds its frontage');
+    profiles.add([size.x,size.y,size.z].map(v=>v.toFixed(2)).join('/'));
+  }
+  assert.equal(profiles.size,12);
+});
+
+test('a crane hands the same container to the feeder, keeping the cables on the spreader',async()=>{
+  const {Group}=await import('three'),{feederRoute,containerService}=await import('./container-service.js');
+  const stage=id=>({feeder:7,'crane-0':3,'crane-1':5})[id],route=feederRoute(.31);
+  const cranes=containerService(new Group(),stage,route);
+  const [gantry,cargo,second]=cranes.targets;
+  cranes.update(0,2);assert.ok(!gantry.visible&&!cargo.visible&&!second.visible);
+  cranes.update(0,3);assert.ok(gantry.visible&&cargo.visible&&!second.visible);
+  const dockX=cargo.position.x;
+  cranes.update(1,7);assert.ok(cargo.position.x>dockX&&cargo.position.y>5);
+  const [,hook,...lines]=gantry.children;
+  for(const c of lines)assert.ok(Math.abs(c.position.y-c.scale.y/2-hook.position.y)<1e-8);
+  cranes.update(24,7);assert.equal(cargo.userData.stepAtHit(),7);
+  const before=cargo.position.clone();cranes.update(24,7);assert.ok(before.equals(cargo.position));
+  cranes.update(34,7);assert.ok(cargo.position.distanceTo(before)>1);
+  cranes.update(0,2);assert.ok(!cargo.visible);
 });

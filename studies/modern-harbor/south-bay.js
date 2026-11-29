@@ -43,6 +43,7 @@ function cyclePromenade(m){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
   m.surface(geo,new T.MeshStandardMaterial({map,roughness:.93,flatShading:true}));
 }
+export const bayPiers=[[36,150,130],[-30,99,115.8]];
 export function southConnections(mesh,part=()=>mesh){
   for(const x of causeways){
     const m=part("bridge",x);
@@ -60,7 +61,7 @@ export function southConnections(mesh,part=()=>mesh){
   }
   cyclePromenade(part("cycle",0));
   // Pier heads face each other across the navigable channel.
-  for(const [x,z,end] of [[36,150,130],[-30,99,115.8]]){
+  for(const [x,z,end] of bayPiers){
     const m=part("pier",x);
     m.box(x,.04,(z+end)/2,2.65,.45,Math.abs(z-end),'#c39b70');
     m.box(x,.08,end,9.6,.46,2.1,'#ceb18a');
@@ -102,7 +103,7 @@ export function sidewalks(m,xs,zs){
 }
 
 // The east quay occupies the seaward side of the existing industrial workshops.
-export function containerQuay(m,crane=()=>m){
+export function containerQuay(m,crane=()=>m,working=false){
   const cargo=['#ae6650','#668d93','#c49961','#749786','#687d96'];
   m.box(278,-.17,-87,26,1.12,36,'#aeb8ad');
   m.box(278,.43,-87,25.6,.09,35.7,'#b8b5a5');
@@ -149,6 +150,7 @@ export function containerQuay(m,crane=()=>m){
       m.beam(vec(283,11.3,z+dz),vec(286,14.4,z+dz),.22,'#c68a4f');
       m.beam(vec(286,14.4,z+dz),vec(297.7,11.2,z+dz),.17,'#c68a4f');
     }
+    if(working)continue;
     m.box(295.7,10.4,z,1.45,.62,1.67,'#587a82');
     for(const dz of [-.49,.49])m.column(295.7,8.1,z+dz,.045,4.35,'#687571');
     m.box(295.7,5.95,z,1.72,.20,2.2,'#bd8849');

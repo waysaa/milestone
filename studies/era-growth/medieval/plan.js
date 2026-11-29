@@ -281,8 +281,8 @@ function planting(plan,space){
   }
   return plants;
 }
-export function surveyBorough(seed){
-  const terrain=riverSurvey(seed),kit=selectKit(seed,terrain.reach);
+export function surveyBorough(seed,riverTrade=false){
+  const terrain=riverSurvey(seed),kit=selectKit(seed,terrain.reach,riverTrade);
   let s,space,elements;
   for(let attempt=0;attempt<8;attempt++){
     const surveySeed=attempt?hash(seed+':borough-survey:'+attempt):seed;
@@ -312,4 +312,6 @@ export function surveyBorough(seed){
   return onPlain(plan,byId);
 }
 
-export function generateMedieval(seed){return connectEntrances(extendBorough(surveyBorough(seed),false));}
+export function generateMedieval(seed,version=3){
+  return connectEntrances(extendBorough(surveyBorough(seed,version>=3),false,version>=2));
+}

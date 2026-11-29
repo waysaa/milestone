@@ -44,9 +44,11 @@ export function residentialCamera(plan,block,market=null,frontAngle=null){
 }
 
 export function constrainCityTarget(target,distance,maxDistance,boundary=frontage,center=overviewTarget){
-  const [cx,,cz]=center;
+  const [cx,cy,cz]=center;
   const scale=1-MathUtils.smoothstep(distance/maxDistance,.36,1);
-  target.y=1+(MathUtils.clamp(target.y,0,65)-1)*scale;
+  // Clamp to a height interval: constraining an idle camera twice must leave
+  // it exactly where the first frame put it.
+  target.y=MathUtils.clamp(target.y,cy*(1-scale),cy+(65-cy)*scale);
   if(scale<.0001){target.x=cx;target.z=cz;return;}
   const x=cx+(target.x-cx)/scale,z=cz+(target.z-cz)/scale;
   let inside=false,best=Infinity,px=x,pz=z;

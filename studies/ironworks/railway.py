@@ -4,23 +4,8 @@ from meshkit import Mesh
 from works import arch, gable, lettering, railing
 
 
-MAIN_Y=-19
 SHUNT_Y=-10
 RAIL_TOP=.76
-
-
-def railway(m,points,bed=True):
-    for a,b in zip(points,points[1:]):
-        x,y=a; xx,yy=b
-        length=math.dist(a,b); nx=-(yy-y)/length; ny=(xx-x)/length
-        if bed: m.beam((x,y,.2),(xx,yy,.2),3.16,'ballast',.38)
-        n=round(length/.82)
-        for i in range(n):
-            t=(i+.5)/n; px=x+(xx-x)*t; py=y+(yy-y)*t
-            m.beam((px-1.15*nx,py-1.15*ny,.46),(px+1.15*nx,py+1.15*ny,.46),.23,'wood',.18)
-        for side in (-.735,.735):
-            for z,w,d,paint in ((.59,.135,.19,'oxide'),(.717,.112,.086,'steel')):
-                m.beam((x+side*nx,y+side*ny,z),(xx+side*nx,yy+side*ny,z),w,paint,d)
 
 
 def truss(m,x1,x2,y,z,h,n,paint):
@@ -73,12 +58,9 @@ def signal(m,x,y,flip):
 
 def build_yard():
     m=Mesh('Railway yard and canal bridge')
-    for y in (MAIN_Y,-23):
-        for a,b,bed in ((-145,36,True),(36,60,False),(60,146,True)):
-            railway(m,[(a,y),(b,y)],bed)
+    # Rail heads, sleepers and ballast follow the final seeded centre lines in the viewer.
     for i,y in enumerate((SHUNT_Y,-14.2)):
-        start=-83+i*15; end=20+i*6
-        railway(m,[(start,MAIN_Y),(start+7,MAIN_Y+.65),(start+24,y-.5),(start+30,y),(end,y)])
+        end=20+i*6
         for dy in (-.74,.74): m.beam((end-1.35,y+dy,.7),(end,y+dy,1.55),.2,'oxide')
         m.box(end,y,1.38,.28,2.05,.36,'red')
     for x in (35.7,60.3):

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {stripSections} from '../../creek-hamlet/source/paved-strip.js';
+import {outsideApron} from './quay-approach.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const oak=0x885b3d,tar=0x54483b,rope=0xb49769,iron=0x484e4a,brass=0xc49f56;
@@ -9,7 +11,10 @@ const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.89,side:
 // Merge the fittings into one selectable mesh with vertex-coloured materials,
 // as in the authored port catalog. Each berth remains its own building step.
 export function dockModel(row,dock){
-  const parts=[],up=new T.Vector3(0,1,0);
+  const parts=[],joints=[],up=new T.Vector3(0,1,0);
+  function joint(start,mode,x,y,z){
+    joints.push({start,end:parts.length,mode,pivot:[x,y,z]});
+  }
   function shape(geo,x,y,z,color,rotate=0){
     geo.rotateY(rotate);geo.translate(x,y,z);
     geo.deleteAttribute('uv');
@@ -34,7 +39,7 @@ export function dockModel(row,dock){
     }
     const g=new T.BufferGeometry(),index=[];
     for(let k=0;k<20;k+=2)index.push(k,k+1,k+2,k+2,k+1,k+3);
-    g.setIndex(index);g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();shape(g,0,0,0,col);
+    g.setIndex(index);g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();shape(g,0,0,0,col);joint(parts.length-1,'flag',x,y,z);
   }
   function bollard(x,z,height){
     post(x,height,z,.24,.22,.39,iron);post(x,height+.36,z,.30,.27,.11,iron);
@@ -106,7 +111,7 @@ export function dockModel(row,dock){
   }
   function cargoCrane(){
     post(0,0,0,1.09,.92,.39,stone[0],12);
-    post(0,.36,0,.64,.52,.75,iron);
+    post(0,.36,0,.64,.52,.75,iron);joint(0,'base',0,0,0);
     for(const z of [-.79,.79]){
       box(-.05,2.18,z,.46,2.8,.26,oak);
       beam([-.87,1.34,z],[.18,4.63,z],.16,wood[2]);
@@ -114,7 +119,7 @@ export function dockModel(row,dock){
       beam([-.03,4.81,z],[4.65,5.73,0],.09,tar);
     }
     beam([-.2,2.68,-1.05],[-.2,2.68,1.05],.12,iron);
-    for(const z of [-1.02,-.26]){
+    const start=parts.length;for(const z of [-1.02,-.26]){
       const wheel=new T.TorusGeometry(1.37,.106,6,24);
       shape(wheel,-.28,2.70,z,wood[1]);
       for(let i=0;i<6;i++){
@@ -127,11 +132,12 @@ export function dockModel(row,dock){
       const tread=new T.BoxGeometry(.29,.09,.86);tread.rotateZ(a-Math.PI/2);
       shape(tread,-.28+1.35*Math.cos(a),2.7+1.35*Math.sin(a),-.63,wood[i%3]);
     }
+    joint(start,'treadwheel',-.28,2.7,-.63);
     beam([-.28,3.9,-.65],[.05,5.05,0],.039,rope);beam([.05,5.05,0],[4.65,5.86,0],.044,rope);
     post(4.65,5.56,0,.18,.18,.35,brass);
   }
   function quayDerrick(){
-    post(0,0,0,1.04,.89,.44,stone[1],10);
+    post(0,0,0,1.04,.89,.44,stone[1],10);joint(0,'base',0,0,0);
     post(0,.4,0,.45,.23,6.45,oak,10);
     for(const h of [1.14,2.36,6.40])post(0,h,0,.39-h*.014,.39-h*.014,.15,iron);
     beam([0,1.68,0],[4.65,5.76,0],.22,wood[1]);
@@ -169,11 +175,28 @@ export function dockModel(row,dock){
     }
     for(let i=0;i<14;i++)box(-13+i*2,1.36,2.25,1.99,.12,11.48,stone[(Math.floor(i/3)+i)%3]);
     for(const x of [-12,-5,1,5,12])bollard(x,7.45,1.42);
-    for(let j=1;j<dock.access.length;j++){
-      const [ax,az]=dock.access[j-1],[bx,bz]=dock.access[j];
-      const dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz);
-      box((ax+bx)/2,1.28,(az+bz)/2,1.94,.28,len+.16,wood[j%3],Math.atan2(dx,dz));
-      post(ax,-.47,az,.17,.17,1.63,tar);
+    const sections=stripSections(dock.access,.97);
+    const vertices=[],indices=[],colors=[],tint=new T.Color();
+    function face(corners,color){
+      for(const polygon of outsideApron(corners)){
+        const base=vertices.length/3;tint.setHex(color);
+        for(const p of polygon){vertices.push(...p);colors.push(tint.r,tint.g,tint.b);}
+        for(let i=1;i+1<polygon.length;i++)indices.push(base,base+i,base+i+1);
+      }
+    }
+    for(let i=1;i<sections.length;i++){
+      const a=sections[i-1],b=sections[i];
+      const height=(p,y)=>[p[0],y,p[1]];
+      const l=height(a.left,1.45),r=height(a.right,1.45),L=height(b.left,1.45),R=height(b.right,1.45);
+      face([l,L,R,r],wood[i%3]);
+      for(const side of ['left','right'])face([height(a[side],1.15),height(b[side],1.15),height(b[side],1.45),height(a[side],1.45)],tar);
+      const [x,z]=a.point;
+      if(Math.abs(x)>14.2||z< -3.7||z>8.2)post(x,-.47,z,.17,.17,1.63,tar);
+    }
+    if(vertices.length){
+      const g=new T.BufferGeometry();g.setIndex(indices);
+      g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();parts.push(g);
     }
   }
   function sheers(){
@@ -335,10 +358,12 @@ export function dockModel(row,dock){
       break;
     case 'capstan':
       post(0,0,0,.85,.77,.19,stone[0]);post(0,.18,0,.51,.32,.73,oak);post(0,.87,0,.52,.49,.24,iron);
-      for(let k=0;k<3;k++)box(0,.98,0,2.44,.12,.14,wood[1],k*Math.PI/3);
+      for(let k=0;k<3;k++)box(0,.98,0,2.44,.12,.14,wood[1],k*Math.PI/3);joint(1,'capstan',0,.18,0);
       break;
   }
-  const geo=mergeGeometries(parts);
+  const geo=mergeGeometries(parts),offsets=[0];
+  for(const p of parts)offsets.push(offsets.at(-1)+p.attributes.position.count);
+  geo.userData.joints=joints.map(j=>({...j,start:offsets[j.start],end:offsets[j.end]}));
   for(const g of parts)g.dispose();
   geo.computeBoundingBox();row.size=geo.boundingBox.getSize(new T.Vector3()).toArray();
   return new T.Mesh(geo,material);
@@ -378,7 +403,8 @@ export function workingHoist(crane,reverse,freight){
     const swing=T.MathUtils.smoothstep(p,.18,.38)-T.MathUtils.smoothstep(p,.68,.88);
     const rise=T.MathUtils.smoothstep(p,0,.16)-T.MathUtils.smoothstep(p,.40,.48)+
       T.MathUtils.smoothstep(p,.50,.66)-T.MathUtils.smoothstep(p,.90,.99);
-    crane.rotation.y=bearing+(reverse?1:-1)*swing*Math.PI/2;
+    crane.userData.slew=(reverse?1:-1)*swing*Math.PI/2;
+    crane.rotation.y=bearing+crane.userData.slew;crane.userData.drumTravel=rise*2.55;
     const y=.51+(1-swing)*.77+2.0*rise,top=5.63;
     sling.position.set(4.65,y,0);cable.position.set(4.65,(top+y+1.02)/2,0);cable.scale.y=top-y-1.02;
   };

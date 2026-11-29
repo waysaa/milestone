@@ -38,7 +38,7 @@ export function carriageService(rig,fittings,ward,base,offset,wardPoint){
     coach.position.copy(origin).addScaledVector(x,p.u).addScaledVector(y,p.v);
     coach.rotation.y=Math.atan2(x.z*p.du+y.z*p.dv,-(x.x*p.du+y.x*p.dv));
     for(const wheel of wheels)wheel.rotation.z=p.distance/.535;
-    legs.forEach((leg,i)=>{leg.rotation.z=.29*p.moving*Math.sin(p.distance*6.4+(i===0||i===3?0:Math.PI));});
+    legs.forEach((leg,i)=>{leg.rotation.z=.29*p.moving*Math.sin(p.distance*4.48+(i===0||i===3?0:Math.PI));});
   }
   return {coach,move};
 }

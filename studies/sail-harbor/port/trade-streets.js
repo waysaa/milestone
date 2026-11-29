@@ -27,9 +27,12 @@ export function tradeStreets(model,survey){
        vec2 p=yardUV*${span.toFixed(3)};
        float grain=.45*groundGrain(p*.83)+.55*groundGrain(p*4.7);
        vec3 earth=mix(vec3(.43,.34,.214),vec3(.53,.438,.299),paint.g);
-       vec2 stone=p/vec2(.86,.52);stone.x+=.5*mod(floor(stone.y),2.);
+       vec2 stone=p/vec2(.86,.52);
+       vec2 footprint=max(fwidth(stone),vec2(.001));
+       stone.x+=.5*mod(floor(stone.y),2.);
        vec2 seam=min(fract(stone),1.-fract(stone));
-       float grout=(1.-smoothstep(.012,.035+fwidth(stone.x),min(seam.x,seam.y)))*(1.-smoothstep(.10,.68,fwidth(stone.x)));
+       vec2 edge=1.-smoothstep(vec2(.012),.035+footprint,seam);
+       float grout=max(edge.x,edge.y)*(1.-smoothstep(.10,.68,max(footprint.x,footprint.y)));
        earth=mix(earth,vec3(.41,.39,.34)*(.91+.17*grain-.22*grout),paint.b);
        diffuseColor.rgb=mix(diffuseColor.rgb,earth*(.92+.12*grain),paint.r*.94);`);
   };mat.customProgramCacheKey=()=>'tidal-trade-roads';mat.needsUpdate=true;

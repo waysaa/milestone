@@ -21,6 +21,7 @@ def make(w,index,root):
     elif index>=59:profession(w,index)
     elif index>=47:carrier(w,index,root)
     elif index>=38:fixture(w,index)
+    elif index in (20,28):MAKERS[index](w,root)
     elif index in MAKERS:MAKERS[index](w)
     else:
         new_building(w,index);street_details(w,index)

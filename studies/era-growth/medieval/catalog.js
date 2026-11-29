@@ -1,7 +1,9 @@
+import riverCraft from '../catalogs/medieval-boats.json' with {type:'json'};
 import originals from '../catalogs/medieval.json' with {type:'json'};
 import additions from '../catalogs/medieval-additions.json' with {type:'json'};
 import regionalKit from '../catalogs/medieval-regional.json' with {type:'json'};
 import gardens from '../catalogs/medieval-gardens.json' with {type:'json'};
+import portKit from '../catalogs/medieval-port.json' with {type:'json'};
 import {budgets,originalKitSizes} from '../budgets.js';
 import {hash,shuffled} from '../../../src/random.ts';
 
@@ -12,12 +14,18 @@ export const paving=[
 ].map(([id,name,color])=>({id,name,color,group:'access',site:'road'}));
 
 const water=new Set([10,49,54,55,145,191]),shore=new Set([20,28,89,93,112,190]);
+// Keep the original survey envelope and lot ID for replaying saved town plans.
+const riverModels={10:'punt',49:'ferry',54:'creel',55:'punt',145:'creel'};
+function riverModel({number,name}){
+  const boat=riverCraft.find(b=>b.key===riverModels[number]);
+  return boat?{model:boat.model,collection:'burgh',name:boat.name,archivedName:name,hullBounds:boat.bounds}:{};
+}
 const trees=new Set([71,72,174]),wet=new Set([81,82,177]);
 export const catalog=[
-  ...originals.filter(a=>a.group!=='activity').map(a=>({...a,
+  ...originals.filter(a=>a.group!=='activity').map(a=>({...a,...riverModel(a),
     site:a.number===5?'crossing':a.number===87?'dock':water.has(a.number)?'water':shore.has(a.number)?'shore':'land',
     habitat:trees.has(a.number)?'tree':wet.has(a.number)?'wet':'meadow'})),
-  ...[...additions,...gardens,...regionalKit].map(a=>({site:'land',...a,collection:'burgh'})),...paving,
+  ...[...additions,...gardens,...regionalKit,...portKit].map(a=>({site:'land',...a,collection:'burgh'})),...paving,
 ];
 export const byId=new Map(catalog.map(a=>[a.id,a]));
 export const idFor=n=>originals.find(a=>a.number===n).id;
@@ -36,6 +44,7 @@ export function recipe(id){
   const a=byId.get(id),good=(a?.number===3?'bread':a?.product)??outputs.get(a?.number)??(id.startsWith('burgh-bed-')?(id.endsWith('5')?'grain':'herbs'):null);
   if(!good)return null;
   const input=consumes[good];
+  if(a?.workInputs)return {output:good,needs:a.workInputs,motion:a.workMotion};
   return {output:good,needs:input?{[input]:1}:{},motion:good==='fish'?'fish':good==='cloth'?'weave':good==='pottery'?'clay':'harvest'};
 }
 export function serves(id){
@@ -49,9 +58,9 @@ export function suitsReach(a,reach){
   return !['water','dock','shore'].includes(a.site)&&!coastal.has(a.number)&&
     !['burgh-access-4-2','burgh-shop-fish'].includes(a.id);
 }
-export function selectKit(seed,reach){
+export function selectKit(seed,reach,riverTrade=false){
   const inland=reach===1||reach===2;
-  const draw=g=>sample(catalog.filter(a=>a.group===g&&!a.ornamental&&!a.extensionOnly&&suitsReach(a,reach)),seed+':burgh:'+g);
+  const draw=g=>sample(catalog.filter(a=>a.group===g&&!a.ornamental&&!a.extensionOnly&&!a.harborOnly&&suitsReach(a,reach)),seed+':burgh:'+g);
   const homes=draw('home'),gardens=draw('garden'),scenery=draw('scenery');
   const vernacular=[[7,1,8],[3,1,9],[2,0,10],[6,4,11]][reach];
   const localHomes=homes.filter(a=>vernacular.includes(a.family));
@@ -67,8 +76,8 @@ export function selectKit(seed,reach){
     home:[...localHomes.map(a=>a.id),homes.find(a=>a.number&&a.number!==115).id],
     garden:[idFor(79),idFor(73),gardens.find(a=>recipe(a.id)?.output==='fruit').id,gardens.find(a=>recipe(a.id)?.output==='herbs').id],
     civic:['burgh-public-0-1'],industry:(inland?[128,113,22,118,26,130,29,14,37,84]:[4,28,22,118,93,26,130,29,112,14]).map(idFor),animal:[DOG],resident:[idFor(7)],
-    access:[GATE,BRIDGE,...(inland?['burgh-access-4-0',idFor(94)]:[DOCK,'burgh-access-1-1']),'burgh-access-0-0',...sample(paving,seed+':paving').slice(0,4).map(a=>a.id)],
-    transport:[idFor(9),idFor(inland?48:10),sample(['fiber-cart','flour-cart'],seed+':road-trade')[0]],landmark:[HALL,...landmarks],
+    access:[GATE,BRIDGE,...(inland&&!riverTrade?['burgh-access-4-0',idFor(94)]:[DOCK,'burgh-access-1-1']),'burgh-access-0-0',...sample(paving,seed+':paving').slice(0,4).map(a=>a.id)],
+    transport:[idFor(9),idFor(inland&&!riverTrade?48:10),sample(['fiber-cart','flour-cart'],seed+':road-trade')[0]],landmark:[HALL,...landmarks],
     scenery:['tree','wet','meadow'].map(h=>scenery.find(a=>a.habitat===h).id),
   };
   const kit={};

@@ -1,9 +1,10 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import * as T from 'three';
 import {tree,palm} from './planting.js';
 import {contains} from './coastal-survey.js';
 import {land,shoreStrip} from './bay.js';
 
-const terrain=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1});
+const terrain=winterPaint(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}),'land');
 function ridge(m,x,z,w,d,height,phase,colors,random){
   const pos=[],uv=[],paint=[],index=[];
   const low=new T.Color(colors[0]),high=new T.Color(colors[1]),tone=new T.Color();
@@ -86,6 +87,12 @@ export function coastalLandscape(m,plan,random){
     const xs=b.field.map(p=>p[0]),zs=b.field.map(p=>p[1]);
     return [Math.min(...xs)-4,Math.max(...xs)+4,Math.min(...zs)-4,Math.max(...zs)+4];
   });
+  const sports=plan.landmarks?.find(l=>l.id==='metro-stadium')?.worldSite;
+  if(sports){
+    const {x,z,width,depth,angle}=sports,c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
+    const w=(width*c+depth*s)/2+4,d=(width*s+depth*c)/2+4;
+    occupied.push([x-w,x+w,z-d,z+d]);
+  }
   if(plan.shoreWalk){
     const {entries,line}=plan.shoreWalk;
     for(const points of [line.points,...entries.map(e=>e.points)])for(let i=1;i<points.length;i++){

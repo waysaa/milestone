@@ -1,5 +1,7 @@
 import {originalChannel as channel} from './river-survey.js';
-import footprints from './footprints.json' with {type:'json'};
+import originalBounds from './footprints.json' with {type:'json'};
+import processBounds from './process-footprints.json' with {type:'json'};
+const footprints={...originalBounds,...processBounds,process_lighter:originalBounds.river_lighter,process_shipment:[-1.38,-.825,1.38,.825]};
 import region from './region.json' with {type:'json'};
 
 export function parcel(key,[x,y,,degrees=0,scale=1]){
@@ -205,6 +207,83 @@ export function roadsideWorks(items,industries,primary,secondary,random,register
   return yards;
 }
 
+// A fixed-width residential street can meet a previously surveyed industrial lot.
+// Retain the commissioned machines and their sequence, and fit each affected
+// footprint to the nearest free ground beside its own yard.
+export function fitStreetFrontages(plan,railPaths){
+  const {map,pose,items,yards,estates}=plan;
+  const fittedIds=new Set([...yards,...estates].flatMap(yard=>yard.parts));
+  const corridors=[...bands(railPaths,2.6),...bands(plan.version>=3?plan.roads.map(edge=>edge.points):region.edges.map(e=>e.points.map(p=>map(...p))),4),
+    ...bands(plan.connections.map(road=>road.points),1.85),...bands(estates.map(yard=>yard.road.map(p=>map(...p))),1.65),
+    ...riverParcels(map),...(plan.process?.clearances??[])];
+  const fixed=[],works=[],original=new Map();
+  for(const item of items){
+    if(item.key==='tree'||item.service)continue;
+    item.places.forEach((place,index)=>{
+      const id=item.key+'/'+index,box=mappedParcel(item.key,place,pose);
+      if(fittedIds.has(id))works.push({id,item,index,place,box});
+      else fixed.push(box);
+    });
+  }
+  const occupied=[...fixed,...corridors],blocked=box=>occupied.some(other=>overlaps(box,other,.25));
+  const affected=[];
+  for(const work of works){
+    if(blocked(work.box))affected.push(work);
+    else occupied.push(work.box);
+  }
+  for(const {id,item,index,place} of affected){
+    let fit;
+    for(let radius=1;radius<=96&&!fit;radius+=1){
+      const directions=Math.max(12,Math.ceil(radius*1.6));
+      for(let j=0;j<directions;j++){
+        const angle=2*Math.PI*j/directions;
+        const p=[place[0]+radius*Math.cos(angle),place[1]+radius*Math.sin(angle),...place.slice(2)];
+        const box=mappedParcel(item.key,p,pose);
+        if(blocked(box))continue;
+        occupied.push(box);fit=p;break;
+      }
+    }
+    if(fit){original.set(id,place.slice(0,2));item.places[index]=fit;}
+    else occupied.push(mappedParcel(item.key,place,pose));
+  }
+  if(plan.version>=3){
+    const catalog=new Map(items.map(item=>[item.key,item]));
+    const homes=['rail_cottages','coal_terraces','company_flats','weaver_lofts','stair_flats'];
+    const shops=['cooperative','grocer','bakehouse','chemist','ironmonger','reading','tearoom'];
+    const terraces=[];
+    // Extend actual road frontages towards the pit, mill and southern housing.
+    // Leave both turning loops, the river, working yards and their access clear.
+    for(const [ward,edge] of plan.roads.filter(e=>['homes','pit','south','mill','eastfork'].includes(e.a)||e.b==='homes').entries()){
+      let placed=0,station=0;const street=[];
+      for(let k=1;k<edge.points.length;k++){
+        const [u,v]=edge.points[k-1],[x,y]=edge.points[k];station+=Math.hypot(x-u,y-v);
+        if(station<10)continue;station=0;const raw=edge.raw[k],last=edge.raw[k-1];
+        street.push({x:raw[0],y:raw[1],angle:Math.atan2(raw[1]-last[1],raw[0]-last[0]),world:{x,y,angle:Math.atan2(y-v,x-u)}});
+      }
+      for(let i=1;i<street.length-1&&placed<15;i++){
+        const p=street[i];if(Math.abs(p.x)<145&&Math.abs(p.y)<94)continue;
+        const tangent=p.world,side=(i+ward)%2?1:-1;
+        const key=placed%5===3?shops[(ward+Math.floor(placed/5))%shops.length]:homes[(ward+Math.floor(placed/4))%homes.length];
+        const item=catalog.get(key),bounds=footprints[key],angle=p.angle+(side<0?Math.PI:0);
+        const setback=6+Math.max(Math.abs(bounds[1]),Math.abs(bounds[3]));
+        const wx=tangent.x-side*Math.sin(tangent.angle)*setback,wy=tangent.y+side*Math.cos(tangent.angle)*setback;
+        const [x,y]=plan.unmap(wx,wy,[p.x-side*Math.sin(p.angle)*setback,p.y+side*Math.cos(p.angle)*setback]);
+        if(!Number.isFinite(x+y)||Math.hypot(...map(x,y).map((v,j)=>v-[wx,wy][j]))>.2)continue;
+        const lot=[x,y,0,angle*180/Math.PI,1],box=mappedParcel(key,lot,pose);
+        if(blocked(box))continue;
+        item.wards[item.places.length]=['矿工生活街','厂前合作街','河岸工人街'][ward%3];
+        item.places.push(lot);occupied.push(box);terraces.push(box);placed++;
+      }
+    }
+    const tree=catalog.get('tree'),kept=[],wards={};
+    tree.places.forEach((p,i)=>{
+      if(terraces.some(b=>overlaps(b,mappedParcel('tree',p,pose),.7)))return;
+      wards[kept.length]=tree.wards[i];kept.push(p);
+    });tree.places=kept;tree.wards=wards;
+  }
+  return original;
+}
+
 // Keep the wooded verges outside the clearance envelope of roads, freight and buildings.
 export function plantValley(items,map,pose,railPaths,connections,estates,rnd){
   const trees=items.find(i=>i.key==='tree');
@@ -229,4 +308,87 @@ export function plantValley(items,map,pose,railPaths,connections,estates,rnd){
       trees.wards[trees.places.length]='河谷林地';trees.places.push(p);space.push(b);
     }
   }
+}
+
+// Move complete works, including the non-catalogued furnace stoves/casting
+// floor, onto frontage surveyed against the live seed's roads and railways.
+export function planCentralWorks(plan,topology){
+  const {items,map,pose,centralRoles}=plan,byKey=new Map(items.map(it=>[it.key,it]));
+  const zones=[
+    [[-118,-112],[150,92]],
+    [[210,44],[-174,68]],
+    [[-254,65],[-111,143]],
+    [[122,-122],[-113,-123]]
+  ][topology];
+  const roadPoints=region.edges.map(edge=>edge.points.map(p=>map(...p)));
+  const water=riverParcels(map),riverParcelsCount=water.length,plantBoxes=[];
+  const occupied=[...water,...bands(roadPoints,4.3),
+    ...bands([plan.rail.points,...plan.rail.turns],3.3),...bands(plan.connections.map(r=>r.points),2.5),
+    ...bands(plan.estates.map(e=>e.road.map(p=>map(...p))),2.5)];
+  const modules=[{key:'furnace',bounds:[-4,-6,28,32],roles:['blast_furnace','skip_lift']},
+    {key:'hall',bounds:[-76,-8,4,35],roles:['works_hall','boiler_island','boiler_stack']}];
+  for(const m of modules)m.ids=new Set(centralRoles.filter(r=>m.roles.includes(r.site)).map(r=>r.id));
+  const stack=byKey.get('boiler_stack');stack.places.forEach(([x,y],i)=>{if(Math.abs(x+41)<2&&Math.abs(y-25.5)<2)modules[1].ids.add('boiler_stack/'+i);});
+  for(const item of items){
+    if(item.service||item.group==='人物'||item.key==='tree')continue;
+    item.places.forEach((p,i)=>{
+      if(modules.some(m=>m.ids.has(item.key+'/'+i)))return;
+      const box=mappedParcel(item.key,p,pose);occupied.push(box);plantBoxes.push(box);
+    });
+  }
+  const inverse=plan.unmap;
+  const result={};
+  for(const [i,m] of modules.entries()){
+    const [l,b,r,t]=m.bounds,ox=(l+r)/2,oy=(b+t)/2,w=(r-l)/2,h=(t-b)/2;
+    const [gx,gy]=map(...zones[i]),candidates=[];
+    for(const road of region.edges){
+      for(const point of samples(road.points,8)){
+        if(Math.abs(point.x)<147&&Math.abs(point.y)<88)continue;
+        for(const sign of [-1,1]){
+          const heading=point.angle+(sign>0?0:Math.PI),p=pose({...point,angle:heading});
+          const c=Math.cos(p.angle),s=Math.sin(p.angle);
+          for(const setback of [0,11,25,43,67]){
+            const d=h+8+setback,box={x:p.x-d*s,y:p.y+d*c,c,s,w,h};
+            const survey=inverse(box.x,box.y,[point.x-Math.sin(heading)*d,point.y+Math.cos(heading)*d]);
+            if(Math.abs(survey[0])<149&&Math.abs(survey[1])<94||Math.abs(survey[1])>205||Math.abs(survey[0])>342)continue;
+            candidates.push({box,door:[p.x,p.y],survey,score:Math.hypot(box.x-gx,box.y-gy)+setback*.65});
+          }
+        }
+      }
+    }
+    candidates.sort((a,b)=>a.score-b.score);
+    const choice=candidates.find(({box,door})=>{
+      if(occupied.some(o=>overlaps(box,o,1.8)))return false;
+      // The factory gate must reach the same surveyed public road.
+      const gate=[box.x+box.s*box.h,box.y-box.c*box.h],drive=bands([[gate,door]],1.65)[0];
+      return drive&&!occupied.slice(0,riverParcelsCount).some(o=>overlaps(drive,o,.32))&&
+        !plantBoxes.some(o=>overlaps(drive,o,.38));
+    });
+    if(!choice)throw Error('无连续工场用地 '+plan.seed+' '+m.key);
+    const {box,survey,door}=choice,{c,s}=box;
+    const world=(x,y)=>[box.x+(x-ox)*c-(y-oy)*s,box.y+(x-ox)*s+(y-oy)*c];
+    function remap(x,y,angle=0){
+      const dest=world(x,y),raw=inverse(...dest,survey);
+      const next=inverse(dest[0]+.2*Math.cos(angle+Math.atan2(s,c)),dest[1]+.2*Math.sin(angle+Math.atan2(s,c)),raw);
+      return [...raw,Math.atan2(next[1]-raw[1],next[0]-raw[0])];
+    }
+    for(const id of m.ids){
+      const [key,index]=id.split('/'),item=byKey.get(key),p=item.places[index];
+      const [x,y,angle]=remap(p[0],p[1],p[3]*Math.PI/180);
+      item.places[index]=[x,y,p[2],angle*180/Math.PI,...p.slice(4)];
+      const role=centralRoles.find(v=>v.id===id);if(role)Object.assign(role,{x,y});
+    }
+    for(const item of items.filter(it=>it.service==='walk')){
+      for(const [index,path] of Object.entries(item.workRoutes??{})){
+        if(!path.every(([x,y])=>x>=l&&x<=r&&y>=b&&y<=t))continue;
+        const moved=path.map(([x,y,z])=>[...remap(x,y).slice(0,2),z]);
+        (item.workplaces??={})[index]=m.ids.values().next().value;
+        item.workRoutes[index]=moved;item.places[index]=[...moved[0],0];
+      }
+    }
+    const gate=[box.x+s*h,box.y-c*h],drive=bands([[gate,door]],1.8);
+    occupied.push(box,...drive);plantBoxes.push(box);
+    result[m.key]={world,remap,box,road:[gate,door],ids:[...m.ids],id:[...m.ids][0]};
+  }
+  return result;
 }

@@ -1,7 +1,90 @@
 import region from './region.json' with {type:'json'};
 import {timetable} from './timetable.js';
+import {stripSections} from '../creek-hamlet/source/paved-strip.js';
+import {surveyedRoute} from './surveyed-route.js';
 
 const wrap=(s,length)=>((s%length)+length)%length;
+
+// Where a seed compresses a bend below the width of the track, both offset
+// rails would fold back. Round just that reach, retaining its approach tangents.
+export function fairRailAlignment(input){
+  const step=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  function tight(a,b,c){
+    const ab=step(a,b),bc=step(b,c);
+    if(Math.min(ab,bc)<1e-6)return true;
+    const dot=((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))/(ab*bc);
+    const turn=Math.acos(Math.min(1,Math.max(-1,dot)));
+    return turn>1e-4&&(ab+bc)<8*turn;
+  }
+  let points=input;
+  for(let i=1;i+1<points.length;i++){
+    if(!tight(points[i-1],points[i],points[i+1]))continue;
+    let lo=i-1,hi=i+1,reach=4;
+    for(;;reach*=1.6){
+      let d=0;while(lo>0&&d<reach){d+=step(points[lo],points[lo-1]);lo--;}
+      d=0;while(hi+1<points.length&&d<reach){d+=step(points[hi],points[hi+1]);hi++;}
+      const a=points[lo],b=points[hi],length=step(a,b);
+      if(!lo&&hi===points.length-1)return [a,b];
+      const before=points[lo-1]??a,after=points[hi+1]??b;
+      const tangent=(p,q)=>[(q[0]-p[0])/(step(p,q)||1),(q[1]-p[1])/(step(p,q)||1)];
+      const from=lo?tangent(before,a):tangent(a,b),to=hi+1<points.length?tangent(b,after):tangent(a,b);
+      const rounded=[],steps=Math.max(3,Math.ceil(length));
+      for(let j=1;j<steps;j++){
+        const t=j/steps,u=1-t;
+        rounded.push([0,1].map(k=>(u*u*(1+2*t))*a[k]+(t*t*(3-2*t))*b[k]+
+          (u*u*t*from[k]-t*t*u*to[k])*length).concat(a.slice(2).map((v,k)=>v+t*(b[k+2]-v))));
+      }
+      const check=[...(lo?[before]:[]),a,...rounded,b,...(hi+1<points.length?[after]:[])];
+      if(check.some((p,j)=>j&&j+1<check.length&&tight(check[j-1],p,check[j+1])))continue;
+      points=[...points.slice(0,lo+1),...rounded,...points.slice(hi)];i=lo+rounded.length;
+      break;
+    }
+  }
+  return points;
+}
+
+// Project the authored mineral embankment and its bridges by distance along and
+// across the final alignment. The fourth coordinate records the original easting.
+export function mineralBedSurvey(chart,alignment){
+  const sections=stripSections(alignment,1);
+  // A wide earth bank must taper on the inside of a tight curve. Otherwise
+  // the toe of the slope passes its own centre of curvature and folds over.
+  const widths=alignment.map((b,i)=>{
+    const a=alignment[i-1],c=alignment[i+1],both=[11,11];
+    if(!a||!c)return both;
+    const cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+    if(Math.abs(cross)>1e-7){
+      const d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+      const radius=d(a,b)*d(b,c)*d(a,c)/(2*Math.abs(cross));
+      both[cross>0?0:1]=Math.max(1.7,Math.min(11,radius*.75));
+    }
+    return both;
+  });
+  function segmentAt(rows,x,component){
+    let lo=0,hi=rows.length-1;
+    while(lo+1<hi){const mid=(lo+hi)>>1;if(rows[mid][component]<=x)lo=mid;else hi=mid;}
+    return lo;
+  }
+  return (x,y)=>{
+    // The widest loading bank extends 10.2 metres either side of the centre.
+    let best=Infinity,station,offset,along,elevation;
+    for(let i=segmentAt(chart,x-12,0);i+1<chart.length&&(chart[i][0]<=x+12||!i);i++){
+      const [ax,ay]=chart[i],[bx,by]=chart[i+1],dx=bx-ax,dy=by-ay,length=Math.hypot(dx,dy);
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(length*length)));
+      const rx=x-ax-dx*t,ry=y-ay-dy*t,d=rx*rx+ry*ry;
+      if(d>=best)continue;
+      best=d;station=ax+t*dx;offset=(ry*dx-rx*dy)/length;along=(rx*dx+ry*dy)/length;
+      elevation=chart[i][2]+t*(chart[i+1][2]-chart[i][2]);
+    }
+    const j=segmentAt(alignment,station,3),a=alignment[j],b=alignment[j+1];
+    const f=(station-a[3])/(b[3]-a[3]),dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+    const side=offset>=0?0:1,limit=(1-f)*widths[j][side]+f*widths[j+1][side];
+    offset=Math.sign(offset)*Math.min(Math.abs(offset),limit);
+    const lateral=k=>(1-f)*(sections[j].left[k]-a[k])+f*(sections[j+1].left[k]-b[k]);
+    return [a[0]+f*dx+along*dx/length+offset*lateral(0),a[1]+f*dy+along*dy/length+offset*lateral(1),
+      a[2]+f*(b[2]-a[2])-elevation];
+  };
+}
 export function circuit({points,turns:[west,east]}){
   const path=[...points,...east.slice(1),...points.slice(0,-1).reverse(),...west.slice(1)];
   const distances=[0];
@@ -47,4 +130,52 @@ export const mineralPeriod=mineralSchedule.duration;
 export function mineralPose(time,behind=0){
   const s=mineralSchedule.at(time),lap=Math.floor(time/mineralPeriod);
   return {...mineral.sample(lap*mineral.length+s.distance-behind),from:calls[s.index].node,to:calls[s.index+1].node,stopped:s.stopped,eta:s.eta};
+}
+
+// Use the final rail distance for the timetable and every coupling offset.
+export function surveyCityTrains(map,archived=false){
+  const lines=[];
+  const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  function project(raw){
+    const [first,last]=raw.points,y=first[1],height=first[2];
+    const points=[first];
+    // Keep joints at the bridge abutments as well as at both switch toes.
+    for(const end of [36,60,last[0]]){
+      const start=points.at(-1)[0],count=Math.ceil((end-start)/2);
+      for(let i=1;i<=count;i++)points.push([start+(end-start)*i/count,y,height]);
+    }
+    const trunk=points.map(([x,y,z])=>{
+      // The archived west halt has a shorter approach beside the public road.
+      const shift=archived&&y===-23?8*Math.max(0,(-113-x)/12):0;
+      return [...map(x+shift,y),z];
+    });
+    // Each return loop is a full-size railway curve tangent to its approach.
+    const turns=raw.turns.map((path,i)=>{
+      const end=i?trunk.at(-1):trunk[0],near=i?trunk.at(-2):trunk[1];
+      const angle=i?Math.atan2(end[1]-near[1],end[0]-near[0]):Math.atan2(near[1]-end[1],near[0]-end[0]);
+      const c=Math.cos(angle),s=Math.sin(angle),[x,y]=path[0];
+      return path.map(([px,py,z])=>[end[0]+(px-x)*c-(py-y)*s,end[1]+(px-x)*s+(py-y)*c,z]);
+    });
+    lines.push({points:trunk,bridge:true},...turns.map(points=>({points})));
+    const route=(p,t)=>[...p,...t[1].slice(1),...p.slice(0,-1).reverse(),...t[0].slice(1)];
+    const track=circuit({points:trunk,turns});
+    const mileage=surveyedRoute(route(points,raw.turns),route(trunk,turns));
+    return {...track,distanceAt:mileage.distanceAt};
+  }
+  const main=project(region.circuits.main),passenger=project(region.circuits.passenger);
+  const startMain=main.distanceAt(133),startPassenger=passenger.distanceAt(west);
+  const schedule=timetable([startPassenger,...passengerSchedule.sections.slice(1).map(s=>passenger.distanceAt(s.a)),passenger.length+startPassenger],5.65,6.8);
+  for(const [start,y,end] of [[-83,-10,20],[-68,-14.2,26]]){
+    const a=map(start,-19),b=map(start+30,y),stop=map(end,y),points=[];
+    const count=Math.ceil(distance(a,b)/1.2);
+    for(let i=0;i<=count;i++){
+      const t=i/count;points.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t*t*(3-2*t),.76]);
+    }
+    points.push([...stop,.76]);lines.push({points});
+  }
+  return {lines,schedule,mainPeriod:main.length/4.1,main:(time,behind=0)=>main.sample(time*4.1+startMain-behind),
+    passenger(time,behind=0){
+      const t=time+23,lap=Math.floor(t/schedule.duration);
+      return passenger.sample(lap*passenger.length+schedule.at(t).distance+8.45-behind);
+    }};
 }

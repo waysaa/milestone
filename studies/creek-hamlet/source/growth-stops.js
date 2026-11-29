@@ -2,7 +2,8 @@
 // address drives the preview, item name and camera, including grouped wharves.
 function stops(lots, indices, name = lot => lot.name) {
   const end = lots.length - 1;
-  return [...new Set([0, ...indices, end])]
+  const milestones = lots.flatMap((lot, step) => lot.milestone ? [step] : []);
+  return [...new Set([0, ...indices, ...milestones, end])]
     .filter(i => Number.isInteger(i) && i >= 0 && i <= end)
     .sort((a, b) => a - b)
     .map(i => [i, i === 0 ? '一人一犬' : name(lots[i])]);
@@ -30,6 +31,7 @@ export function settlementStops(lots, assets) {
   return stops(lots, [
     first('home'), lots.findIndex(lot => lot.site === 'crossing'), first('trade'),
     first('transport'), ...landmarks, lots.findIndex(lot => lot.asset === 'garden-riverside'),
+    ...lots.flatMap((lot,i)=>lot.harborYard?[i]:[]),
     districtProject(.45, .62, ['industry', 'civic', 'trade']),
     districtProject(.63, .78, ['transport', 'trade', 'industry']),
     districtProject(.80, .94, ['civic', 'industry', 'garden']),

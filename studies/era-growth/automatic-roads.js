@@ -5,6 +5,7 @@ const length=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 // Survey easements are shared by entrances. Bake the first construction stage
 // that needs each edge so rewinding restores exactly the same connected surface.
+const pavementStyles=new WeakMap();
 export function connectEntrances(plan){
   const surveyed=plan.elements.filter(e=>e.site==='road');
   const easements=new Set(surveyed.map(e=>e.id));
@@ -13,14 +14,15 @@ export function connectEntrances(plan){
   plan.founding=plan.founding.filter(id=>!easements.has(id));
   plan.kit.access=plan.kit.access.filter(asset=>!surveyed.some(e=>e.asset===asset));
   const lots=new Map(plan.elements.map(e=>[e.id,e]));
-  const graph=new Map(),styles=new Map(),byStreet=new Map();
+  const graph=new Map(),styles=new Map(pavementStyles.get(plan)),byStreet=new Map();
   for(const e of surveyed){
     if(e.street)byStreet.set(e.street,e.asset);
     for(const s of e.sections??[])if(s.id)byStreet.set(s.id,e.asset);
   }
   for(const st of plan.streets)for(let i=1;i<(st.keys?.length??0);i++)
-    styles.set(edgeKey(st.keys[i-1],st.keys[i]),{width:st.width,asset:byStreet.get(st.id)??(plan.era==='medieval'?'burgh-gravel':'earth-trail')});
+    if(!styles.has(edgeKey(st.keys[i-1],st.keys[i])))styles.set(edgeKey(st.keys[i-1],st.keys[i]),{width:st.width,asset:byStreet.get(st.id)??(plan.era==='medieval'?'burgh-gravel':'earth-trail')});
   for(const link of plan.links){
+    delete link.opens;
     for(const [a,b] of [[link.a,link.b],[link.b,link.a]]){
       if(!graph.has(a))graph.set(a,[]);
       graph.get(a).push({node:b,link});
@@ -70,6 +72,6 @@ export function connectEntrances(plan){
     if(link.opens===undefined&&arrived.has(link.a)&&arrived.has(link.b))
       pave(link,Math.max(arrived.get(link.a),arrived.get(link.b)));
   }
-  plan.pavement=pavement;
+  plan.pavement=pavement;pavementStyles.set(plan,styles);
   return plan;
 }

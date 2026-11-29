@@ -1,5 +1,11 @@
 import * as T from 'three';
 
+function stormSpan(camera){
+  return camera.isOrthographicCamera
+    ? Math.max(10,1.75*Math.hypot(camera.right-camera.left,camera.top-camera.bottom)/camera.zoom)
+    : Math.max(78,camera.near*7);
+}
+
 // Tile a deterministic volume in world space around the eye. Every viewing ray
 // samples the same storm, even when a map-wide view places the eye far above it.
 export function rainField(parent, surfaceFloor=-3) {
@@ -34,15 +40,54 @@ export function rainField(parent, surfaceFloor=-3) {
   drops.onBeforeRender=(_renderer,_scene,camera)=>{
     // In orthographic views the parallel rays originate across the entire lens.
     // Include its diagonal at the current zoom so even its corners stay inside.
-    uniforms.span.value=camera.isOrthographicCamera
-      ? Math.max(10,1.75*Math.hypot(camera.right-camera.left,camera.top-camera.bottom)/camera.zoom)
-      : Math.max(78,camera.near*7);
+    uniforms.span.value=stormSpan(camera);
   };
   parent.add(drops);
   return (time,intensity)=>{
     drops.visible=intensity>.008;
     uniforms.clock.value=time;uniforms.wet.value=intensity;
     geometry.setDrawRange(0,2*Math.round(count*intensity));
+  };
+}
+
+export function snowField(parent,surfaceFloor=-3){
+  const count=4600,positions=new Float32Array(count*3);
+  let seed=2309;
+  for(let i=0;i<positions.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;positions[i]=seed/4294967296;
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(positions,3));
+  const uniforms={clock:{value:0},density:{value:0},span:{value:80},floorY:{value:surfaceFloor},pixels:{value:1}};
+  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,vertexShader:`
+    uniform float clock,density,span,floorY,pixels;
+    varying float alpha;
+    void main(){
+      float id=position.x;
+      float sway=clock*(.84+id*.62)+position.z*31.;
+      vec3 drift=vec3(clock*(.28+.42*density)+sin(sway)*.58,-clock*(.76+id*.92),cos(sway*.74)*.68);
+      vec3 offset=mod(position*span+drift-cameraPosition+span*.5,span)-span*.5;
+      vec3 world=cameraPosition+offset;
+      vec4 eye=viewMatrix*vec4(world,1.);
+      float depth=-eye.z/span;
+      float edge=1.-smoothstep(.36,.48,max(max(abs(offset.x),abs(offset.y)),abs(offset.z))/span);
+      alpha=(.66+.24*position.y)*edge*smoothstep(.015,.095,depth)*smoothstep(floorY-.3,floorY+.4,world.y);
+      gl_PointSize=pixels*(1.2+1.5*position.y+1.5*(1.-smoothstep(.04,.46,depth)));
+      gl_Position=projectionMatrix*eye;
+    }`,fragmentShader:`varying float alpha;void main(){
+      float flake=1.-smoothstep(.17,.5,length(gl_PointCoord-.5));
+      gl_FragColor=vec4(.94,.97,1.,alpha*flake);
+    }`});
+  const flakes=new T.Points(geometry,material);
+  flakes.name='Map snowfall';flakes.frustumCulled=false;flakes.visible=false;flakes.renderOrder=5;
+  flakes.onBeforeRender=(renderer,_scene,camera)=>{
+    uniforms.span.value=stormSpan(camera);uniforms.pixels.value=renderer.getPixelRatio();
+  };
+  parent.add(flakes);
+  return (time,intensity)=>{
+    flakes.visible=intensity>0;
+    uniforms.clock.value=time;uniforms.density.value=intensity;
+    geometry.setDrawRange(0,Math.round(count*intensity));
   };
 }
 

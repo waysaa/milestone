@@ -1,32 +1,42 @@
+import {setWinter} from './winter-surface.js';
 import * as T from 'three';
 import {readClock,saveClock,advanceClock,clockCalendar,clockLabel,climateControls,jumpTo} from './simulation-clock.js';
-import {rainField} from './rain-field.js';
+import {rainIntensity,snowIntensity} from './calendar.js';
+import {rainField,snowField} from './rain-field.js';
+import {seasonTransition} from './season-transition.js';
 
-export function outdoorClimate(world,key,applyLighting,initial){
-  const state=readClock(key,initial),rain=rainField(world),save=()=>saveClock(key,state);
-  let info,label='',lightingKey='',lastSave=0;
+export function outdoorClimate(world,key,applyLighting,initial,insects){
+  const state=readClock(key,initial),rain=rainField(world),snow=snowField(world),save=()=>saveClock(key,state);
+  const seasons=seasonTransition();
+  let info,visual,label='',lightingKey='',lastSave=0;
   const onHidden=()=>{if(document.hidden)save();};
   const climate={
-    dispose(){save();removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',onHidden);},
-    state,sync:()=>{},controls:(enabled=true)=>climateControls(state,label,enabled),
-    set(field,value){state[field]=value;save();refresh();},
+    dispose(){seasons.dispose();save();removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',onHidden);},
+    get hour(){return info.hour;},state,sync:()=>{},controls:(enabled=true)=>climateControls(state,label,enabled,visual.season),
+    set(field,value){
+      if(field==='season'||field==='weather')seasons.cancelPreview();
+      state[field]=value;save();refresh();
+    },
+    previewSeason(season){seasons.previewSeason(state,season);refresh();},
     pause(){state.paused=!state.paused;save();},
     jump(hour){jumpTo(state,hour);save();refresh();},
     advance(dt){advanceClock(state,dt);refresh();if(state.env-lastSave>=25){lastSave=state.env;save();}},
   };
   function refresh(){
     info=clockCalendar(state);
-    const rainfall=[0,0,.31,1,0][info.weather];
-    rain(state.time,rainfall);
-    const signature=[Math.floor(info.hour*12),info.season,info.weather].join('/');
+    visual=seasons.sample(info);
+    const {season,weather}=visual;
+    const rainfall=rainIntensity(weather),snowfall=snowIntensity(weather);
+    rain(state.time,rainfall);snow(state.time,snowfall);insects?.(state.time,info.hour,Math.max(rainfall,snowfall));
+    const signature=[Math.floor(info.hour*12),season,weather].join('/');
     if(signature!==lightingKey){
-      lightingKey=signature;
+      lightingKey=signature;setWinter(season);
       const altitude=Math.sin((info.hour-6)*Math.PI/12);
       const dusk=1-T.MathUtils.smoothstep(altitude,-.19,.34);
       const night=1-T.MathUtils.smoothstep(altitude,-.44,-.04);
-      applyLighting({...info,altitude,dusk,night,rainfall,foggy:info.weather===4,cloud:[0,.48,.72,.94,.82][info.weather]});
+      applyLighting({...visual,altitude,dusk,night,rainfall,foggy:weather===4,cloud:[0,.48,.72,.94,.82,.56,.87][weather]});
     }
-    const next=clockLabel(info);if(label!==next){label=next;climate.sync();}
+    const next=clockLabel(visual);if(label!==next){label=next;climate.sync();}
   }
   addEventListener('pagehide',save);document.addEventListener('visibilitychange',onHidden);
   refresh();return climate;

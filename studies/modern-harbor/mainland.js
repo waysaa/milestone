@@ -1,3 +1,4 @@
+import {farmSites} from './island-plan.js';
 import {elevation} from './elevations.js';
 import {paveAirfield} from './airfield.js';
 import * as T from 'three';
@@ -368,7 +369,7 @@ export function countryside(m,mats,farm=()=>m,rand=generator(6424),dry=()=>true)
       }
     }
   }
-  for(const [x,z] of [[-185,307],[-234,296],[-92,450],[28,450],[237,430],[483,299],[-338,275]]){
+  for(const [x,z] of farmSites){
     const m=farm(x,z);
     for(let i=0;i<4;i++){
       const cx=x+i%2*16,cz=z+Math.floor(i/2)*10;

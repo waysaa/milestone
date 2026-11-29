@@ -1,5 +1,6 @@
+import {dailyRoutine,returnProgress} from '../../creek-hamlet/source/daily-routine.js';
 import * as T from 'three';
-import {articulate} from './street-life.js';
+import {articulate,portWalk} from './street-life.js';
 
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
 const ease=T.MathUtils.smoothstep;
@@ -66,32 +67,63 @@ export function berthService(row,boat,world,model,curve,period,grid,wardPoint,it
   const landing=end.clone().applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).add(berth);
   landing.y=pier;
   const destination=items.find(r=>r.id===(passenger?72:row.id===13?54:55));
-  const receiving=grids?.[destination.ward]??grid;
-  const pointAtDoor=receiving.toLocal?.(destination.position[0],destination.position[2]);
-  const door=pointAtDoor?[pointAtDoor[0],pointAtDoor[1]-destination.size[2]/2-.42]:passenger?[6.8,3.45]:[-10.5,3.25];
-  const street=receiving===grid?grid.path([0,2.75],door):
-    [...grid.path([0,2.75],[-16,2.0]),...receiving.path([16,2.0],door)];
-  const path=[landing,wardPoint(ward,0,-.9,pier),wardPoint(ward,0,.65,1.493),...street];
-  const road=new T.CurvePath();
-  for(let i=1;i<path.length;i++)if(path[i-1].distanceTo(path[i])>.01)road.add(new T.LineCurve3(path[i-1],path[i]));
-  const distance=road.getLength(),duration=distance/.92;
+  let road,distance,duration;
+  function makeRoad(path){
+    const line=new T.CurvePath();
+    for(let i=1;i<path.length;i++)if(path[i-1].distanceTo(path[i])>.01)line.add(new T.LineCurve3(path[i-1],path[i]));
+    return line;
+  }
+  function streetToDoor(from,start){
+    const receiving=grids?.[destination.ward]??grid;
+    const local=receiving.toLocal?.(destination.position[0],destination.position[2]);
+    const door=local?[local[0],local[1]-destination.size[2]/2-.42]:passenger?[6.8,3.45]:[-10.5,3.25];
+    return grids?portWalk(grids,from,start,destination.ward,door):grid.path(start,door);
+  }
+  function surveyRoad(){
+    const street=streetToDoor(ward,[0,2.75]);
+    const path=[landing,wardPoint(ward,0,-.9,pier),wardPoint(ward,0,.65,1.493),...street];
+    road=makeRoad(path);
+    distance=road.getLength();duration=Math.min(distance/.92,(period-7)/2);
+  }
+  surveyRoad();
   const ramp=new T.Mesh(new T.BoxGeometry(.57,.075,1),new T.MeshStandardMaterial({color:0xab814f}));boat.add(ramp);
   ramp.position.copy(start).lerp(end,.5);ramp.position.y-=.046;
   ramp.rotation.x=Math.atan2(end.y-start.y,start.z-end.z);ramp.scale.z=start.distanceTo(end);
   end.y+=crateHeight;
-  const point=vec(),heading=vec();
-  return (local,dwell,cycle)=>{
+  const point=vec(),heading=vec(),handle=vec();
+  let lastPorterTime;
+  const routine=dailyRoutine('sailing',row.id,passenger?'passenger':'resident');
+  return (local,dwell,cycle,hour=12)=>{
+    ramp.visible=local<dwell;
+    const onDuty=returnProgress(routine,hour)>=0;
+    if(porter){porter.visible=onDuty;wheels.visible=onDuty;}
+    if(!onDuty){lastPorterTime=undefined;traveler.visible=false;return '夜间停办交接';}
     const unloading=cycle%2===0,gangway=ease(local,.35,3.8);
     const outward=ease(local,4.05,4.05+duration),inward=ease(local,period-duration-1.0,period-1.0);
     const along=outward-inward;
     road.getPoint(along,point);road.getTangent(along,heading);
-    if(inward>0)heading.negate();
-    const face=Math.atan2(heading.x,heading.z);
+    const outwardFace=Math.atan2(heading.x,heading.z),face=outwardFace+(inward>0?Math.PI:0);
     if(porter){
-      wheels.position.copy(point);wheels.rotation.y=face+Math.PI/2;roll.value=along*distance/.37;
-      porter.position.copy(point).addScaledVector(heading,-1.0);porter.rotation.y=face;
+      // Follow the bends on foot one metre behind the cart. Walk around its
+      // end while parked so reversing cannot move the porter through the cart.
+      let turn=0;
+      if(local<4.05)turn=Math.PI*(1+ease(local,.35,3.8));
+      else if(inward>0)turn=Math.PI;
+      else if(along===1)turn=Math.PI*ease(local,4.05+duration,period-duration-1);
+      wheels.position.copy(point);wheels.rotation.y=outwardFace-turn+Math.PI/2;roll.value=along*distance/.37;
+      const length=road.getLength(),d=along*length-Math.cos(turn),at=T.MathUtils.clamp(d,0,length);
+      road.getPoint(at/length,handle);
+      handle.addScaledVector(heading,d-at);
+      handle.x+=heading.z*Math.sin(turn);handle.z-=heading.x*Math.sin(turn);
+      const now=cycle*period+local,elapsed=now-lastPorterTime;
+      const dx=handle.x-porter.position.x,dz=handle.z-porter.position.z,walked=Math.hypot(dx,dz);
+      if(lastPorterTime===undefined||elapsed<0)porter.rotation.y=face;
+      else if(elapsed>0){
+        if(walked>1e-6)porter.rotation.y=Math.atan2(dx,dz);
+        stride.x+=walked*5.7;stride.y=Math.min(1,walked/elapsed);
+      }
+      stride.z=local*2;porter.position.copy(handle);lastPorterTime=now;
     }
-    ramp.visible=local<dwell;
     const aboard=!unloading&&local>=3.8;
     traveler.visible=!aboard||boat.visible;
     if(local<3.8){
@@ -104,8 +136,9 @@ export function berthService(row,boat,world,model,curve,period,grid,wardPoint,it
     }
     if(porter&&!aboard&&local>=3.8)traveler.position.y-=crateHeight*ease(along,.93,1);
     const walking=outward>0&&outward<1||inward>0&&inward<1;
-    stride.set(local<3.8&&passenger?gangway*9:along*distance*5.7,
-      (walking&&(!passenger||!aboard))||passenger&&local>.35&&local<3.8?1:0,local*2,1);
+    const walked=(inward>0?2-along:along)*distance;
+    if(passenger)stride.set(local<3.8?gangway*9:walked*5.7,
+      walking&&!aboard||local>.35&&local<3.8?1:0,local*2,1);
     if(local<3.8)return passenger?(unloading?'旅客下船':'旅客登船'):(unloading?'甲板卸货':'货物装船');
     if(aboard)return passenger?'旅客在船上':'货物在船上';
     if(outward===1&&inward===0)return passenger?'抵达客船票亭':'已送达'+destination.name;

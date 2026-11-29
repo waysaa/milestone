@@ -5,9 +5,10 @@ import {gunzipSync} from 'node:zlib';
 import catalog from './catalog.json' with {type:'json'};
 import {region,transitLines,regionalFleet,regionPose,mineralPose,mineralPeriod,districtTransfer} from './region-traffic.js';
 import {trafficClock} from './traffic.js';
-import {motorAt,transportPose} from './services.js';
+import {motorAt,motorKeys,transportPose} from './services.js';
 import {mainPose,mainPeriod,passengerPose,passengerSchedule} from './rail-circuits.js';
 import {activeShunter} from './operations.js';
+import {surveyIndustry} from './industrial-plan.js';
 
 const binary=gunzipSync(readFileSync(new URL('greywick.glb.gz',import.meta.url)));
 const gltf=JSON.parse(binary.subarray(20,20+binary.readUInt32LE(12)));
@@ -161,6 +162,55 @@ test('road traffic keeps advancing after junction waits and passenger clocks fol
   assert.ok(yielding);
 });
 
+test('surveyed services cruise at measured speed and do not jump at stops or circuit seams',()=>{
+  const dt=.08;
+  for(const [seed,version] of [[1,1],[2,3],[45,3],[63,3],[2979798718,3]]){
+    const plan=surveyIndustry(seed,version),water=plan.waterAndTram;
+    const lines=[
+      ['freight',plan.trains.main,plan.trains.mainPeriod,4.1,false],
+      ['passenger',plan.trains.passenger,plan.trains.schedule.duration,5.65,true],
+      ['mineral',plan.rail.mineralPose,plan.rail.period,7.4,true],
+      ['tram',water.tram,water.tramSchedule.duration,4.35,true],
+      ['lighter',t=>water.lighter(t,0),water.lighterSchedule.duration,1.75,true],
+      ['tug',water.tug,water.tugPeriod,1.65,false],
+    ];
+    if(plan.process)lines.push(['factory rail',plan.process.service,plan.process.period,4.2,true],
+      ['factory boat',plan.process.barge.at,plan.process.barge.period,1.75,true]);
+    for(const [name,pose,period,speed,hasStop] of lines){
+      let previous=pose(0),stopped=0,cruising=0;
+      for(let t=dt;t<=period+2*dt;t+=dt){
+        const p=pose(t),rate=gap(p,previous)/dt;
+        assert.ok(rate<=speed+1e-3,seed+' '+name+' speed '+rate);
+        stopped+=rate<.01;cruising+=rate>speed*.995;previous=p;
+      }
+      assert.ok(cruising>20&&Boolean(stopped)===hasStop,seed+' '+name);
+    }
+    const traffic=trafficClock(undefined,plan.transit);
+    traffic.openPortRoad(true);traffic.dispatchFinal(true);traffic.advance(750);
+    const fleet=[...motorKeys.map(key=>[key,0]),...Object.entries(regionalFleet).flatMap(([key,list])=>list.map((_,i)=>[key,i]))];
+    for(const [key,i] of fleet)assert.ok(traffic.vehicle(key,i,750).time>490,seed+' '+key+' '+i+' moves through its junctions');
+  }
+});
+
+test('postal clerks and passengers face their footsteps both going to and leaving each vehicle',()=>{
+  const items=[{service:'postclerk',index:0},{service:'postclerk',index:1},
+    ...['marketwife','commuter','rail_traveller'].map(key=>({service:'ride',key,index:0})),
+    {service:'districtRide',index:0},{service:'districtRide',index:1}];
+  for(const item of items){
+    let directions=new Set(),steps=0;
+    for(let t=0;t<1300;t+=.19){
+      const p=transportPose(item,t,item.index);
+      if(!p.stride||p.visible===false)continue;
+      const next=transportPose(item,t+.001,item.index);
+      const dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+      if(d<1e-7||next.visible===false)continue;
+      assert.ok((dx*Math.cos(p.angle)+dy*Math.sin(p.angle))/d>.99,item.key??item.service);
+      directions.add(Math.sign(dy||dx));steps++;
+    }
+    assert.ok(steps>10);assert.equal(directions.size,2);
+  }
+});
+
 test('mail van opens only when stopped and low barges clear the estuary bridge',()=>{
   let opened=false,sailed=false;
   for(let t=0;t<360;t+=.26){
@@ -250,7 +300,7 @@ test('the plant engine bodies share the railway atlas, coupler spacing and anima
   }
 });
 
-test('industrial seeds retain housing scale, survey real factory parcels and run the extended mineral line',async t=>{
+test('archived v1 industrial seeds retain housing scale, survey real factory parcels and run the extended mineral line',async t=>{
   const {surveyIndustry,industrialConstruction}=await import('./industrial-plan.js');
   const {mappedParcel,overlaps}=await import('./factory-estates.js');
   const {default:footprints}=await import('./footprints.json',{with:{type:'json'}});
@@ -258,7 +308,7 @@ test('industrial seeds retain housing scale, survey real factory parcels and run
   const daylightSeeds=[0,1,10,21,8,4],families=new Set(),cargoes=new Set(),tracks=new Set(),capacities=[],plantCounts=[];
   const samples=[...daylightSeeds,4294967295,...Array.from({length:93},(_,i)=>Math.imul(i+1,2654435761)>>>0)];
   for(const seed of samples){
-    const p=surveyIndustry(seed),{lots,stage}=industrialConstruction(p);
+    const p=surveyIndustry(seed,1),{lots,stage}=industrialConstruction(p);
     const seen=[],additions=[];
     const signature=p.rail.points.map(([x,y])=>[Math.round(x),Math.round(y)]).filter((_,i)=>i%15===0);
     tracks.add(JSON.stringify(signature));capacities.push(lots.length);plantCounts.push(p.estates.length+4);
@@ -268,7 +318,11 @@ test('industrial seeds retain housing scale, survey real factory parcels and run
     assert.equal(lots[0].id,'dog');
     for(const item of p.items){
       assert.ok(footprints[item.key]&&nodes.has('IW_'+item.key),item.key);
-      if(item.group==='住宅')assert.deepEqual(item.places,original.get(item.key).places);
+      if(item.group==='住宅')item.places.forEach((place,i)=>{
+        const previous=original.get(item.key).places[i];
+        assert.deepEqual(p.originalPlots.get(item.key+'/'+i)??place.slice(0,2),previous.slice(0,2));
+        assert.deepEqual(place.slice(2),previous.slice(2));
+      });
       if(item.service||item.key==='tree')continue;
       item.places.forEach((pose,i)=>{
         const b=mappedParcel(item.key,pose,p.pose);b.key=item.key;
@@ -323,7 +377,7 @@ test('industrial seeds retain housing scale, survey real factory parcels and run
   assert.equal(families.size,6);assert.equal(tracks.size,samples.length);
   assert.deepEqual(cargoes,new Set(['sacks','bales','transformer','glasscase','beams','coke']));
   const fingerprint=p=>JSON.stringify([p.items,p.rail.points,p.connections,industrialConstruction(p).lots]);
-  assert.equal(fingerprint(surveyIndustry(137)),fingerprint(surveyIndustry(137)));
+  assert.equal(fingerprint(surveyIndustry(137,1)),fingerprint(surveyIndustry(137,1)));
   t.diagnostic(samples.length+' seeds; '+Math.min(...capacities)+'–'+Math.max(...capacities)+' physical lots; '+Math.min(...plantCounts)+'–'+Math.max(...plantCounts)+' new factory sites');
 });
 
@@ -332,7 +386,7 @@ test('opening river basins have distinct bank widths, bends, relief and islands 
   const {originalChannel}=await import('./river-survey.js');
   const shapes=[],widths=[],islands=[];
   for(const seed of [0,1,10,21,8,4]){
-    const plan=surveyIndustry(seed),profile=[];
+    const plan=surveyIndustry(seed,1),profile=[];
     for(let y=-450;y<=450;y+=10){
       const axis=originalChannel(y);
       const a=plan.map(axis-9.7,y),b=plan.map(axis+9.7,y);
@@ -374,5 +428,159 @@ test('yard shifts use articulated residents with opposing arms and legs and a fl
     assert.ok(angle('leftShin',p)<angle('leftLeg',p)-.27);
     const still=poses.find(p=>p.weight===0);
     if(still)assert.equal(angle('rightShin',still),0);
+  }
+});
+
+test('v2 production lines change the city plan, commission actual transfers and keep v1 reproducible',async t=>{
+  const {industrialConstruction,surveyIndustry}=await import('./industrial-plan.js');
+  const kit=gunzipSync(readFileSync(new URL('process-works.glb.gz',import.meta.url)));
+  const manifest=JSON.parse(kit.subarray(20,20+kit.readUInt32LE(12)));
+  const models=new Set(manifest.nodes.map(n=>n.name));
+  for(const mesh of manifest.meshes)for(const p of mesh.primitives)
+    for(const attr of ['POSITION','NORMAL','TEXCOORD_0','COLOR_0'])assert.ok(attr in p.attributes,mesh.name+' '+attr);
+  const mixes=new Set(),designs=new Set(),citySizes=[],layouts=new Set(),stationSites=new Set(),plantSites=new Set();
+  const examples=[1,63,45,2],seeds=Array.from({length:100},(_,i)=>Math.imul(i,2654435761)>>>0);
+  for(const seed of new Set([...seeds,...examples,4294967295])){
+    const p=surveyIndustry(seed),d=p.process,{lots,stage}=industrialConstruction(p);
+    mixes.add(p.family+'/'+d.kind);citySizes.push(lots.length);
+    assert.equal(d.works.length,6);
+    for(const id of d.works){
+      const key=id.split('/')[0];designs.add(key);assert.ok(models.has('IW_'+key),key);
+      const step=stage.get(id);assert.equal(lots[step].constructionKind,'building');assert.ok(lots[step].milestone);
+    }
+    assert.equal(lots[1].id,p.coreHall);
+    assert.equal(lots[0].worldSite.x,p.camp[0]);
+    assert.deepEqual(lots.slice(-2).map(v=>v.id),['steel_consignment/3','district_lorry/3']);
+    assert.ok(stage.get(d.motorId)>stage.get(d.cargoId));
+    const first=d.stops.a.stock,waiting=d.freight(48,false);
+    assert.ok(Math.hypot(waiting.x-first[0],waiting.y-first[1])<.001);
+    for(const {platform,gantry,anchor} of Object.values(d.stops)){
+      assert.ok(stage.get(platform)<stage.get(d.motorId));
+      if(gantry)assert.ok(stage.get(gantry)<stage.get(d.cargoId));
+      assert.ok(Number.isFinite(anchor[0]));
+    }
+    assert.ok(stage.get(d.boatId)>stage.get(d.waterfront.at(-1).id));
+    if(d.kind===1)assert.ok(d.bridge.length>5&&stage.get('process-bridge')<stage.get(d.motorId));
+    if(d.kind===3)assert.ok(d.barge.lock.gates.length===2&&stage.get('process-lock')<stage.get(d.boatId));
+    const stops=new Set();let loaded=0,delivered=0,last;
+    for(let s=0;s<d.period;s+=.28){
+      const train=d.service(s),cargo=d.freight(s,true);
+      if(train.stopped)stops.add(train.from);
+      if(last)assert.ok(Math.hypot(train.x-last.x,train.y-last.y)<1.19);
+      if(!train.stopped&&Math.abs(cargo.z-train.z-1.22)<.001){assert.ok(gap(train,cargo)<.0001);loaded++;}
+      else if(!train.stopped&&Math.hypot(cargo.x-d.stops.c.stock[0],cargo.y-d.stops.c.stock[1])<.01)delivered++;
+      last=train;
+    }
+    assert.deepEqual(stops,new Set(['a','b','c']));assert.ok(loaded>12&&delivered>12);
+    if(examples.includes(seed)){
+      assert.equal(p.family,1);
+      const hubs=d.edges.map(edge=>edge.a+edge.b).join('/')+'|'+d.sidings.length+'|'+d.waterfront.length;
+      layouts.add(hubs);plantSites.add(Object.values(p.modules).map(m=>Math.round(m.box.x/20)+','+Math.round(m.box.y/20)).join('/'));
+      stationSites.add(p.map(-21,-35.5).map(Math.round).join('/'));
+      for(const node of ['main','passenger']){
+        for(const time of [5,20,48]){
+          const lead=p.trains[node](time),car=p.trains[node](time,5);
+          const gap=Math.hypot(lead.x-car.x,lead.y-car.y);
+          assert.ok(gap>4.4&&gap<=5.002,'coach spacing '+seed+' '+node+' '+gap);
+        }
+      }
+    }
+  }
+  assert.equal(mixes.size,24);assert.equal(designs.size,18);assert.equal(layouts.size,4);
+  assert.equal(stationSites.size,4);assert.equal(plantSites.size,4);
+  const v1=surveyIndustry(137,1);
+  assert.equal(v1.process,undefined);assert.equal(industrialConstruction(v1).lots.length,593);
+  assert.deepEqual(v1.items.find(item=>item.key==='blast_furnace').places.slice(0,2),catalog.find(item=>item.key==='blast_furnace').places);
+  const fingerprint=()=>{const p=surveyIndustry(63);return JSON.stringify([p.modules.hall.box,p.process.nodes,p.process.works,industrialConstruction(p).lots]);};
+  assert.equal(fingerprint(),fingerprint());
+  t.diagnostic(citySizes.length+' seeds, '+Math.min(...citySizes)+'–'+Math.max(...citySizes)+' lots, 24 industry/layout combinations, 18 production models.');
+});
+
+test('compressed valley transitions leave a single upward carriageway and traffic runs in finished metres',async()=>{
+  const {surveyIndustry,industrialConstruction}=await import('./industrial-plan.js');
+  const {boroughPaving,pavedFaces}=await import('./borough-streets.js');
+  for(const version of [1,2,3]){
+    const plan=surveyIndustry(2979798718,version),construction=industrialConstruction(plan);
+    for(const [step,points] of pavedFaces(boroughPaving(plan,construction))){
+      assert.ok(step>=0&&step<construction.lots.length);
+      for(let i=0;i<points.length;i+=9){
+        const area=(points[i+5]-points[i+2])*(points[i+6]-points[i])-(points[i+3]-points[i])*(points[i+8]-points[i+2]);
+        assert.ok(area>0);
+      }
+    }
+    for(const directions of plan.transit.values())for(const service of directions){
+      const seg=service.segments.find(s=>s.move>12);
+      const t=seg.start+service.line.dwell+seg.move*.5;
+      const a=service.sample(t,0),b=service.sample(t+.04,0);
+      assert.ok(Math.abs(gap(a,b)/.04-service.line.speed)<.22);
+    }
+  }
+});
+
+test('overlapping terrain folds keep one interpolated ground sheet',async()=>{
+  const T=await import('three'),{unfoldGround}=await import('./terrain-folds.js');
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([0,0,0,2,0,0,0,0,-2,0,0,0,0,0,-2,2,0,0,0,0,0,2,0,0,0,0,-2],3));
+  g.setAttribute('valleySurvey',new T.Float32BufferAttribute([0,0,2,0,0,2,0,0,2,0,0,2,0,0,2,0,0,2],2));
+  g.setIndex([0,1,2,3,4,5,6,7,8]);unfoldGround(g,new T.Matrix4());
+  assert.deepEqual([...g.index.array],[0,1,2]);
+});
+
+test('the worker terrace coping and the freight depot chimney keep their cross sections on a sheared seed',async()=>{
+  const {surveyIndustry}=await import('./industrial-plan.js'),{backlotSurvey}=await import('./industrial-ground.js');
+  for(const seed of [1,63,45,2,2979798718]){
+    const {map}=surveyIndustry(seed),yard=backlotSurvey('Works_service_yard',map),terrace=backlotSurvey('Works_paving_and_terrace',map);
+    const depot=backlotSurvey('Freight_depot',map);
+    const metres=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    assert.ok(Math.abs(metres(depot(-94,34),depot(-94,36))-2)<1e-8);
+    for(const x of [-61,-34,-16,11]){
+      assert.ok(Math.abs(metres(yard(x,37.03),yard(x,37.67))-.64)<1e-8);
+      assert.ok(Math.abs(metres(yard(x,37.35),terrace(x,39))-1.65)<1e-8);
+    }
+  }
+});
+
+test('the shipped headframe, textile machines and dock cable retain their working pivots',async()=>{
+  const {animateJoint}=await import('./joints.js');
+  function motions(key){
+    const root=nodes.get('IW_'+key);
+    const result=[];
+    function collect(node){
+      if(node.extras?.joint)result.push(node.extras.joint);
+      for(const i of node.children??[])collect(gltf.nodes[i]);
+    }
+    collect(root);return result;
+  }
+  for(const [asset,parts] of Object.entries({mine_head:['headSheave','returnSheave'],beam_engine:['beamPiston','walkingBeam','crankRod'],loom:['shuttle'],winder:['bobbin'],steam_quay_crane:['craneSlew','hoist','dockCable'],spinning_block:['flywheel'],cooling_tower:['roofFan'],skip_lift:['skipCar']})){
+    const available=motions(asset);
+    for(const kind of parts){
+      assert.ok(available.includes(kind),asset+' '+kind);
+      const atRest=animateJoint(kind,0).clone();assert.ok(!atRest.equals(animateJoint(kind,1)));
+    }
+  }
+  for(let t=0;t<20;t+=.4){
+    const cable=animateJoint('dockCable',t).elements[5],lift=animateJoint('hoist',t).elements[13];
+    assert.ok(Math.abs(11.72-3.76*cable-(7.96+lift))<1e-6);
+  }
+});
+
+test('borough motor rounds turn through different districts and measure distance on the finished streets',async()=>{
+  const {surveyIndustry}=await import('./industrial-plan.js');
+  for(const seed of [0,2,137,894,2979798718,4294967295]){
+    const plan=surveyIndustry(seed,3),loops=new Set();
+    assert.ok(plan.localRoads.some(r=>r.points),'a worker street connects to a through road');
+    for(const [key,service] of plan.transit.motors){
+      loops.add(service.line.via.join('/'));
+      const {path}=service;assert.ok(path.length>125,key);
+      let low=Infinity,high=-Infinity;
+      for(const p of path.points){low=Math.min(low,p.y);high=Math.max(high,p.y);}
+      assert.ok(high-low>15,key+' is not a short straight shuttle');
+      for(const seg of service.segments){
+        const t=seg.start+service.line.dwell+seg.move/2;
+        const a=service.sample(t,0),b=service.sample(t+.02,0);
+        assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<=service.line.speed*.02001);
+      }
+    }
+    assert.ok(loops.size>=5);
   }
 });

@@ -1,3 +1,5 @@
+import {farmSites} from './island-plan.js';
+import {addCityLandmarks} from './city-landmark-plan.js';
 import {planShoreWalk} from './shore-walk.js';
 import {surveySeaboard,coastNames,islandPassage} from './coastal-survey.js';
 import {metroDistricts,towerNames} from './metropolitan-districts.js';
@@ -28,13 +30,14 @@ function streetHomes(block){
 }
 const courtyardBuildings=['brickCourt','oceanFlats','workshopLofts','pavilionHotel','boulevardArcade','warehouseWedge'];
 let approaches;
-export function surveyModern(seed,busStops=[]){
+
+export function surveyModern(seed,busStops=[],version=3){
   const random=generator(mix(seed^0xcab5)),pick=a=>a[Math.floor(random()*a.length)];
   const family=modernFamily(seed),geography=surveySeaboard(family,random),shores=geography.shores;
   const lots=[],blocks=[],district=pick([[0,3],[4,3],[3,0],[5,4]]);
   const reserved=new Map(landmarkAddresses);
   const icons=[['1,4','6,3'],['6,3','1,5'],['1,5','1,4']][mix(seed^0x57)%3];
-  reserved.delete(icons[0]);
+  reserved.delete(version>=3&&mix(seed^0x917)%4===0?'6,5':icons[0]);
   if(mix(seed^0xc8)%3===0)reserved.delete(icons[1]);
   let aquatics=false;
   const startI=pick([2,3,4,5]),startJ=pick([0,1,4,5]);
@@ -137,8 +140,7 @@ export function surveyModern(seed,busStops=[]){
     const cell=(a,n)=>Math.max(0,Math.min(a.length-2,a.findIndex(p=>p>=n)-1));
     facility('bus-'+i,'公交候车亭',111+random()*22,region,cell(xs,stop.x),cell(zs,stop.z));
   }
-  const farms=[[-185,307],[-234,296],[-92,450],[28,450],[237,430],[483,299],[-338,275]];
-  farms.forEach(([x,z],i)=>add('farm-'+x,'市郊农场',138+i,{access:['south',0,4]}));
+  farmSites.forEach(([x,z],i)=>add('farm-'+x,'市郊农场',138+i,{access:['south',0,4]}));
   const passages=[];
   for(const [i,islet] of geography.islets.entries()){
     if(islet.rx<27)continue;
@@ -168,14 +170,16 @@ export function surveyModern(seed,busStops=[]){
     if(lot.kind==='park')lot.design=['park','musicLawn','waterGarden'][parkIndex++%3];
     if(lot.design&&lot.block)lot.name=names.get(lot.design);
   }
+  const landmarks=version>=2?addCityLandmarks(lots,blocks,geography,planShoreWalk(blocks,shores[0]),generator(mix(seed^0xc417e2))):[];
   lots.sort((a,b)=>a.rank-b.rank||a.id.localeCompare(b.id));
   // Dedicate a waterfront site to the city's final public opening. Its usual
   // model, roads, pedestrians and lights still follow this one physical lot.
-  const waterfront=lots.filter(l=>Object.hasOwn(specialNames,l.id));
+  const waterfront=version>=2?landmarks.filter(l=>l.block):lots.filter(l=>Object.hasOwn(specialNames,l.id));
   const finale=waterfront[mix(seed^0x21ad)%waterfront.length];
   lots.splice(lots.indexOf(finale),1);lots.push(finale);
   const stage=new Map(lots.map((lot,index)=>[lot.id,index]));
   for(const block of blocks)block.step=Math.min(...lots.filter(l=>l.block===block).map(l=>stage.get(l.id)));
   const shoreWalk=planShoreWalk(blocks,shores[0]);
-  return {seed,family,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,marina,ferries,routeLimit:family===2?491:Infinity};
+  if(version>=3&&stage.has('wheel'))lots[stage.get('wheel')].name='海滨游乐园与摩天轮';
+  return {seed,version,family,landmarks,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,marina,ferries,routeLimit:family===2?491:Infinity};
 }

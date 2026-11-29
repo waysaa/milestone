@@ -1,0 +1,146 @@
+[
+  {
+    "id": "burgh-port-repair-shed",
+    "name": "上架船体修船棚",
+    "group": "industry",
+    "model": "burgh-port-repair-shed.glb",
+    "bounds": [
+      -2.94,
+      0.0,
+      -2.1959,
+      2.94,
+      3.892,
+      1.7875
+    ],
+    "ward": "河港",
+    "harborOnly": true,
+    "product": "repairedHull",
+    "workInputs": {
+      "timber": 1
+    },
+    "workMotion": "clay"
+  },
+  {
+    "id": "burgh-port-treadwheel",
+    "name": "港岸踏轮大吊",
+    "group": "industry",
+    "model": "burgh-port-treadwheel.glb",
+    "bounds": [
+      -1.98,
+      0.0,
+      -1.54,
+      1.17,
+      3.9997,
+      1.9679
+    ],
+    "ward": "河港",
+    "harborOnly": true
+  },
+  {
+    "id": "burgh-port-spar-shed",
+    "name": "桅木肋材工棚",
+    "group": "industry",
+    "model": "burgh-port-spar-shed.glb",
+    "bounds": [
+      -2.785,
+      0.0,
+      -1.7699,
+      2.785,
+      2.922,
+      1.6282
+    ],
+    "ward": "河港",
+    "harborOnly": true,
+    "product": "spars",
+    "workInputs": {
+      "timber": 1
+    },
+    "workMotion": "clay"
+  },
+  {
+    "id": "burgh-port-chain-winch",
+    "name": "重链绞盘",
+    "group": "industry",
+    "model": "burgh-port-chain-winch.glb",
+    "bounds": [
+      -1.105,
+      0.0,
+      -0.98,
+      1.475,
+      1.8085,
+      1.1
+    ],
+    "ward": "河港",
+    "harborOnly": true
+  },
+  {
+    "id": "burgh-port-slipway",
+    "name": "水岸下水滑道",
+    "group": "access",
+    "model": "burgh-port-slipway.glb",
+    "bounds": [
+      -1.602,
+      0.0,
+      -2.697,
+      1.602,
+      1.5825,
+      2.757
+    ],
+    "ward": "河港",
+    "harborOnly": true
+  },
+  {
+    "id": "burgh-port-bonded-store",
+    "name": "港口验货栈",
+    "group": "trade",
+    "model": "burgh-port-bonded-store.glb",
+    "bounds": [
+      -2.14,
+      0.0,
+      -1.7449,
+      2.14,
+      3.872,
+      1.828
+    ],
+    "ward": "河港",
+    "harborOnly": true,
+    "good": "timber"
+  },
+  {
+    "id": "burgh-port-ropewalk",
+    "name": "张索制绳工架",
+    "group": "industry",
+    "model": "burgh-port-ropewalk.glb",
+    "bounds": [
+      -2.685,
+      0.0,
+      -1.1395,
+      2.685,
+      1.9515,
+      1.19
+    ],
+    "ward": "河港",
+    "harborOnly": true,
+    "product": "rigging",
+    "workInputs": {
+      "fiber": 1
+    },
+    "workMotion": "weave"
+  },
+  {
+    "id": "burgh-port-repair-cart",
+    "name": "修船手车",
+    "group": "transport",
+    "model": "burgh-port-repair-cart.glb",
+    "bounds": [
+      -1.2853,
+      0.0015,
+      -0.71,
+      1.2169,
+      1.306,
+      0.71
+    ],
+    "ward": "河港",
+    "harborOnly": true
+  }
+]

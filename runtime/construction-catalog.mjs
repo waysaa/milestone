@@ -12,7 +12,8 @@ import {towerNames} from '../studies/modern-harbor/metropolitan-districts.js';
 import {surveyFrame} from '../studies/modern-harbor/survey.js';
 import {Vector3} from 'three';
 
-export const catalogueVersion = 1;
+export const catalogueVersion = 5;
+export const eraPlanVersions = Object.freeze({ancient:1, medieval:3, sailing:2, industrial:3, modern:3});
 const costs = {
   ancient:    {animal:1, goods:1, equipment:1, garden:2, home:3, building:3, dock:3, bridge:3, vehicle:2, vessel:3, landmark:4},
   medieval:   {animal:1, goods:1, equipment:2, garden:2, home:3, building:4, dock:4, bridge:5, vehicle:3, vessel:4, landmark:6},
@@ -23,6 +24,11 @@ const costs = {
 const villageDocks = new Set(['canoeLanding','stake-jetty','reed-pontoon','haul-ramp','mooring-piles']);
 const settlementTypes = {furniture:'equipment', civic:'building', industry:'building', trade:'building', access:'equipment'};
 function villageKind(lot) {
+  if(lot.harborYard){
+    if(['heavy','winch','rope'].includes(lot.harborRole))return 'equipment';
+    if(['slip','landing'].includes(lot.harborRole))return 'dock';
+    if(lot.harborRole==='cart')return 'vehicle';
+  }
   if (lot.site === 'crossing') return 'bridge';
   if (lot.site === 'dock' || villageDocks.has(lot.asset)) return 'dock';
   if (lot.group === 'transport') return lot.site === 'water' ? 'vessel' : 'vehicle';
@@ -30,32 +36,36 @@ function villageKind(lot) {
   if (lot.asset === 'fire') return 'equipment';
   return settlementTypes[lot.group] ?? lot.group;
 }
-function villageLots(era, seed) {
+function villageLots(era, seed, version) {
   const town = towns[era];
-  return constructionLots(town.generate(seed)).map(lot=>({
-    id:lot.id, name:town.assets.get(lot.asset).name, kind:villageKind(lot), x:lot.x, z:lot.z,
-  }));
+  return constructionLots(town.generate(seed,version)).map(lot=>{
+    const asset=town.assets.get(lot.asset);
+    const name=version===1?(asset.archivedName??asset.name):asset.name;
+    return {id:lot.id,name,kind:villageKind(lot),x:lot.x,z:lot.z};
+  });
 }
 
 const fixedPortDocks = new Set([187,189,190,191,194,195,197]);
 const dockTypes = new Set(['apron','navalPier','cargoPier','workPontoon']);
 const dockBuildings = new Set(['timberHall','customs','watchPost']);
-function harborKind(item) {
+function harborKind(item,version) {
   if (!item) return 'animal'; // Founding dog has member 0, outside the asset catalog.
   if (item.hull) return 'vessel';
   if (item.id === 200) return 'bridge';
   if (fixedPortDocks.has(item.id) || dockTypes.has(item.dockModel)) return 'dock';
   if (item.plan || dockBuildings.has(item.dockModel)) return 'building';
+  if (version >= 2 && ['clothLoft','victualVault'].includes(item.dockModel)) return 'building';
+  if (version >= 2 && item.dockModel === 'baleStack') return 'goods';
   if (item.group === '物产与植被' || ['barrels','sparStack'].includes(item.dockModel)) return 'goods';
   return 'equipment';
 }
-function portLots(seed) {
-  const data = surveyHarbor(harbor,seed);
+function portLots(seed,version) {
+  const data = surveyHarbor(harbor,seed,version);
   const items = new Map([...data.items,...data.upperStreet,...data.terminals.buildings].map(row=>[row.id,row]));
-  return harborConstruction(data,seed).map(({name,members,ward})=>{
+  return harborConstruction(data,seed).map(({name,members,ward,constructionKind,x,z})=>{
     const item = items.get(members[0]);
-    return {id:'port/'+members[0], name, kind:harborKind(item),
-      district:ward, x:item?.position?.[0], z:item?.position?.[2]};
+    return {id:'port/'+members[0], name, kind:constructionKind ?? harborKind(item,version),
+      district:ward, x:x ?? item?.position?.[0], z:z ?? item?.position?.[2]};
   });
 }
 
@@ -74,12 +84,16 @@ function worksKind(lot, items, coreHall) {
   if (item.key === 'waiting_bench') return 'equipment';
   return industrialTypes[item.group] ?? 'equipment';
 }
-function worksLots(seed) {
-  const plan = surveyIndustry(seed);
+function worksLots(seed,version) {
+  const plan = surveyIndustry(seed,version);
   const items = new Map(plan.items.map(item=>[item.key,item]));
   return industrialConstruction(plan).lots.map(lot=>{
-    const [x,y] = lot.id === 'dog' ? [-7,-4] : plan.map(lot.x,lot.y);
-    return {id:lot.id, name:lot.name, kind:worksKind(lot,items,plan.coreHall), x,z:-y};
+    const archived = plan.archivedAddress && !plan.railAdjusted.has(lot.id);
+    const project = archived ? plan.archivedAddress : plan.map;
+    const address = archived ? plan.originalPlots.get(lot.id) : null;
+    const [x,y] = lot.id === 'dog' ? [-7,-4] : project(...(address ?? [lot.x,lot.y]));
+    const kind = lot.constructionKind ?? items.get(lot.id.split('/')[0])?.constructionKind ?? worksKind(lot,items,plan.coreHall);
+    return {id:lot.id, name:lot.name, kind, x:lot.worldSite?.x ?? x, z:lot.worldSite?.z ?? -y};
   });
 }
 
@@ -99,11 +113,13 @@ function cityKind(lot) {
   if (/^(bus|crane|kiosk)-/.test(id)) return 'equipment';
   return 'building';
 }
-function cityLots(seed) {
-  return surveyModern(seed,surveyBusStops()).lots.map(lot=>{
-    const result = {id:lot.id,name:lot.name,kind:cityKind(lot)};
+function cityLots(seed,version) {
+  return surveyModern(seed,surveyBusStops(),version).lots.map(lot=>{
+    const result = {id:lot.id,name:lot.name,kind:lot.constructionKind ?? cityKind(lot)};
     const b = lot.block, p = lot.plot;
-    if (b) {
+    if (lot.worldSite) {
+      Object.assign(result,{x:lot.worldSite.x,z:lot.worldSite.z,district:b?.id});
+    } else if (b) {
       const pos = new Vector3(p?.x ?? b.x+lot.dx,0,p?.z ?? b.z+lot.dz+(b.region==='island'&&b.j===1?4.7:0));
       if (b.region==='south') pos.applyMatrix4(surveyFrame(b.x,b.z));
       Object.assign(result,{x:pos.x,z:pos.z,district:b.id});
@@ -113,11 +129,11 @@ function cityLots(seed) {
 }
 
 const cache = new Map();
-export function catalogue(era,seed) {
+export function catalogue(era,seed,version=eraPlanVersions[era]) {
   if (!Object.hasOwn(costs,era)) throw new RangeError('Unknown construction era: '+era);
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Invalid construction seed');
-  if (cache.get(era)?.seed === seed) return cache.get(era).lots;
-  const source = towns[era] ? villageLots(era,seed) : ({sailing:portLots,industrial:worksLots,modern:cityLots})[era](seed);
+  if (cache.get(era)?.seed === seed && cache.get(era).version === version) return cache.get(era).lots;
+  const source = towns[era] ? villageLots(era,seed,version) : ({sailing:portLots,industrial:worksLots,modern:cityLots})[era](seed,version);
   const lots = Object.freeze(source.map((lot,step)=>{
     const {id,name,kind} = lot;
     let required = costs[era][kind];
@@ -127,6 +143,6 @@ export function catalogue(era,seed) {
     if (!name || !Number.isInteger(required)) throw new Error('Missing construction type for '+era+'/'+id);
     return Object.freeze({...lot,step,required});
   }));
-  cache.set(era,{seed,lots});
+  cache.set(era,{seed,version,lots});
   return lots;
 }

@@ -284,7 +284,7 @@ def surgery(w):
 
 MAKERS.update({21:dyer,25:wheelwright,36:surgery,37:stable})
 
-def water_mill(w):
+def water_mill(w,root=None):
     # Millstones on a raised masonry floor, grain loft and cantilevered hoist above the wheel.
     with placed(w,-.92,.42):shell(w,3.87,4.80,2.15,2.64,SLATE,STONE[1],False,False)
     with placed(w,-.91,.31):shell(w,4.09,4.51,1.94,4.86,SLATE,'b49b79',True,True,2.18,False)
@@ -292,20 +292,26 @@ def water_mill(w):
     door(w,-.91,-2.03,2.31,.87,1.69)
     for x in (-2.47,.70):box(w,x,-2.61,3.37,.113,.14,2.0,OAK[0])
     lean_roof(w,-.94,-2.30,4.36,3.82,1.09,.36,THATCH)
-    waterwheel(w,1.90,.11,1.56,1.48)
+    rotor=Workshop(w.material) if root else w
+    waterwheel(rotor,1.90,.11,1.56,1.48)
+    if root:
+        axle=rotor.build('River wheel',(1.90,.11,1.56));axle.parent=root;axle['wardMotion']='riverWheel'
     for x in (1.35,2.43):box(w,x,-.03,.15,.15,6.66,.28,STONE[1])
     box(w,-.74,-2.20,5.40,1.34,1.14,1.26,OAK[2]);roof(w,-.74,-2.20,5.98,1.63,1.43,.90,SLATE)
     rod(w,(-.74,-2.63,5.7),(-.74,-3.42,5.7),.088,OAK[0])
     rod(w,(-.74,-3.34,5.64),(-.74,-3.34,1.29),.022,FLAX)
     sack(w,-.74,-3.34,.73,(.24,.26,.58));sack(w,-1.94,-2.83,.09,(.26,.22,.52))
 
-def fullery(w):
+def fullery(w,root=None):
     with placed(w,-1.60,.86):shell(w,3.28,3.8,2.91,5.72,RED,'d8bf95',True)
     open_shop(w,5.38,3.0,2.19,-1.61,'9f997e')
     lean_roof(w,-.22,-.62,2.19,5.82,2.43,.79,PINE)
     for k in range(3):
         x=-1.06+k*.62;rod(w,(x,-.2,2.08),(x,-1.80,.70),.11,OAK[0]);box(w,x,-1.81,.70,.33,.45,.41,OAK[2])
-    waterwheel(w,2.66,.25,1.13,1.08)
+    rotor=Workshop(w.material) if root else w
+    waterwheel(rotor,2.66,.25,1.13,1.08)
+    if root:
+        axle=rotor.build('River wheel',(2.66,.25,1.13));axle.parent=root;axle['wardMotion']='riverWheel'
     for x in (2.13,3.18):box(w,x,.03,.10,.13,5.81,.24,STONE[0])
     cloth(w,-2.42,-1.71,1.86,.83,.92,'d1c8a8')
 

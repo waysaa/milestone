@@ -1,8 +1,9 @@
+import {CubicBezierCurve3} from 'three';
 import {streetTypes,streetSample} from './borough-streets.js';
 import {avenues,streets,portAvenues,portStreets,southStreets,boulevard,causeways,submergedStreet} from './island-plan.js';
 import {highway,roadHeight,airportRoad,gardenRoad,stationRoad,westRamp,eastRamp,coastDrive,quayRoad} from './regional-routes.js';
 import {surveyed,promenade} from './survey.js';
-import {generator} from './mesh.js';
+import {generator,vec} from './mesh.js';
 
 const corner=3.1, spacing=5.8;
 export function roadNetwork(inlet=null,borough=[]){
@@ -76,11 +77,19 @@ export function lanePosition(edge,d,center=false){
 export function laneTurn(edge,next){
   const start=lanePosition(edge,edge.length-corner),end=lanePosition(next,corner);
   const p=lanePosition(edge,edge.length-corner+.12),q=lanePosition(next,corner+.12);
-  if(edge.street?.type==='close'&&next.to===edge.from){
-    // Carry the returning vehicle into its turning head before it takes the opposite lane.
-    const tip=lanePosition(edge,edge.length,true),base=lanePosition(edge,edge.length-corner,true);
-    const mid=[tip[0]+(tip[0]-base[0])*.8,tip[1]+(tip[1]-base[1])*.8];
-    return {start,end,mid,length:2*corner+.9,travel:0};
+  if(next.to===edge.from){
+    // Early streets can end at an unopened junction. Reach its paved head
+    // before steering back, with each end tangent to its own lane.
+    if(!edge.reversal){
+      const a=vec(start[0],0,start[1]),b=vec(end[0],0,end[1]);
+      const reach=corner*(edge.court?1.40:1.15);
+      const incoming=vec(p[0]-a.x,0,p[1]-a.z).normalize();
+      const outgoing=vec(q[0]-b.x,0,q[1]-b.z).normalize();
+      edge.reversal=new CubicBezierCurve3(a,a.clone().addScaledVector(incoming,reach),b.clone().addScaledVector(outgoing,-reach),b);
+      edge.reversal.arcLengthDivisions=24;
+    }
+    const curve=edge.reversal;
+    return {curve,length:curve.getLength(),travel:0};
   }
   const ax=p[0]-start[0],az=p[1]-start[1],bx=q[0]-end[0],bz=q[1]-end[1],det=ax*bz-az*bx;
   const dist=Math.abs(det)>1e-5?((end[0]-start[0])*bz-(end[1]-start[1])*bx)/det:0;
@@ -138,6 +147,7 @@ export function streetTraffic(inlet=null,borough=[]){
     }
   }
   const busStops=busService(edges);
+  const turnPoint=vec(),turnDirection=vec();
   function pose(car){
     const {edge,d,turn}=car;
     if(!turn){
@@ -145,7 +155,12 @@ export function streetTraffic(inlet=null,borough=[]){
       const [tx,tz]=lanePosition(edge,d+.08);
       car.yaw=Math.atan2(tx-car.x,tz-car.z);return;
     }
-    const {start,end,mid,travel,length}=turn,t=travel/length,u=1-t;
+    const {start,end,mid,curve,travel,length}=turn,t=travel/length,u=1-t;
+    if(curve){
+      const progress=curve.getUtoTmapping(t);
+      curve.getPoint(progress,turnPoint);curve.getTangent(progress,turnDirection);
+      car.x=turnPoint.x;car.z=turnPoint.z;car.yaw=Math.atan2(turnDirection.x,turnDirection.z);return;
+    }
     car.x=u*u*start[0]+2*u*t*mid[0]+t*t*end[0];car.z=u*u*start[1]+2*u*t*mid[1]+t*t*end[1];
     car.yaw=Math.atan2(u*(mid[0]-start[0])+t*(end[0]-mid[0]),u*(mid[1]-start[1])+t*(end[1]-mid[1]));
   }

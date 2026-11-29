@@ -1,0 +1,30 @@
+.season-transition {
+  position: fixed;
+  z-index: 8;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint;
+}
+.season-transition canvas { display: block; width: 100%; height: 100%; }
+.season-transition[data-restoring] { background: radial-gradient(ellipse at 50% 72%, #fff1d540, transparent 80%); }
+.season-transition-title {
+  position: absolute;
+  top: 58%; left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: .6em 1.5em;
+  color: #fff9ed;
+  background: radial-gradient(ellipse, #182527aa, #18252736 45%, transparent 70%);
+  font: 650 clamp(35px, 6vw, 70px)/1.15 "Songti SC", "Noto Serif CJK SC", serif;
+  letter-spacing: .16em; text-indent: .16em;
+  text-align: center;
+  text-shadow: 0 2px 7px #192521, 0 0 16px #263426;
+  white-space: nowrap;
+}
+.season-transition-title small {
+  display: block;
+  margin-bottom: 7px;
+  font: 600 12px/1.4 system-ui, sans-serif;
+  letter-spacing: .18em;
+}

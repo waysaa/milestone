@@ -2,6 +2,7 @@
 import gzip
 import json
 import sys
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -30,8 +31,10 @@ from valley import installations
 from expansion import build_extension
 from factory_landmarks import factory_templates
 from plant_engines import export_engines
+from process_models import export as export_process_works
 
 
+export_process_works()
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 export_engines(ROOT)
@@ -68,5 +71,6 @@ with tempfile.TemporaryDirectory() as folder:
                                export_vertex_color='ACTIVE',export_all_vertex_colors=False)
     payload=gzip.compress(path.read_bytes(),compresslevel=8,mtime=0)
     (ROOT/'greywick.glb.gz').write_bytes(payload)
+    subprocess.run(['node', str(ROOT/'measure-rail-buildings.mjs')], check=True)
     write_catalog(ROOT)
     print(f'Greywick runtime GLB {len(payload):,} bytes compressed')

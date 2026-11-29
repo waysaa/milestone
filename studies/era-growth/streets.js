@@ -90,6 +90,7 @@ export function roundPath(points,radius){
 }
 
 const graphs=new WeakMap();
+export function invalidateRoutes(plan){graphs.delete(plan);}
 function graphFor(plan){
   if(graphs.has(plan))return graphs.get(plan);
   const graph=new Map();
@@ -98,7 +99,7 @@ function graphFor(plan){
   graphs.set(plan,graph);return graph;
 }
 
-export function walkingRoute(plan,from,to,step){
+export function walkingRoute(plan,from,to,step,traffic){
   const start=from.node,end=to.node;
   const bridges=plan.elements.filter(e=>e.site==='crossing'&&plan.order.indexOf(e.id)<=step);
   const graph=graphFor(plan),pending=new Set([start]),dist=new Map([[start,0]]),prev=new Map();
@@ -109,7 +110,8 @@ export function walkingRoute(plan,from,to,step){
     const edges=(graph.get(here)??[]).filter(e=>!plan.pavement||e.opens<=step);
     const extra=bridges.filter(b=>b.ends.includes(here)).map(b=>({key:b.ends.find(k=>k!==here),length:b.span}));
     for(const next of edges.concat(extra)){
-      const length=dist.get(here)+next.length;
+      const crowd=traffic?.get(next.key)??0;
+      const length=dist.get(here)+next.length*(1+Math.min(.95,crowd*.18));
       if(length>=(dist.get(next.key)??Infinity))continue;
       dist.set(next.key,length);prev.set(next.key,here);pending.add(next.key);
     }
@@ -123,7 +125,29 @@ export function walkingRoute(plan,from,to,step){
     else points.push(...segmentPoints(plan.terrain,a,b,keys[i-1].split('/')[0]===keys[i].split('/')[0]).slice(1));
   }
   points.push(to.approach??plan.nodes[end],to.front??plan.nodes[end]);
-  return roundPath(points,plan.era==='medieval'?.72:.30);
+  const route=roundPath(points,plan.era==='medieval'?.72:.30);
+  if(traffic)route.streetNodes=keys;
+  return route;
+}
+
+function nearest(p,a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  return {x:a.x+t*dx,z:a.z+t*dz};
+}
+
+// Rejoin the current open street at the actor's position before taking the new entrance.
+export function reroute(plan,position,dest,step,traffic){
+  const here={x:position.x,z:position.z};
+  const lanes=plan.links.filter(link=>!plan.pavement||link.opens<=step).map(({a,b})=>{
+    const point=nearest(here,plan.nodes[a],plan.nodes[b]);
+    const key=distance(point,plan.nodes[a])<distance(point,plan.nodes[b])?a:b;
+    return {point,key,d:distance(here,point)};
+  }).sort((a,b)=>a.d-b.d);
+  for(const {point,key} of lanes){
+    const path=walkingRoute(plan,{front:here,approach:point,node:key},dest,step,traffic);
+    if(path.length)return path;
+  }
+  return [];
 }
 
 // Outline the surveyed settlement with a rounded, seed-specific meadow margin.
@@ -145,4 +169,15 @@ export function outlineFromSupports(x,z,supports){
 }
 export function insideIsland(island,x,z,margin=0){
   return island.supports.every(s=>s.nx*(x-island.x)+s.nz*(z-island.z)<=s.limit-margin);
+}
+
+// Keep exact door and dock endpoints. Opposing walkers pass on their own right.
+export function streetLane(points,index){
+  const offset=.10+(index%4)*.035;
+  return points.map((p,i)=>{
+    if(i===0||i===points.length-1)return p;
+    const before=points[i-1],after=points[i+1];
+    const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz);
+    return len<.01?p:{...p,x:p.x+offset*dz/len,z:p.z-offset*dx/len};
+  });
 }

@@ -23,3 +23,32 @@ export function quayLanding(plan,e){
   }
   wall.castShadow=wall.receiveShadow=true;root.add(wall);return root;
 }
+
+// The authored cradle ends on dry footing. The final pair of greased oak ways follows
+// the surveyed bank all the way down to the submerged skids, using the same rail gauge.
+export function launchRails(lot){
+  const path=lot.launchWay,marks=[],across=new T.Vector3(Math.cos(lot.yaw),0,-Math.sin(lot.yaw));
+  const pt=(p,u,dy)=>new T.Vector3(p.x,p.y+dy,p.z).addScaledVector(across,u);
+  const pair=(a,b,w,h,color)=>marks.push({a,b,w,h,color});
+  let traveled=0,nextTie=.19;
+  for(let i=1;i<path.length;i++){
+    const a=path[i-1],b=path[i],length=Math.hypot(b.x-a.x,b.z-a.z);if(length<.001)continue;
+    for(const gauge of [-.84,.84]){
+      pair(pt(a,gauge,-.073),pt(b,gauge,-.073),.14,.135,'#7a583c');
+      pair(pt(a,gauge,.006),pt(b,gauge,.006),.043,.024,'#685e51');
+    }
+    while(nextTie<traveled+length){
+      const u=(nextTie-traveled)/length;
+      const tie=pt(a,0,-.18).lerp(pt(b,0,-.18),u);
+      pair(tie.clone().addScaledVector(across,-1.19),tie.clone().addScaledVector(across,1.19),.18,.13,'#66503b');nextTie+=.426;
+    }
+    traveled+=length;
+  }
+  const root=new T.Group(),mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({roughness:.93}),marks.length);
+  const m=new T.Object3D(),zAxis=new T.Vector3(0,0,1),dir=new T.Vector3(),color=new T.Color();
+  for(const [i,{a,b,w,h,color:tint}] of marks.entries()){
+    dir.subVectors(b,a);m.scale.set(w,h,dir.length()+.006);m.position.copy(a).lerp(b,.5);
+    m.quaternion.setFromUnitVectors(zAxis,dir.normalize());m.updateMatrix();mesh.setMatrixAt(i,m.matrix);mesh.setColorAt(i,color.set(tint));
+  }
+  mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);return root;
+}

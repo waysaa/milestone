@@ -1,0 +1,63 @@
+import {Box3,Raycaster,Vector3} from 'three';
+
+// Static camp figures use the same visible ground as their contact shadows.
+export function groundFigure(figure,terrain,fallback){
+  figure.updateWorldMatrix(true,true);
+  const origin=figure.getWorldPosition(new Vector3());origin.y+=25;
+  const ray=new Raycaster(origin,new Vector3(0,-1,0));
+  const hit=ray.intersectObjects(terrain,false)[0];
+  const {min}=new Box3().setFromObject(figure,true);
+  figure.position.y+=(hit?.point.y??fallback)-min.y;
+  figure.traverse(part=>{if(part.isMesh)part.castShadow=true;});
+  return figure.position.y;
+}
+
+// Index the actual mainland triangles once. Roads and foundations sample the
+// same triangulated surface as the renderer, including clipped riverbanks.
+export function groundSurvey(geometries,patches,pitch=8){
+  const cells=new Map(),extent={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
+  for(const [x,z,radius] of patches){
+    extent.minX=Math.min(extent.minX,x-radius);extent.maxX=Math.max(extent.maxX,x+radius);
+    extent.minZ=Math.min(extent.minZ,z-radius);extent.maxZ=Math.max(extent.maxZ,z+radius);
+    for(let u=Math.floor((x-radius)/pitch);u<=Math.floor((x+radius)/pitch);u++){
+      for(let v=Math.floor((z-radius)/pitch);v<=Math.floor((z+radius)/pitch);v++){
+        const key=u+','+v;
+        if(!cells.has(key))cells.set(key,[]);
+      }
+    }
+  }
+  for(const geometry of geometries){
+    if(!geometry)continue;
+    const p=geometry.attributes.position,index=geometry.index;
+    const count=index?.count??p.count;
+    for(let i=0;i<count;i+=3){
+      const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
+      const ax=p.getX(a),az=p.getZ(a),bx=p.getX(b),bz=p.getZ(b),cx=p.getX(c),cz=p.getZ(c);
+      const x0=Math.max(extent.minX,Math.min(ax,bx,cx)),x1=Math.min(extent.maxX,Math.max(ax,bx,cx));
+      const z0=Math.max(extent.minZ,Math.min(az,bz,cz)),z1=Math.min(extent.maxZ,Math.max(az,bz,cz));
+      if(x0>x1||z0>z1)continue;
+      const det=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);
+      if(Math.abs(det)<1e-8)continue;
+      let triangle;
+      for(let u=Math.floor(x0/pitch);u<=Math.floor(x1/pitch);u++){
+        for(let v=Math.floor(z0/pitch);v<=Math.floor(z1/pitch);v++){
+          const cell=cells.get(u+','+v);
+          if(!cell)continue;
+          triangle??={ax,az,bx,bz,cx,cz,ay:p.getY(a),by:p.getY(b),cy:p.getY(c),det};
+          cell.push(triangle);
+        }
+      }
+    }
+  }
+  return (x,z)=>{
+    const nearby=cells.get(Math.floor(x/pitch)+','+Math.floor(z/pitch))??[];
+    let top=-Infinity;
+    for(const {ax,az,bx,bz,cx,cz,ay,by,cy,det} of nearby){
+      const u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/det;
+      const v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/det;
+      if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)top=Math.max(top,u*ay+v*by+(1-u-v)*cy);
+    }
+    return top;
+  };
+}
+

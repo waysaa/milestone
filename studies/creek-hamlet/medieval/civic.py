@@ -28,13 +28,19 @@ def guild_clock(w,root):
             for j in range(12):
                 a=j*TAU/12
                 rod(w,(.77*math.sin(a),y-.075,6.78+.77*math.cos(a)),(.9*math.sin(a),y-.075,6.78+.9*math.cos(a)),.031,'e6cf89',n=5)
-            for dx,dz in [(-.47,.38),(.64,.26)]:rod(w,(0,y-.10,6.78),(dx,y-.10,6.78+dz),.043,'edd79a',.015,6)
+        angle=k*math.pi/2
+        for hand,length,offset in [('hour',.56,2.085),('minute',.81,2.12)]:
+            arm=Workshop(w.material);x=offset*math.sin(angle);y=-offset*math.cos(angle)
+            rod(arm,(x,y,6.78),(x,y,6.78+length),.043,'edd79a',.015,6)
+            piece=arm.build(hand+' hand '+str(k),(x,y,6.78));piece.parent=root
+            piece['wardMotion']=hand;piece['face']=k
     for z,dx in [(5.39,4.06),(8.05,4.36),(8.28,4.60)]:box(w,0,0,z,dx,dx-.16,.16,STONE[2])
     for x in (-1.44,1.44):
         for y in (-1.39,1.39):
             box(w,x,y,9.63,.31,.32,2.7,OAK[0])
             for side in (-1,1):rod(w,(x,y,10.16),(x+side*.55,y,10.95),.09,OAK[1],n=4)
     bell=[(0,0,8.88,.77,.77),(0,0,9.09,.69,.69),(0,0,9.32,.48,.48),(0,0,9.91,.36,.36),(0,0,10.02,.15,.15)]
+    w.build('Clock tower masonry').parent=root
     loft(w,bell,'997b49',24);oval(w,(0,0,8.87),(.15,.15,.22),GOLD,12)
     w.build('Bronze hour bell',(0,0,10.03)).parent=root
     rod(w,(-1.46,0,10.09),(1.46,0,10.09),.14,OAK[0])

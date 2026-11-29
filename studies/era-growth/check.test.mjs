@@ -27,6 +27,16 @@ test('each era has a separate mature-town budget and an indexed source for each 
   }
 });
 
+test('ancient meadow keeps seven in ten original grass blades with unlit vertex colors',async()=>{
+  const {landscape}=await import('./landscape.js');
+  const meadow=landscape(generateAncient(4)),grass=meadow.root.getObjectByName('野地亮草');
+  // The original seed 4 meadow has 10,717 eligible blades. Three are skipped
+  // from each group of ten, including three from the final partial group.
+  assert.equal(grass.geometry.attributes.position.count/3,7501);
+  assert.equal(grass.geometry.attributes.color.count,grass.geometry.attributes.position.count);
+  assert.ok(grass.material.isMeshBasicMaterial&&grass.material.vertexColors);
+});
+
 test('100 different valleys can grow from a single dog to 200 separate elements with all selected buildable styles',()=>{
   const draws=new Set(),rivers=new Set(),centers=new Set(),landscapes=new Set(),landmarks=new Set();
   for(let i=0;i<100;i++){
@@ -123,8 +133,17 @@ test('a supplier harvests for the first stall, delivers its own cargo and a visi
 
 test('the first cargo canoe returns with fish to the built landing and follows the wet channel',()=>{
   const p=generateAncient(894),boat=p.elements.find(e=>e.asset==='cargoCanoe'),landing=p.elements.find(e=>e.asset==='canoeLanding');
-  const sail=voyage(p,{...boat,bounds:byId.get(boat.asset).bounds}),work=villageWork(),o={position:{x:boat.x,y:0,z:boat.z},rotation:{}};
-  for(let n=0;n<9000;n++){sail(o,.1,n*.1,[landing],work);assert.ok(bankDistance(p.terrain,o.position.x,o.position.z)<0);}
+  const sail=voyage(p,{...boat,bounds:byId.get(boat.asset).bounds}),work=villageWork(),o={position:{x:boat.x,y:0,z:boat.z},rotation:{y:boat.yaw}};
+  let turns=0;
+  for(let n=0;n<9000;n++){
+    const {x,z}=o.position,yaw=o.rotation.y;
+    sail(o,.1,n*.1,[landing],work);
+    const dx=o.position.x-x,dz=o.position.z-z;
+    if(Math.hypot(dx,dz)>1e-5)assert.ok(dx*Math.sin(o.rotation.y)+dz*Math.cos(o.rotation.y)>.975*Math.hypot(dx,dz));
+    else if(Math.abs(o.rotation.y-yaw)>.01)turns++;
+    assert.ok(bankDistance(p.terrain,o.position.x,o.position.z)<0);
+  }
+  assert.ok(turns>0,'the canoe brakes and turns before rowing back');
   assert.ok(work.stock(landing).fish>0);
 });
 test('same seed reproduces terrain, lanes, style selection and the full construction sequence',()=>{
@@ -201,4 +220,27 @@ test('a timber raft loads at a real landing and unloads the same cargo at its pe
   }
   assert.ok(departed);assert.equal(hold.visible,false);
   assert.equal(work.stock(source).wood,0);assert.equal(work.stock(sink).wood,1);
+});
+
+test('pasture gait follows actual hoof travel and a blocked horse settles at the bank',async()=>{
+  const {pasture}=await import('./pasture.js');
+  const {ground,stream,bankWidth}=await import('./surface.js');
+  const p=generateAncient(137),x=p.camp.x;
+  const z=stream(p.terrain,x)+p.terrain.bank*(bankWidth(p.terrain,x)+.40);
+  const horse={id:'horse~1',asset:'horse',x,z,radius:.85,scale:1,yaw:0};
+  const body={position:{x,z,y:ground(p.terrain,x,z)},rotation:{y:0}},graze=pasture(p,horse,byId);
+  const open=[horse];let phase=0,travelled=0;
+  for(let i=0;i<900;i++){
+    const {x,z}=body.position,g=graze(body,.08,open);
+    const travel=Math.hypot(body.position.x-x,body.position.z-z);
+    assert.ok(Math.abs(g.phase-phase-6.8*travel)<1e-9);
+    if(travel===0)assert.equal(g.weight,0);
+    phase=g.phase;travelled+=travel;
+  }
+  assert.ok(travelled>2,'horse walks out of the narrow initial clearance');
+  const pen={id:'pen',asset:'pen',x:horse.x,z:horse.z,scale:1,yaw:0,radius:12};
+  const blocked=pasture(p,horse,new Map([...byId,['pen',{bounds:[-9,0,-9,9,2,9]}]]));
+  const lots=[horse,pen],origin={...body.position};
+  for(let i=0;i<220;i++)assert.equal(blocked(body,.1,lots).weight,0);
+  assert.deepEqual(body.position,origin);
 });

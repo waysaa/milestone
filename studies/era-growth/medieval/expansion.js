@@ -2,22 +2,19 @@ import {hash,shuffled} from '../../../src/random.ts';
 import {polygonsOverlap,polygonDistance} from '../../../src/footprints.ts';
 import {budgets,medievalExtension} from '../budgets.js';
 import {footprint} from '../footprint.js';
+import {harborSurveys,yardStrip as strip} from './harbor-works.js';
 import {bridgeStrip} from './survey.js';
 import {surveyOverview,withinOverview} from './framing.js';
 import {byId,catalog,recipe,serves,BRIDGE,suitsReach} from './catalog.js';
 import {bankDistance,ground} from './river.js';
 
-function strip(a,b,width){
-  const d=Math.hypot(b.x-a.x,b.z-a.z)||1,x=(b.z-a.z)*width/d,z=(a.x-b.x)*width/d;
-  return [{x:a.x+x,z:a.z+z},{x:b.x+x,z:b.z+z},{x:b.x-x,z:b.z-z},{x:a.x-x,z:a.z-z}];
-}
 const shuffledFor=(list,key)=>shuffled(list,hash(key));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function extensionKit(plan){
   const kit=Object.fromEntries(Object.entries(plan.kit).map(([g,ids])=>[g,[...ids]]));
   const supplied=new Set(plan.elements.map(e=>recipe(e.asset)?.output).filter(Boolean));
   for(const group of Object.keys(medievalExtension)){
-    const pool=catalog.filter(a=>a.group===group&&a.site==='land'&&suitsReach(a,plan.terrain.reach)&&!kit[group].includes(a.id)&&(
+    const pool=catalog.filter(a=>!a.harborOnly&&a.group===group&&a.site==='land'&&suitsReach(a,plan.terrain.reach)&&!kit[group].includes(a.id)&&(
       ['home','trade','industry'].includes(group)?(group==='trade'?serves(a.id).some(g=>supplied.has(g)):
         Object.keys(recipe(a.id)?.needs??{}).every(g=>supplied.has(g))):a.ornamental));
     const count=budgets[group][1][1]-kit[group].length;
@@ -30,16 +27,26 @@ function extensionKit(plan){
 
 // Fit the outer gardens and workshops inside the overview established by the core survey.
 class NoGardenFrontage extends Error {}
-export function extendBorough(plan,append=true){
+export function extendBorough(plan,append=true,withHarbor=false){
   if(plan.elements.length!==200)return plan;
-  for(let attempt=0;attempt<10;attempt++){
-    try{return placeExpansion(plan,append,attempt);}
-    catch(error){if(!(error instanceof NoGardenFrontage)||attempt===9)throw error;}
+  const yards=withHarbor?harborSurveys(plan,surveyOverview(plan)):[null];
+  let lastError;
+  for(const harbor of yards){
+    // Exhaust the published v1 survey before considering a clearing at the
+    // edge of a grove. Existing successful blueprints retain every address.
+    for(let attempt=0;attempt<(harbor?10:13);attempt++){
+      try{return placeExpansion(plan,append,attempt,harbor);}
+      catch(error){if(!(error instanceof NoGardenFrontage))throw error;lastError=error;}
+    }
   }
+  throw lastError??new Error('无法在原河岸与街网之间勘定港场 '+plan.seed);
 }
-function placeExpansion(plan,append,attempt){
+function placeExpansion(plan,append,attempt,harbor){
   const {seed,terrain}=plan,kit=extensionKit(plan),occupied=[],frontages=[],stretches=[];
   const overview=surveyOverview(plan),fits=withinOverview(overview),lanes=[];
+  // On a tight charter a new garden street may cut a gap at the edge of a grove.
+  // Only the exact parcels and lane sections which get built are cleared.
+  const clearGrove=harbor?attempt>=1:attempt>=10,clearings=[];
   const flat=q=>bankDistance(terrain,q.x,q.z)>.85&&Math.abs(ground(terrain,q.x,q.z)-terrain.quayRise)<1e-8;
   const originals=plan.elements,roadIds=new Map(),counts=new Map(),newLots=[];
   const index=p=>p.x.toFixed(4)+'/'+p.z.toFixed(4);
@@ -55,6 +62,7 @@ function placeExpansion(plan,append,attempt){
     }
     if(e.forecourt)occupied.push(e.forecourt);
   }
+  if(harbor)occupied.push(...harbor.reserved);
   for(const path of plan.exits??[])for(let i=1;i<path.length;i++)stretches.push(strip(path[i-1],path[i],1.0));
   for(const st of plan.streets){
     const owner=roadIds.get(index(st.points[0])+'|'+index(st.points.at(-1)));
@@ -94,7 +102,7 @@ function placeExpansion(plan,append,attempt){
     const key=c.side+'/'+Math.round(c.p.x/7);
     edges.set(key,Math.max(edges.get(key)??-Infinity,c.side*c.p.z));
   }
-  const treeBlocks=p=>plan.scenery.some(tree=>dist(tree,p)<(byId.get(tree.id)?.habitat==='tree'?1.6:.72));
+  const treeBlocks=p=>!clearGrove&&plan.scenery.some(tree=>dist(tree,p)<(byId.get(tree.id)?.habitat==='tree'?1.6:.72));
   function gardenLane(start,dir,along){
     const path=[start.p],side=start.side;
     for(let n=1;n<=18;n++){
@@ -148,7 +156,9 @@ function placeExpansion(plan,append,attempt){
     const eligible=kit[group].filter(id=>byId.get(id).site==='land'&&(group!=='access'||byId.get(id).ornamental));
     const repeats=shuffledFor(group==='garden'||group==='furniture'?[...newStyles,...newStyles,...eligible]:eligible,seed+group+':repeat');
     const replaced=originals.filter(e=>e.site==='road').length;
-    const count=medievalExtension[group]+(group==='garden'?Math.floor(replaced/2):group==='furniture'?Math.ceil(replaced/2):0);
+    // Reserve a mature town's decorative repeat slots for the chartered waterfront.
+    const harborSlots=harbor&&(group==='furniture'||group==='garden')?harbor.lots.length/2:0;
+    const count=medievalExtension[group]-harborSlots+(group==='garden'?Math.floor(replaced/2):group==='furniture'?Math.ceil(replaced/2):0);
     for(let n=0;n<count;n++){
       const asset=newStyles[n]??repeats[(n-newStyles.length)%repeats.length],a=byId.get(asset);
       const scale=group==='home'?.88:a.ornamental?1:.85;
@@ -180,7 +190,7 @@ function placeExpansion(plan,append,attempt){
         }))continue;
         const clearance=group==='home'||group==='industry'?1.30:group==='trade'?.95:.58;
         if(occupied.some(other=>polygonsOverlap(other,poly,clearance))||stretches.some(s=>polygonsOverlap(poly,s,.10)))continue;
-        if(plan.scenery.some(tree=>polygonDistance(tree,poly)<(byId.get(tree.id)?.habitat==='tree'?1.1:.36)))continue;
+        if(!clearGrove&&plan.scenery.some(tree=>polygonDistance(tree,poly)<(byId.get(tree.id)?.habitat==='tree'?1.1:.36)))continue;
         const front={x:c.p.x+c.nx*(setback-.12),z:c.p.z+c.nz*(setback-.12)};
         const walk=strip(c.p,front,offset>=4?.49:.20);
         if(occupied.some(o=>polygonsOverlap(walk,o,.05)))continue;
@@ -202,7 +212,7 @@ function placeExpansion(plan,append,attempt){
           radius:Math.hypot(a.bounds[3]-a.bounds[0],a.bounds[5]-a.bounds[2])*scale/2,district:ward,requires:[...needs]};
         if(offset>=4)placed.doorPath=[c.p,front];
         if(c.lane){placed.lane=c.lane;placed.station=c.station;}
-        occupied.push(poly,walk);break search;
+        occupied.push(poly,walk);if(clearGrove)clearings.push(poly,walk);break search;
       }
     }
     if(!placed)throw new NoGardenFrontage('扩建缺少临街用地 '+seed+' '+asset+' after '+newLots.length+' ('+lanes.length+' garden lanes)');
@@ -225,5 +235,24 @@ function placeExpansion(plan,append,attempt){
     // the abbey, not the guild, so its dedication can finish a new charter.
     order.push(guild.id);
   }
-  return {...plan,kit,nodes,links,overview,districtRevision:1,streets:[...plan.streets,...lanes],elements:[...originals,...newLots],order};
+  let scenery=plan.scenery;
+  if(clearGrove)for(const lane of lanes){
+    const last=Math.max(0,...newLots.filter(e=>e.lane===lane.id).map(e=>e.station));
+    for(let i=1;i<=last;i++)clearings.push(strip(lane.points[i-1],lane.points[i],lane.width));
+  }
+  if(harbor){
+    Object.assign(nodes,harbor.nodes);links.push(...harbor.links);lanes.push(...harbor.lanes);
+    for(const [i,lot] of harbor.lots.entries()){
+      lot.copy=(counts.get(lot.asset)??0)+1;counts.set(lot.asset,lot.copy);
+      if(!kit[lot.group].includes(lot.asset))kit[lot.group].push(lot.asset);
+      const earliest=Math.max(0,...lot.requires.map(id=>order.indexOf(id)+1));
+      const stage=Math.max(earliest,Math.round((i+1)*order.length/(harbor.lots.length+2)));
+      order.splice(Math.min(order.length-1,stage),0,lot.id);
+    }
+    newLots.push(...harbor.lots);
+    clearings.push(...harbor.reserved);
+  }
+  if(clearings.length)scenery=scenery.filter(tree=>!clearings.some(poly=>polygonDistance(tree,poly)<(byId.get(tree.id).habitat==='tree'?1.38:.55)));
+  return {...plan,kit,nodes,links,overview,scenery,districtRevision:1,...(harbor?{harborWorks:harbor.harborWorks,planVersion:2}:{}),
+    streets:[...plan.streets,...lanes],elements:[...originals,...newLots],order};
 }

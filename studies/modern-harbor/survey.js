@@ -43,7 +43,7 @@ export function promenade(ax,az,bx,bz){
   return ax===bx&&((ax===-15&&az===184&&bz===218)||(ax===53&&az===218&&bz===252)||(ax===19&&az===252&&bz===284));
 }
 const surfaceMats=new Map();
-export function ribbon(m,points,width,y,color,offset=0){
+export function ribbon(m,points,width,y,color,offset=0,claim){
   let material=color;
   if(!material.isMaterial){
     if(!surfaceMats.has(color))surfaceMats.set(color,new T.MeshStandardMaterial({color,roughness:.88,side:T.DoubleSide}));
@@ -60,7 +60,20 @@ export function ribbon(m,points,width,y,color,offset=0){
       p.push(px,typeof y==='function'?y(px,pz):y,pz);uv.push((side+1)/2,traveled);
     }
   }
-  const indices=[];for(let i=0;i<points.length-1;i++){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
+  const indices=[];
+  if(claim){
+    const corners=Array.from({length:p.length/3},(_,i)=>[...p.slice(i*3,i*3+3),uv[i*2],uv[i*2+1]]);
+    p.length=uv.length=0;
+    for(let i=0;i+3<corners.length;i+=2){
+      const face=[corners[i],corners[i+1],corners[i+3],corners[i+2]];
+      for(const poly of claim(face)){
+        const start=p.length/3;
+        for(const [x,y,z,u,v] of poly){p.push(x,y,z);uv.push(u,v);}
+        for(let j=1;j+1<poly.length;j++)indices.push(start,start+j,start+j+1);
+      }
+    }
+    if(!indices.length)return;
+  }else for(let i=0;i<points.length-1;i++){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();m.surface(g,material);
 }
 

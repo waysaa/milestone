@@ -1,3 +1,4 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import * as T from 'three';
 import {officeFinishes,housingFinishes} from './elevations.js';
 import {generator} from './mesh.js';
@@ -18,5 +19,5 @@ function tiledRoof(base){
   return new T.MeshStandardMaterial({map:texture(c),roughness:.79});
 }
 export function materials(){
-  return {glass:officeFinishes,home:housingFinishes,houseRoofs:new Map(roofColors.map(color=>[color,tiledRoof(color)])),roofs:['#d4dace','#dfd6c2','#99b3a5','#abbec2'].map(c=>new T.MeshStandardMaterial({color:c,roughness:.83}))};
+  return {glass:officeFinishes,home:housingFinishes,houseRoofs:new Map(roofColors.map(color=>[color,winterPaint(tiledRoof(color),'roof')])),roofs:['#d4dace','#dfd6c2','#99b3a5','#abbec2'].map(c=>winterPaint(new T.MeshStandardMaterial({color:c,roughness:.83}),'roof'))};
 }

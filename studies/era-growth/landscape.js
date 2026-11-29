@@ -1,3 +1,4 @@
+import {winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import * as T from 'three';
 import {random,hash} from '../../src/random.ts';
 import {ground,bankDistance,stream,bankWidth} from './surface.js';
@@ -79,15 +80,15 @@ export function landscape(plan){
   const grid=city?.67:.48,ring=plan.island.ring,x0=Math.floor(Math.min(...ring.map(p=>p.x))/grid)-1,z0=Math.floor(Math.min(...ring.map(p=>p.z))/grid)-1;
   const cols=Math.ceil(Math.max(...ring.map(p=>p.x))/grid)-x0+2,rows=Math.ceil(Math.max(...ring.map(p=>p.z))/grid)-z0+2;
   // Sample the original tile palette separately from the mesh. This keeps the
-  // seed stream for the meadow, stones, currents and grass identical in old saves.
-  const cells=new Uint8Array(cols*rows),landTone=new Float32Array(cells.length),waterTone=new Float32Array(cells.length);
+  // seed stream for the meadow, stones and grass identical in old saves.
+  const cells=new Uint8Array(cols*rows),landTone=new Float32Array(cells.length);
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
     cells[j*cols+i]=Number(insideIsland(plan.island,(x0+i+.5)*grid,(z0+j+.5)*grid));
   }
   for(let j=1;j<rows-1;j++)for(let i=1;i<cols-1;i++){
     const k=j*cols+i;if(!cells[k])continue;
     landTone[k]=.97+r()*.055;
-    if(bankDistance(t,(x0+i)*grid+grid/2,(z0+j)*grid+grid/2)<.60)waterTone[k]=.97+r()*.045;
+    if(bankDistance(t,(x0+i)*grid+grid/2,(z0+j)*grid+grid/2)<.60)r(); // Former water tile tint.
     for(const offset of [-1,cols,1,-cols])if(!cells[k+offset]){r();r();r();} // Former three exposed soil faces.
   }
 
@@ -128,8 +129,7 @@ export function landscape(plan){
       riverbankFace(positions,colors,indices,top,ds,paint);
     }else face(positions,colors,indices,top,paint,city?terraceColor:null);
     if(dist<.60||top.some(v=>v[1]<=.008)){
-      paint.copy(deep).lerp(shallow,.85*T.MathUtils.smoothstep(dist,-1.6,.2)).multiplyScalar(waterTone[tile]||1);
-      face(wp,wc,wi,top.map(([u,,v])=>[u,.008,v]),paint,city?channelColor:null);
+      face(wp,wc,wi,top.map(([u,,v])=>[u,.008,v]),paint,channelColor);
     }
     if(!boundary)continue;
     for(let n=0;n<polygon.length;n++){
@@ -165,34 +165,33 @@ export function landscape(plan){
     gravel.setColorAt(i,paint.copy(stone).lerp(wetStone,r()*.9));
   }
   gravel.receiveShadow=true;root.add(gravel);
-  const ripplePoints=[],phases=[];
+  // Keep the grass on its original seed sequence after removing the moving line sprites.
   for(let i=0;i<380;i++){
     const x=(x0+r()*cols)*grid,z=stream(t,x)+(r()-.5)*bankWidth(t,x)*1.4;
-    if(!insideIsland(plan.island,x,z,1))continue;
-    ripplePoints.push(x,.022,z,x+.09+r()*.40,.023,z+.025*Math.sin(x+t.phase));phases.push(r()*6.28);
+    if(insideIsland(plan.island,x,z,1)){r();r();}
   }
-  const ripples=new T.BufferGeometry();
-  ripples.setAttribute('position',new T.Float32BufferAttribute(ripplePoints,3));
-  const glints=new T.LineSegments(ripples,new T.LineBasicMaterial({color:'#d4e4ca',transparent:true,opacity:.39}));root.add(glints);
-  const blades=[],shades=[];
+  const blades=[],shades=[];let wildBlades=0;
   for(let i=0;i<24000;i++){
     const x=(x0+r()*cols)*grid,z=(z0+r()*rows)*grid,h=ground(t,x,z),d=bankDistance(t,x,z);
     if(!insideIsland(plan.island,x,z,.25)||d<.9||city&&d>2.1&&d<43||Math.sin(x*.30+z*.22)+Math.cos(z*.19-x*.34)<-.65)continue;
     const high=.055+.14*r(),v=.10+r()*.07;
     paint.copy(land).multiplyScalar(.72+r()*.33);
+    if(!city&&wildBlades++%10<3)continue;
     blades.push(x,h-.025,z,x+v,h-.022,z+.025,x+v*.9,h+high,z+.05);
     for(let k=0;k<3;k++)shades.push(paint.r,paint.g,paint.b);
   }
   const grassGeo=new T.BufferGeometry();
   grassGeo.setAttribute('position',new T.Float32BufferAttribute(blades,3));grassGeo.setAttribute('color',new T.Float32BufferAttribute(shades,3));
-  root.add(new T.Mesh(grassGeo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+  const grass=new T.Mesh(grassGeo,winterPaint(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),'grass'));
+  grass.name='野地亮草';root.add(grass);
   addRidgeRocks(root,plan);
-  return {root,land:mesh,water,tick(time){
-    const att=ripples.attributes.position;
-    for(let i=0;i<phases.length;i++){
-      const drift=.35*Math.sin(time*.64+phases[i]);
-      att.setX(i*2,ripplePoints[i*6]+drift);att.setX(i*2+1,ripplePoints[i*6+3]+drift);
+  function clearRoadGrass(distance){
+    const kept=[];
+    for(let i=0;i<blades.length;i+=9){
+      if(distance(blades[i],blades[i+2])<.10)continue;
+      kept.push(i/3,i/3+1,i/3+2);
     }
-    att.needsUpdate=true;
-  }};
+    grassGeo.setIndex(kept);
+  }
+  return {root,land:mesh,water,clearRoadGrass};
 }

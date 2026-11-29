@@ -1,5 +1,7 @@
 // A site is deliberately transient. The task ledger supplies credits and owns completion.
 import * as T from 'three';
+import {updateSitePortrait,finishSitePortrait} from './object-detail.js';
+import {winterPaint,winterSites} from './winter-surface.js';
 import {constructionWorker} from './construction-worker.js';
 
 const wood='#95704d',plank='#c39966',iron='#526367',rope='#cbb995',stone='#b2a595',soil='#8a715a';
@@ -78,7 +80,8 @@ function makeSite(era,entry,position){
         part(skeleton,0,tall,s*deep*.5,wide,.13*unit,.14*unit,frame);
         beam(skeleton,[s*wide*.5,0,-deep*.5],[s*wide*.5,tall,deep*.5],.10*unit,frame);
         if(era==='modern'||era==='industrial'){
-          part(finish,0,tall*(s<0?.53:1),0,wide+.12*unit,.17*unit,deep+.12*unit,stone);
+          const slab=part(finish,0,tall*(s<0?.53:1),0,wide+.12*unit,.17*unit,deep+.12*unit,stone);
+          if(s>0)slab.material=winterPaint(slab.material,'roof');
         }else{
           beam(finish,[s*wide*.53,tall,-deep*.5],[0,h,-deep*.5],.12*unit,wood);
           beam(finish,[s*wide*.53,tall,deep*.5],[0,h,deep*.5],.12*unit,wood);
@@ -107,18 +110,14 @@ function makeSite(era,entry,position){
   const animate=constructionWorker(crew,era,unit,w,d,job,position.resident);
   root.addEventListener('removed',()=>crew.dispatchEvent({type:'removed'}));
   const workFace=new T.Vector3(w*.21,unit*.92,d*.44);
-  const marker=new T.Mesh(siteRing,ringPaint);root.add(marker);
+  const marker=new T.Mesh(siteRing,ringPaint);marker.userData.inspectorDecoration=true;root.add(marker);
   marker.position.copy(workFace);marker.position.y=.13*unit;marker.rotation.x=-Math.PI/2;
   marker.scale.setScalar(unit*1.16);marker.visible=false;
 
   const phase=constructionPhase(entry);
   skeleton.visible=phase>=1;finish.visible=phase>=2;
   root.userData.phase=phase;
-  return {root,animate,crew,marker,span:Math.max(w,d,h),height:h,unit,entry,
-    focus(){
-      const target=crew.visible?workFace:new T.Vector3(0,unit*.8,0);
-      return target.clone().applyAxisAngle(T.Object3D.DEFAULT_UP,yaw).add(root.position);
-    },
+  return {root,animate,crew,marker,workArea:job==='building'?[w*.45,d*.45]:null,height:h,entry,
     finish(ratio){
       skeleton.visible=true;
       finish.scale.y=.80+.20*T.MathUtils.smoothstep(ratio,.08,.45);
@@ -129,6 +128,14 @@ function makeSite(era,entry,position){
 }
 export function constructionPhase({earned,cost,required}){
   return Math.min(2,Math.floor(Math.max(0,Number(earned)||0)*3/Math.max(1,Number(cost??required)||1)));
+}
+export function constructionBounds(site){
+  return new T.Box3().setFromObject(site.root).getBoundingSphere(new T.Sphere());
+}
+export function constructionDistance(radius,camera){
+  const halfV=T.MathUtils.degToRad(camera.fov*.5);
+  const halfH=Math.atan(Math.tan(halfV)*camera.aspect);
+  return radius*1.12/Math.sin(Math.min(halfV,halfH));
 }
 // Clip only the commissioned object's materials, preserving the rest of the
 // scene, its shared atlases and any other instances of the same building.
@@ -152,7 +159,7 @@ export function revealBuilt(objects,y,height,cleanup){
 }
 export function constructionSites(parent,era,resolve,reveal){
   const layer=new T.Group();layer.name='Codex construction sites';parent.add(layer);
-  const sites=new Map(),finishing=new Map();let live=false,seed=null,progress=0,lastTime=0,marked=null;
+  const sites=new Map(),finishing=new Map();let live=false,seed=null,progress=0,lastTime=0,marked=null,onDuty=true;
   function state(value){
     const sameTown=live&&value?.live&&seed===value.seed&&value.progress>=progress;
     live=!!value?.live;seed=value?.seed;progress=value?.progress??0;
@@ -166,10 +173,14 @@ export function constructionSites(parent,era,resolve,reveal){
       if(!Number.isInteger(entry.step)||entry.step<=progress)continue;
       keep.add(entry.step);
       const previous=sites.get(entry.step),key=[seed,entry.id,constructionPhase(entry)].join('/');
-      if(previous?.key===key)continue;
+      if(previous?.key===key){
+        const changed=previous.entry.earned!==entry.earned||previous.entry.required!==entry.required;
+        previous.entry=entry;if(changed)updateSitePortrait(previous,seed);
+        continue;
+      }
       previous?.root.removeFromParent();sites.delete(entry.step);
       const pos=resolve(entry.step);if(!pos)continue;
-      const site=makeSite(era,entry,pos);site.marker.visible=marked===entry.step;site.key=key;site.animate(lastTime);sites.set(entry.step,site);layer.add(site.root);
+      const site=makeSite(era,entry,pos);site.marker.visible=marked===entry.step;site.key=key;site.animate(lastTime);sites.set(entry.step,site);layer.add(site.root);updateSitePortrait(site,seed);
     }
     for(const [step,site] of sites)if(!keep.has(step)){
       sites.delete(step);
@@ -181,7 +192,7 @@ export function constructionSites(parent,era,resolve,reveal){
   }
   function staff(){
     const first=finishing.values().next().value??sites.values().next().value;
-    for(const site of [...finishing.values(),...sites.values()])site.crew.visible=site===first;
+    for(const site of [...finishing.values(),...sites.values()])site.crew.visible=onDuty&&site===first;
   }
   function mark(step){
     marked=step;
@@ -191,20 +202,44 @@ export function constructionSites(parent,era,resolve,reveal){
     if(!live||!Number.isInteger(step)||step<0||step>progress&&!sites.has(step))return false;
     window.parent.postMessage({type:'era-work-select',step,seed},location.origin);return true;
   }
-  function hit(ray){
+  function hit(ray,blockers=[]){
     if(!live||!sites.size&&!finishing.size)return null;
     const first=ray.intersectObjects(layer.children,true).find(hit=>{
       for(let obj=hit.object;obj;obj=obj.parent)if(!obj.visible)return false;
       return true;
     });
-    let object=first?.object;while(object&&!Number.isInteger(object.userData.constructionStep))object=object.parent;
+    if(!first)return null;
+    const far=ray.far;
+    ray.far=first.distance-.001;
+    let obscured;
+    try{
+      obscured=ray.intersectObjects(blockers,true).some(({object,point})=>{
+        for(let n=object;n;n=n.parent)if(!n.visible)return false;
+        const {roadAt}=object.userData;
+        return !roadAt||roadAt(point.x,point.z)<.03;
+      });
+    }finally{ray.far=far;}
+    if(obscured)return null;
+    let object=first.object;while(object&&!Number.isInteger(object.userData.constructionStep))object=object.parent;
     return object?.userData.constructionStep??null;
   }
-  return {state(value){state(value);staff();},select,hit,mark,get live(){return live;},get:step=>sites.get(step)??finishing.get(step),
+  const syncGround=()=>winterSites([...sites.values(),...finishing.values()]);
+  function finish(step,site){
+    site.reveal?.dispose?.();site.root.removeFromParent();finishing.delete(step);finishSitePortrait(step,seed);
+  }
+  function afterFinish(api){staff();syncGround();api.onFinish?.();}
+  return {onFinish:null,state(value){state(value);staff();syncGround();},select,hit,mark,get live(){return live;},get:step=>sites.get(step)??finishing.get(step),
     get building(){return sites.size>0||finishing.size>0;},
     visualStep(logical){return finishing.size?Math.min(logical,...[...finishing.keys()].map(s=>s-1)):logical;},
-    animate(time){
+    settle(){
+      if(!finishing.size)return;
+      for(const [step,site] of finishing)finish(step,site);
+      afterFinish(this);
+    },
+    animate(time,dayShift=true){
+      if(dayShift!==onDuty){onDuty=dayShift;staff();}
       lastTime=time;for(const site of sites.values())site.animate(time);
+      let finished=false;
       for(const [step,site] of finishing){
         if(site.started===null){
           site.reveal=reveal?.(step,site);
@@ -213,7 +248,8 @@ export function constructionSites(parent,era,resolve,reveal){
         }
         const ratio=T.MathUtils.clamp((time-site.started)/site.duration,0,1);
         site.animate(time);site.finish(ratio);site.reveal?.advance(ratio);
-        if(ratio>=1){site.reveal?.dispose();site.root.removeFromParent();finishing.delete(step);staff();}
+        if(ratio>=1){finish(step,site);finished=true;}
       }
+      if(finished)afterFinish(this);
     }};
 }

@@ -162,8 +162,17 @@ def furnace(m,x,y,s=1):
     for dx in (-.78,.78): m.box(x+dx*s,y-4.85*s,.37,.23,3.7*s,.35,'soot')
 
 
-def skip_lift(m,x,y):
+def skip_lift(m,x,y,working=False):
     a=(x+1,y+14,1.4); b=(x,y,16.6)
+    if working:
+        def hopper(q):
+            q.box(0,0,.05,1.56,1.52,.22,'iron')
+            for side in (-1,1):
+                q.box(side*.74,0,.23,.11,1.50,.86,'oxide')
+                q.box(0,side*.70,.23,1.42,.12,.86,'oxide')
+            q.box(0,0,.35,1.37,1.30,.48,'coal')
+        start=tuple(a[i]+.06*(b[i]-a[i]) for i in range(3))
+        m.joint('skipCar',start,hopper)
     for dx in (-1.13,1.13):
         for dz in (0,1.38):
             m.beam((a[0]+dx,a[1],a[2]+dz),(b[0]+dx,b[1],b[2]+dz),.2,'iron')

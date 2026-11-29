@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {makeWake} from '../voyage.js';
 import {berthService,mooringLines,pierGangway} from './berth.js';
+import {dailyRoutine,returnProgress} from '../../creek-hamlet/source/daily-routine.js';
 import {articulate} from './street-life.js';
 
 // Integrate travel time along the open curve. Ships make headway slowly alongside
@@ -15,11 +16,12 @@ function passage(points,row,inbound){
     positions.push(p);tangents.push(curve.getTangentAt(i/count));
     if(i===0)continue;
     const d=(inbound?count-i+.5:i-.5)*step;
-    const castOff=row.dwell?Math.min(1,Math.sqrt(d/4.5)):1;
-    const run=row.formation?p.z-row.route[0][1]:p.z;
-    const seaRoom=T.MathUtils.smoothstep(run,23,175);
+    const castOff=row.dwell?Math.min(1,Math.sqrt(d/(row.berthWard!=null?4.5:12))):1;
+    const run=row.berthWard!=null?p.z:Math.min(d,Math.max(0,p.z-row.route[0][1]));
+    const seaRoom=T.MathUtils.smoothstep(run,row.berthWard!=null?23:65,row.berthWard!=null?175:210);
     const offshore=T.MathUtils.smoothstep(run,125,430);
-    elapsed[i]=elapsed[i-1]+step/(row.cruise*castOff*(1+5*seaRoom+13*offshore));
+    const speed=row.berthWard!=null?1+5*seaRoom+13*offshore:.78+3.5*seaRoom+9*offshore;
+    elapsed[i]=elapsed[i-1]+step/(row.cruise*castOff*speed);
   }
   // Pilots warp large hulls sideways off the fenders and align them parallel
   // before coming alongside. Keep their heading independent of this lateral drift.
@@ -71,16 +73,24 @@ function deckhands(r,boat,model){
     sailor.position.set(x,y,z);sailor.scale.setScalar(r.length<8?.8:.91);
     sailor.rotation.y=T.MathUtils.degToRad(a);boat.add(sailor);
     const action=articulate(sailor,k===0?2:1);
-    return time=>{
+    const routine=dailyRoutine('sailing',r.id+'/'+k);
+    return (time,hour)=>{
+      sailor.visible=k===0||returnProgress(routine,hour)>=0;
+      if(!sailor.visible)return;
       action.z=time*(1.45+.17*k)+r.id*1.7+k*2;
       if(k===2&&r.length>=14){
-        const phase=time*.34+r.id,offset=Math.sin(phase)*r.length*.045;
-        sailor.position.x=x+offset;sailor.rotation.y=Math.PI/2*Math.tanh(7*Math.cos(phase));
-        action.x=offset*6;action.y=Math.min(1,3*Math.abs(Math.cos(phase)));
+        const leg=(time*.34+r.id)/Math.PI+.5,index=Math.floor(leg),at=leg-index;
+        const direction=index%2===0?1:-1,span=r.length*.09;
+        // Walk the deck in its own frame. Reserve the end of each leg for a planted turn.
+        const u=Math.min(1,at/.87),progress=.5-.5*Math.cos(Math.PI*u);
+        const turn=T.MathUtils.smoothstep(at,.87,1);
+        sailor.position.x=x+direction*span*(progress-.5);
+        sailor.rotation.y=direction*Math.PI*(.5-turn);
+        action.x=(index+progress)*span*6;action.y=Math.sin(Math.PI*u);
       }
     };
   });
-  return {original,tick:t=>{for(const move of crew)move(t);}};
+  return {original,tick:(t,hour=12)=>{for(const move of crew)move(t,hour);}};
 }
 export function crewedFleet(row,boat,world,model,grid,wardPoint,items,grids){
   const crew=deckhands(row,boat,model);
@@ -94,19 +104,20 @@ export function crewedFleet(row,boat,world,model,grid,wardPoint,items,grids){
   const lines=row.berthWard!=null?mooringLines(row,boat):null;
   const transfer=berthService(row,boat,world,model,schedule.out.curve,schedule.period,grid,wardPoint,items,grids);
   const pos=wake.geometry.attributes.position,dir=new T.Vector3(),p=new T.Vector3();
-  return {original:crew.original,tick:time=>{
+  return {original:crew.original,tick:(time,hour=12)=>{
     const {leg,t,phase,local}=schedule.state(time);
     boat.visible=phase!=='away';
     leg.sample(t,boat.position,dir);
     boat.rotation.y=-Math.atan2(dir.z,dir.x);
     boat.updateMatrixWorld(true);
-    const operation=transfer(local,row.dwell,Math.floor(time/schedule.period+row.departure));
-    boat.userData.activity={berth:row.group==='客船'?'靠泊接送旅客':'靠泊交接货物',
+    const operation=transfer(local,row.dwell,Math.floor(time/schedule.period+row.departure),hour);
+    const nightBerth=operation==='夜间停办交接'||hour<5.7||hour>=22;
+    boat.userData.activity={berth:row.berthWard==null?'锚地候航':nightBerth?'系泊值更':row.group==='客船'?'靠泊接送旅客':'靠泊交接货物',
       out:'离港驶向外海',away:'远航途中',back:'入港归航'}[phase];
     if(row.formation)boat.userData.activity='护航编队 · '+boat.userData.activity;
-    if(operation)boat.userData.activity+=' · '+operation;
+    if(operation&&operation!=='夜间停办交接')boat.userData.activity+=' · '+operation;
     if(lines)lines.visible=phase==='berth'&&local<row.dwell-.35;
-    if(boat.visible)crew.tick(time);
+    if(boat.visible)crew.tick(time,hour);
     // The wake has its own material. Drop it in the sea haze well before the
     // remote end of the passage, and never draw a strip between the two horizons.
     wake.material.uniforms.strength.value=1-T.MathUtils.smoothstep(boat.position.z,135,270);

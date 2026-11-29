@@ -10,7 +10,27 @@ export function polygonArea(poly:Point[]){return Math.abs(poly.reduce((n,p,i)=>{
 const polygonBounds=new WeakMap<Point[],{minX:number;maxX:number;minZ:number;maxZ:number}>();
 function bounds(p:Point[]){let box=polygonBounds.get(p);if(!box){box={minX:Math.min(...p.map(v=>v.x)),maxX:Math.max(...p.map(v=>v.x)),minZ:Math.min(...p.map(v=>v.z)),maxZ:Math.max(...p.map(v=>v.z))};polygonBounds.set(p,box);}return box;}
 const cross=(u:Point,v:Point,w:Point)=>(v.x-u.x)*(w.z-u.z)-(v.z-u.z)*(w.x-u.x);
-export function polygonsOverlap(a:Point[],b:Point[],margin=.15){const aa=bounds(a),bb=bounds(b);if(aa.maxX+margin<bb.minX||bb.maxX+margin<aa.minX||aa.maxZ+margin<bb.minZ||bb.maxZ+margin<aa.minZ)return false;if(a.some(p=>polygonDistance(p,b)<margin)||b.some(p=>polygonDistance(p,a)<margin))return true;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){const p=a[i],q=a[(i+1)%a.length],r=b[j],s=b[(j+1)%b.length];if(cross(p,q,r)*cross(p,q,s)<0&&cross(r,s,p)*cross(r,s,q)<0)return true;}return false;}
+function withinEdgeMargin(p:Point,poly:Point[],margin:number){
+ if(pointInside(p,poly))return true;
+ const limit=margin*margin;
+ for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+  const a=poly[i],b=poly[j],dx=b.x-a.x,dz=b.z-a.z,px=p.x-a.x,pz=p.z-a.z;
+  const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(dx*dx+dz*dz||1)));
+  const x=px-dx*t,z=pz-dz*t;
+  if(x*x+z*z<limit)return true;
+ }
+ return false;
+}
+export function polygonsOverlap(a:Point[],b:Point[],margin=.15){
+ const aa=bounds(a),bb=bounds(b);
+ if(aa.maxX+margin<bb.minX||bb.maxX+margin<aa.minX||aa.maxZ+margin<bb.minZ||bb.maxZ+margin<aa.minZ)return false;
+ if(margin>0&&(a.some(p=>withinEdgeMargin(p,b,margin))||b.some(p=>withinEdgeMargin(p,a,margin))))return true;
+ for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){
+  const p=a[i],q=a[(i+1)%a.length],r=b[j],s=b[(j+1)%b.length];
+  if(cross(p,q,r)*cross(p,q,s)<0&&cross(r,s,p)*cross(r,s,q)<0)return true;
+ }
+ return false;
+}
 export function outline(shape:FieldShape,seed:number,radius:number):Point[]{
  const r=random(seed+871),phase=r()*6.28;
  if(shape==='paddy'){const base=[[-1,-.45],[-.7,-.85],[.25,-.88],[.85,-.4],[.75,.15],[1,.57],[.35,.8],[-.55,.7],[-.9,.2]];return base.map(([x,z])=>({x:x*radius*(.95+r()*.1),z:z*radius*(.95+r()*.1)}));}

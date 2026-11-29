@@ -11,7 +11,7 @@
 <body>
 
   <main>
-    <canvas id="scene" aria-label="灰湾工业城可旋转三维场景"></canvas>
+    <canvas id="scene" aria-label="灰湾工业城可旋转三维场景" aria-describedby="description"></canvas>
     <div id="status" role="status">正在装配厂区模型…</div>
     <aside id="network" hidden aria-label="河谷交通线路图"><div class="drawer-title"><h2>河谷线路图</h2><button id="closeNet" aria-label="关闭线路图">×</button></div>
       <canvas id="routeMap" aria-label="实际道路、地区车站与运行车辆"></canvas>
@@ -24,7 +24,7 @@
       <output id="results"></output><nav id="inventory" aria-label="元素列表"></nav>
       <section class="record"><small id="assetMeta"></small><h3 id="assetTitle"></h3><p id="assetDetail"></p><div><button id="locateAsset">在城中看</button><button id="soloAsset">单件检视</button><button id="saveAsset">GLB ↓</button></div></section>
     </aside>
-    <div class="stage-caption"><span class="caption-rule"></span><span id="description"></span></div>
+    <span id="description" hidden></span>
   </main>
   <script src="../creek-hamlet/source/era-shell.js" data-scene="industrial" data-home="../creek-hamlet/index.html"></script>
 <script type="module">if(!window.townEraShell)import('./viewer.js');</script>

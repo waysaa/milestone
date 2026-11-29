@@ -1,5 +1,6 @@
 import {climateChoices} from './simulation-clock.js';
 import {MOUSE,TOUCH} from 'three';
+import './season-transition.css';
 
 export function setReviewDragMode(controls,mode){
   if(!controls)return;
@@ -27,6 +28,9 @@ export function connectSceneControls(state,actions){
     if(action==='climate'){
       const {field,value}=event.data;
       if(state().climate?.enabled&&Object.hasOwn(climateChoices,field)&&climateChoices[field].includes(value))actions.climate(field,value);
+    }else if(action==='season-preview'){
+      const season=event.data.value;
+      if(current.climate?.enabled&&Number.isInteger(season)&&season>=0&&season<4)actions.previewSeason(season);
     }else if(action==='pan'||action==='rotate')actions.drag(action);
     else if(action==='pause')actions.pause();
     else if(action==='in'||action==='out')actions.zoom(action==='in');

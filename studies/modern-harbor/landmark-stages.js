@@ -24,6 +24,12 @@ export function landmarkStages(model,scene,plan){
       const g=new T.BufferGeometry();
       for(const [name,attr] of Object.entries(geometry.attributes))g.setAttribute(name,attr);
       g.setIndex(index);
+      // Attributes are shared across four physical sites. Index bounds isolate
+      // the actual building when framing its entrance and revealing its floors.
+      const bounds=new T.Box3(),point=new T.Vector3();
+      for(const i of index)bounds.expandByPoint(point.fromBufferAttribute(position,i));
+      g.boundingBox=bounds;g.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+      const group=groups.get(key);(group.userData.bounds??=new T.Box3()).union(bounds);
       const mesh=new T.Mesh(g,source.material);mesh.castShadow=mesh.receiveShadow=true;
       groups.get(key).add(mesh);
     }

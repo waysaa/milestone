@@ -1,11 +1,17 @@
 import footprints from './footprints.json' with {type:'json'};
+import {roadAlignment} from './road-alignment.js';
+import {regionalServices} from './region-traffic.js';
 import {surveyRiver} from './river-survey.js';
 import region from './region.json' with {type:'json'};
 import catalog from './catalog.json' with {type:'json'};
-import {roadsideWorks,mappedParcel,overlaps,fitTerminals,plantValley} from './factory-estates.js';
-import {circuit} from './rail-circuits.js';
+import {roadsideWorks,mappedParcel,overlaps,fitTerminals,fitStreetFrontages,plantValley,planCentralWorks} from './factory-estates.js';
+import {circuit,fairRailAlignment,mineralBedSurvey,surveyCityTrains} from './rail-circuits.js';
 import {timetable} from './timetable.js';
-import {motorKeys} from './services.js';
+import {fitTracksideBuildings} from './rail-clearance.js';
+import {districtStreets} from './district-streets.js';
+import {motorKeys,surveyWaterAndTram} from './services.js';
+import {industrialTopology,industrialLayouts,mixIndustry,surveyProcessDistricts} from './process-districts.js';
+export {industrialTopology,industrialLayouts};
 
 const industries=[
   {key:'coal_washery',name:'阶梯洗煤楼',town:'洗煤矿区',stockName:'袋装精煤',detail:'煤从筛分楼经斜栈桥送入装车场。',partners:['mine_head','coal_bunker','north_boiler','sacks','coal_conveyor','beam_engine']},
@@ -32,29 +38,119 @@ function hash(n){
 }
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
 export const industrialFamily=seed=>hash(seed) % profiles.length;
-export function surveyIndustry(seed){
+export function surveyIndustry(seed,version=3){
   let state=seed>>>0;
   const rnd=()=>hash(state=(state+0x9e3779b9)>>>0)/4294967296;
   const range=(lo,hi)=>lo+(hi-lo)*rnd();
   const family=industrialFamily(seed);
-  const [name,westType,eastType,westBank,eastBank,bearing,westShift,eastShift]=profiles[family];
+  const [historicName,westType,legacyEast,legacyWestBank,legacyEastBank,bearing,westShift,eastShift]=profiles[family];
+  const topology=industrialTopology(seed),modern=version>=2;
+  const eastern=(westType+1+mixIndustry(seed^0x7d6841cd)%5)%6;
+  const eastType=modern?eastern:legacyEast;
+  const banks=[[1,1],[-1,1],[-1,-1],[1,-1]][topology];
+  const [westBank,eastBank]=modern?banks:[legacyWestBank,legacyEastBank];
+  const name=modern?historicName+' · '+industrialLayouts[topology].name:historicName;
+  const [upstream,downriver,westReach,eastReach,stationShift,workersShift]=[
+    [54,28,-48,24,-53,-15],[-49,42,30,-50,-13,-63],[18,-56,59,37,-78,-28],[-52,-48,-52,-32,-32,-75]
+  ][topology];
+  const basin=modern?mixIndustry(seed^0xfd3a8c11)%6:family;
   const downstream=range(-38,42),residentialShift=range(-27,26);
   const angle=(bearing+range(-5,5))*Math.PI/180;
   const shifts=[westShift+range(-15,15),eastShift+range(-15,15)];
   const spreads=[range(12,24),range(14,27)],river=range(-39,42);
   let landState=hash(seed^0xc718120d);
-  const riverSurvey=surveyRiver(family,()=>hash(landState=(landState+0x9e3779b9)>>>0)/4294967296);
+  const riverSurvey=surveyRiver(basin,()=>hash(landState=(landState+0x9e3779b9)>>>0)/4294967296);
   // Keep each original yard rigid; bend the inter-district corridors between them.
   function map(x,y){
     const west=smooth((-x-160)/84),east=smooth((x-153)/42);
     const water=smooth((y-85)/65)*(1-smooth((Math.abs(x-70)-35)/110));
     const south=smooth((-y-56)/40)*(1-smooth((Math.abs(x-55)-50)/130));
     const terraces=smooth((Math.abs(y)-89)/32)*(1-smooth((Math.abs(x+115)-32)/70));
-    return [x+riverSurvey.displace(x,y)-spreads[0]*west+spreads[1]*east+river*water+downstream*south+residentialShift*terraces,y+shifts[0]*west+shifts[1]*east];
+    let px=x+riverSurvey.displace(x,y)-spreads[0]*west+spreads[1]*east+river*water+downstream*south+residentialShift*terraces;
+    let py=y+shifts[0]*west+shifts[1]*east;
+    if(modern){
+      // Keep the old central passenger/shunting track rigid. Outlying districts
+      // occupy longer or shorter reaches of their own bank, with separate axes.
+      const north=smooth((y-77)/68),lower=smooth((-y-73)/86);
+      px+=north*upstream+lower*downriver;
+      // Translate the operating station, civic frontage and workers' terraces
+      // together with their approach tracks; the working waterway keeps its gauge.
+      const urban=smooth((x+320)/200)*(1-smooth((x+5)/43));
+      const station=smooth((-y-15)/8),workers=smooth((y-32)/9);
+      px+=urban*(station*stationShift+workers*workersShift);
+      py+=(west*westReach+east*eastReach)*(1-smooth((-y-154)/58));
+      if(topology===3){
+        // Excavated working basin on the western bank of the lower lock.
+        const width=42*smooth((-y-210)/50)*smooth((y+366)/39);
+        const axis=48,d=x-axis,shore=smooth((9.7-d)/19.4);
+        px-=width*shore*(1-smooth((-d-16)/215));
+      }
+    }
+    return [px,py];
   }
-  function pose(p){
-    const [x,y]=map(p.x,p.y),[tx,ty]=map(p.x+.1*Math.cos(p.angle),p.y+.1*Math.sin(p.angle));
+  // Fit the station approach inside its original district after allocating lots.
+  // Keep the roads, trains, platforms and passengers on the same ground survey.
+  function stationApproach(x,y){
+    const p=map(x,y);
+    if(x>=-21||x<=-208||y>=18||y<=-73)return p;
+    const west=smooth((x+208)/44),south=smooth((y+73)/19);
+    const original=smooth((x+320)/200),approach=smooth((x+150)/129);
+    p[0]+=(approach-original)*stationShift*west*south*smooth((-y-15)/8);
+    // The public road rounds the outside of the southern passenger loop.
+    const margin=smooth((-x-129)/23)*smooth((x+200)/23)*smooth((y+64)/15);
+    p[0]-=13*margin*(1-smooth((y+18)/36));
+    p[1]-=8*margin*(1-smooth((y+38)/33));
+    return p;
+  }
+  // Straight frontages must retain enough physical width for rigid buildings.
+  // Warp the surrounding open land, while road furniture, paving and homes
+  // inside each street use the same metre scale and the same bank offset.
+  function stationGround(x,y){
+    const approach=modern?stationApproach:map;
+    const pos=approach(x,y);
+    const street=smooth((y+97)/11)*smooth((-y-30)/5);
+    const north=smooth((y-98)/16)*smooth((217-y)/15);
+    const south=smooth((-y-98)/16)*smooth((y+231)/16);
+    const outer=north+south;
+    // Interpolate the spare open ground between four ordered survey stakes.
+    // A narrow cross-fade here can reverse the street and fold its paving.
+    function frontage(weight,start,left,right,end,scale,axis,project,anchorY=y){
+      if(!weight||x<=start||x>=end)return;
+      const a=project(start,y)[0],b=project(end,y)[0];
+      const width=(right-left)*scale;
+      const anchor=project(axis,anchorY);
+      const leftEdge=Math.min(b-width-5,Math.max(a+5,anchor[0]+(left-axis)*scale));
+      const rightEdge=leftEdge+width;
+      let u=x;
+      // Reserve the extra frontage of the corner tailor shop next to the flats.
+      if(north&&x> -180&&x< -155)u-=4*(x< -163?(x+180)/17:(-155-x)/8);
+      const target=u<left?a+(leftEdge-a)*(u-start)/(left-start):
+        u<=right?leftEdge+(u-left)*scale:rightEdge+(b-rightEdge)*(u-right)/(end-right);
+      pos[0]+=(target-pos[0])*weight;
+      const interior=smooth((x-start)/(left-start))*smooth((end-x)/(end-right));
+      pos[1]+=(y+anchor[1]-anchorY-pos[1])*weight*interior;
+    }
+    frontage(outer,-269,-201,-35,34,1.12,-115,map,y>0?158:-172);
+    frontage(street,-236,-112,20,37,1.14,-21,approach);
+    // Leave the canopy's full depth between the station roof and the track.
+    pos[1]-=2.65*smooth((-y-28.7)/6.8)*smooth((y+47)/7)*smooth((x+44)/9)*smooth((-x-2)/7);
+    return pos;
+  }
+  function pose(p,project=map){
+    const [x,y]=project(p.x,p.y),[tx,ty]=project(p.x+.1*Math.cos(p.angle),p.y+.1*Math.sin(p.angle));
     return {...p,x,y,angle:Math.atan2(ty-y,tx-x)};
+  }
+  function unmap(x,y,guess=[x,y],project=map){
+    let [u,v]=guess;
+    for(let i=0;i<16;i++){
+      const [px,py]=project(u,v),dx=x-px,dy=y-py;
+      if(Math.hypot(dx,dy)<.000001)break;
+      const a=project(u+.01,v),b=project(u,v+.01);
+      const xx=(a[0]-px)*100,xy=(b[0]-px)*100,yx=(a[1]-py)*100,yy=(b[1]-py)*100;
+      const det=xx*yy-xy*yx;if(Math.abs(det)<.000001)break;
+      u+=(dx*yy-dy*xy)/det;v+=(dy*xx-dx*yx)/det;
+    }
+    return [u,v];
   }
   // Plan in survey metres. The rails, factory frontage and freight timetable
   // below all use the same projected points.
@@ -171,7 +267,10 @@ export function surveyIndustry(seed){
     return {points,turn,stop:yards.at(-1).name};
   }
   const west=terminal(-1,westBank,westType),east=terminal(1,eastBank,eastType);
-  const original=densify(region.rail.points,2).map(([x,y,z])=>[...map(x,y),z]);
+  const mineralChart=densify(region.rail.points,2);
+  const surveyedTrunk=mineralChart.map(([x,y,z])=>[...map(x,y),z]);
+  const alignment=fairRailAlignment(surveyedTrunk.map((p,i)=>[...p,mineralChart[i][0]]));
+  const original=alignment.map(p=>p.slice(0,3));
   const points=[...west.points.slice(1).reverse(),...original,...east.points.slice(1)];
   const stops=[west.stop,'西岭收料台','中央'+primary.town+'收发台','东原卸料台',east.stop];
   const distances=[0];for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
@@ -181,10 +280,11 @@ export function surveyIndustry(seed){
   const schedule=timetable([...calls,...calls.slice(1,-1).reverse().map(track.inbound),track.length+calls[0]],7.4,6,2.9);
   const stationNames=[...stops,...stops.slice(1,-1).reverse(),stops[0]];
   function mineralPose(time,behind=0){
-    const s=schedule.at(time);
-    return {...track.sample(s.distance-behind),from:stationNames[s.index],to:stationNames[s.index+1],stopped:s.stopped,eta:s.eta};
+    const s=schedule.at(time),lap=Math.floor(time/schedule.duration);
+    return {...track.sample(lap*track.length+s.distance-behind),from:stationNames[s.index],to:stationNames[s.index+1],stopped:s.stopped,eta:s.eta};
   }
-  const routes=[west.points,east.points,...turns,original];
+  const trains=surveyCityTrains(stationGround,!modern);
+  const routes=[west.points,east.points,...turns,surveyedTrunk];
   const connections=fitTerminals(items,yards,map,pose,routes);
   const estates=roadsideWorks(items,industries,westType,eastType,rnd,register,place,map,pose,routes,connections);
   const pads=[...yards,...estates].flatMap(y=>y.parts.map(id=>{
@@ -197,8 +297,39 @@ export function surveyIndustry(seed){
   });trees.places=kept;trees.wards=wards;
   plantValley(items,map,pose,routes,connections,estates,rnd);
   const mineralEngine=['SaddleTank','Fireless','Locomotive','Fireless','SaddleTank','Locomotive'][westType];
-  const rail={points,turns,mineralEngine,extensions:[west.points,east.points],mineralPose,stops,cargo:stock,cargoName:byKey.get(stock).name,period:schedule.duration};
-  return {name,family,seed,angle,map,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
+  const rail={points,turns,mineralEngine,extensions:[west.points,east.points],trunk:original,mineralPose,stops,cargo:stock,cargoName:byKey.get(stock).name,period:schedule.duration};
+  rail.bedSurvey=mineralBedSurvey(mineralChart,alignment);
+  const plan={name,family,seed,version,angle,map,unmap,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
+  if(modern){
+    plan.modules=planCentralWorks(plan,topology);
+    const gate=plan.modules.hall.road[0],street=plan.modules.hall.road[1];
+    const front=Math.hypot(street[0]-gate[0],street[1]-gate[1])||1;
+    plan.camp=gate.map((v,j)=>v+(street[j]-v)*Math.min(.42,2.8/front));
+    plan.process=surveyProcessDistricts(plan,industries,westType,eastType);
+    // Retain each grove while clearing trees from newly commissioned factory pads.
+    const trees=byKey.get('tree'),places=[],wards={};
+    const pads=[...Object.values(plan.modules).map(m=>m.box),...plan.process.aprons.map(a=>a.box)];
+    trees.places.forEach((p,i)=>{
+      const box=mappedParcel('tree',p,pose);
+      if(pads.some(pad=>overlaps(pad,box,1))||p[1]<-180&&plan.process.clearances.some(strip=>overlaps(strip,box,.4)))return;
+      wards[places.length]=trees.wards[i];places.push(p);
+    });trees.places=places;trees.wards=wards;
+  }
+  // Published v1 ledgers retain their original survey addresses. Both viewers
+  // locate the physical lot by its stable construction step on the fitted street.
+  if(!modern)plan.archivedAddress=map;
+  plan.map=stationGround;
+  plan.pose=p=>pose(p,stationGround);
+  plan.unmap=(x,y,guess)=>unmap(x,y,guess,stationGround);
+  plan.roads=region.edges.map(edge=>({...edge,...roadAlignment(edge.points,plan.map,([x,y])=>
+    Math.abs(y-80)<4&&Math.abs(x-68)<18||Math.abs(y+152)<4&&Math.abs(x-48)<18)}));
+  plan.transit=regionalServices(plan.roads,plan.map);
+  plan.originalPlots=fitStreetFrontages(plan,routes);
+  plan.localRoads=districtStreets(plan);
+  plan.trains=trains;
+  plan.waterAndTram=surveyWaterAndTram(stationGround);
+  plan.railAdjusted=fitTracksideBuildings(plan);
+  return plan;
 }
 
 function densify(points,spacing){
@@ -226,19 +357,30 @@ function balloon(x,y,dir,side,z,r){
 // Stage zero is the camp. Fixed vegetation and residents follow the land or their workplace.
 export function industrialConstruction(plan){
   const lots=[{id:'dog',name:'工地看守犬'}],stage=new Map(),anchors=[];
+  if(plan.camp)lots[0].worldSite={x:plan.camp[0],z:-plan.camp[1]};
   const keys=new Set(['工矿','城镇','商铺','住宅','水运','铁路']);
   const candidates=[
     ['rail-bridge','厂前正线桁架桥',48,-21,33],['mineral-bridge','北渠矿运铁桥',64,66,125],
     ['north-bridge','北渠公路桥',68,80,89],['estuary-bridge','河口公路桥',48,-152,99],
     ['works-quay','钢厂装卸码头',38,12,32],['estuary-quay','河口驳船码头',58,-125,85]
   ].map(([id,name,x,y,priority])=>({id,name,x,y,priority,structure:true}));
+  const district=plan.process,districtParts=new Set(district?.parts);
+  if(district?.barge.lock){
+    const [x,y]=district.barge.lock.center,raw=plan.unmap(x,y,district.waterfront[0].raw);
+    candidates.push({id:'process-lock',name:'内港双门船闸',x:raw[0],y:raw[1],worldSite:{x,z:-y,span:38},priority:121,structure:true,constructionKind:'dock',milestone:true});
+  }
+  if(district?.bridge.length){
+    const [wx,wy]=district.bridge[Math.floor(district.bridge.length/2)];
+    candidates.push({id:'process-bridge',name:'双岸工场铆接铁路桥',x:48,y:district.nodes.a[1],worldSite:{x:wx,z:-wy,span:Math.hypot(...district.bridge[0].slice(0,2).map((v,j)=>v-district.bridge.at(-1)[j]))},priority:106,structure:true,constructionKind:'bridge',milestone:true});
+  }
   for(const item of plan.items){
     item.places.forEach(([x,y],index)=>{
       if(item.key==='tree'||item.group==='人物')return;
       const id=item.key+'/'+index;
       const terminal=plan.yards.find(yard=>yard.parts.includes(id));
       const structure=keys.has(item.group)&&!item.service;
-      const radius=Math.hypot((x+10)*.83,(y-5));
+      const [plannedX,plannedY]=plan.originalPlots.get(id)??[x,y];
+      const radius=Math.hypot((plannedX+10)*.83,(plannedY-5));
       const tie=(hash(plan.seed^Math.imul(item.id+1,65537)^index)/4294967296)*8;
       // Bring utilities and their transport into service after the first workplaces.
       let priority=structure?radius*.54+tie:radius*.54+35+tie;
@@ -246,7 +388,20 @@ export function industrialConstruction(plan){
       if(item.key==='road_bridge')priority=39;
       if(item.service==='lighter'||item.service==='regional')priority+=45;
       if(terminal)priority=105+plan.yards.indexOf(terminal)*7+terminal.parts.indexOf(id)*1.2;
-      candidates.push({id,name:item.name,x,y,priority,structure});
+      if(plan.modules&&id===plan.coreHall)priority=0;
+      const lot={id,name:item.name,x,y,priority,structure};
+      if(districtParts.has(id)){
+        const work=district.works.indexOf(id);
+        if(work>=0){lot.priority=40+work*20;lot.milestone=true;}
+        if(item.key==='process_platform')lot.priority=62+index*26;
+        if(item.key==='process_hoist')lot.priority=84+index*45;
+        if(item.key==='process_quay'){lot.priority=92+index*12;lot.milestone=index===0;}
+        lot.constructionKind=item.constructionKind;
+        if(item.key==='process_shipment'){
+          const [wx,wy]=district.stops.a.stock;lot.worldSite={x:wx,z:-wy};
+        }
+      }
+      candidates.push(lot);
     });
   }
   // Local services open with their actual bridge, stop, quay or station. The trunk
@@ -269,6 +424,16 @@ export function industrialConstruction(plan){
   commission('mailbags/0',['mail_van/0'],1);
   const consignments=plan.items.find(item=>item.key==='steel_consignment');
   consignments.places.slice(0,3).forEach((_,i)=>commission('steel_consignment/'+i,['district_lorry/'+i],.3));
+  if(district){
+    const prerequisites=[...district.works,...Object.values(district.stops).flatMap(s=>[s.platform,s.gantry].filter(Boolean)),...district.waterfront.map(p=>p.id)];
+    if(district.bridge.length)prerequisites.push('process-bridge');
+    const berthPrerequisites=district.waterfront.map(p=>p.id);
+    if(district.barge.lock)berthPrerequisites.push('process-lock');
+    commission(district.boatId,berthPrerequisites,3);
+    commission(district.cargoId,prerequisites,2);
+    commission(district.motorId,[district.cargoId],.5);
+    byId.get(district.motorId).milestone=true;
+  }
   const lastPriority=Math.max(...candidates.map(lot=>lot.priority));
   const finalLorry=byId.get('district_lorry/3');
   byId.get('steel_consignment/3').priority=lastPriority+1;

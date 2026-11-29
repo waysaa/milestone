@@ -1,28 +1,103 @@
+import {animateJoint} from './joints.js';
 import * as T from 'three';
+import {roadAlignment} from './road-alignment.js';
+import {unfoldGround} from './terrain-folds.js';
+import {boroughPaving,pavedFaces} from './borough-streets.js';
+import {railwayGeometry} from './rail-track.js';
+import {stripSections} from '../creek-hamlet/source/paved-strip.js';
+import {worksClearance,surveyedGround} from './process-districts.js';
 
+// Survey bounds of the two authored rail bridges inside the larger track meshes.
+export const railBridgeSpans={'rail-bridge':[34,62,-27,-15],'mineral-bridge':[44,81,62,70]};
 const up=new T.Vector3(0,1,0);
+
+// These historic buildings are baked into material-wide meshes. The back of
+// the factory and the front of the terrace can move by different distances in
+// a seed. Keep entire chimneys on their workshop foundation and take both
+// faces of the retaining wall, its coping and telegraph line from one survey.
+export function backlotSurvey(name,project){
+  const rigid=(x,y)=>{
+    const [cx,cy]=project(x,y),[tx,ty]=project(x+.1,y),angle=Math.atan2(ty-cy,tx-cx);
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return (u,v)=>[cx+c*(u-x)-s*(v-y),cy+s*(u-x)+c*(v-y)];
+  };
+  if(name==='Freight_depot'){
+    const west=rigid(-87,28),east=rigid(83,53),depot=rigid(84,-7);
+    return (x,y)=>y>17?(x<0?west:east)(x,y):x>68&&y>-18?depot(x,y):project(x,y);
+  }
+  if(name==='Works_paving_and_terrace'||name==='Works_service_yard'){
+    const service=name==='Works_service_yard';
+    return (x,y)=>{
+      const terrace=service?y>32:x>=-65&&x<=25&&y>=35.5&&y<70;
+      const road=service&&y> -29&&y< -26;
+      if(!terrace&&!road)return project(x,y);
+      const axis=terrace?54:-27.5,[px,py]=project(x,axis);
+      return [px,py+y-axis];
+    };
+  }
+  return project;
+}
 export function fitValley(model,plan,construction){
-  const groups=[];
+  const groups=[],joints=[];
+  const crane=model.getObjectByName('Canal_loading_crane');
+  crane.removeFromParent();
   model.updateMatrixWorld(true);
   for(const root of [...model.children]){
-    if(root.name.startsWith('IW_')||root.name==='Mineral_return_loops'){
+    if(root.name.startsWith('IW_')){
       root.removeFromParent();continue;
     }
-    if(root.name==='Machine_hall_and_boiler_island'&&plan.family!==4){
+    if(['Machine_hall_and_boiler_island','G_R_E_Y_W_I_C_K'].includes(root.name)&&plan.family!==4){
       root.removeFromParent();continue;
     }
     const landscape=['Canal_banks','Greywick_valley_and_tree_line'].includes(root.name);
     const stageKey={
-      Interdistrict_mineral_railway:'mineral-bridge',Railway_turning_loops:'rail-bridge',
+      Interdistrict_mineral_railway:'mineral-bridge',
       Railway_yard_and_canal_bridge:'rail-bridge',Borough_carriageways_and_tram_reservation:'road_bridge/0',
       Machine_hall_and_boiler_island:plan.coreHall,Blast_furnaces_and_hot_blast_stoves:'blast_furnace/0',
       Works_paving_and_terrace:plan.coreHall,Works_service_yard:plan.coreHall,Lock_and_quay:'works-quay',
       Freight_depot:'grain_silos/0',G_R_E_Y_W_I_C_K:plan.coreHall,EAST__JUNCTION:'central_station/0'
     }[root.name];
     const fixedStage=construction.stage.get(stageKey);
+    const movedWorks={Machine_hall_and_boiler_island:plan.modules?.hall,
+      Blast_furnaces_and_hot_blast_stoves:plan.modules?.furnace,G_R_E_Y_W_I_C_K:plan.modules?.hall}[root.name];
+    const project=movedWorks?.world??(root.name==='Interdistrict_mineral_railway'?plan.rail.bedSurvey:backlotSurvey(root.name,plan.map));
     root.traverse(node=>{
       if(!node.isMesh)return;
+      const material=node.material.name;
+      if((root.name==='District_roads_and_intersections'&&['asphalt','ballast'].includes(material))||
+          (['Borough_carriageways_and_tram_reservation','Garden_streets_and_pipe_foundry_yard','Outlying_streets_yards_and_foundations'].includes(root.name)&&material==='asphalt')){
+        node.visible=false;return;
+      }
+      if(['valley','asphalt','pave','ballast'].includes(material))node.castShadow=false;
       const g=node.geometry,pos=g.attributes.position,v=new T.Vector3(),inv=node.matrixWorld.clone().invert();
+      if(plan.process&&root.name==='Greywick_valley_and_tree_line'&&g.index){
+        // All southern backdrop trees form one outer row, well clear of the old city.
+        // Keep complete crowns when opening the new valley beyond the southern bank.
+        const keep=[],indices=g.index;
+        for(let i=0;i<indices.count;i+=3){
+          v.fromBufferAttribute(pos,indices.getX(i)).applyMatrix4(node.matrixWorld);
+          if(-v.z> -206||Math.abs(v.x)>355)keep.push(indices.getX(i),indices.getX(i+1),indices.getX(i+2));
+        }
+        g.setIndex(keep);
+      }
+      // The authored track packet includes long approaches and turning loops.
+      // Keep only the span and its abutments in the bridge's model portrait.
+      const bridgeBounds=['Railway_yard_and_canal_bridge','Interdistrict_mineral_railway'].includes(root.name)&&railBridgeSpans[stageKey];
+      if(bridgeBounds){
+        const faces=[],ordinals=new Set(),[left,right,low,high]=bridgeBounds;
+        const inside=new Uint8Array(pos.count);
+        for(let i=0;i<pos.count;i++){
+          v.fromBufferAttribute(pos,i).applyMatrix4(node.matrixWorld);
+          inside[i]=v.x>=left&&v.x<=right&&-v.z>=low&&-v.z<=high;
+        }
+        const index=g.index,total=index?.count??pos.count;
+        for(let i=0;i<total;i+=3){
+          const a=index?index.getX(i):i,b=index?index.getX(i+1):i+1,c=index?index.getX(i+2):i+2;
+          if(inside[a]&&inside[b]&&inside[c]){faces.push(a,b,c);ordinals.add(i/3);}
+        }
+        node.userData.civilFaces=new Map([[fixedStage,faces]]);
+        node.userData.stepAtFace=face=>ordinals.has(face)?fixedStage:undefined;
+      }
       // All mixed regional mesh pieces come from the Blender survey. Order their
       // triangles by the local building they serve so inactive roads and yards can
       // be excluded from both the GPU draw range and object picking.
@@ -42,36 +117,68 @@ export function fitValley(model,plan,construction){
             else if(Math.abs(x-48)<14&&Math.abs(y+152)<5)bridge='estuary-bridge';
           }else if(root.name.startsWith('River_wharves')&&Math.abs(x-58)<3&&Math.abs(y+126)<32)bridge='estuary-quay';
           if(!bins.has(key))bins.set(key,construction.nearest(bx*15,by*15));
-          order.push([bridge?construction.stage.get(bridge):bins.get(key),i]);
+          order.push([bridge?construction.stage.get(bridge):bins.get(key),i,bridge]);
         }
         order.sort((a,b)=>a[0]-b[0]);
         const source=index.array.slice();
         order.forEach(([,from],j)=>index.array.set(source.subarray(from,from+3),j*3));
         index.needsUpdate=true;
         const breaks=[];for(let j=0;j<order.length;j++)if(!j||order[j][0]!==order[j-1][0])breaks.push([order[j][0],j*3]);
-        node.userData.stepAtFace=face=>breaks.findLast(([,start])=>start<=face*3)?.[0];
+        const faces=new Map();
+        for(let j=0;j<order.length;j++){
+          const [step,,owner]=order[j];if(!owner)continue;
+          if(!faces.has(step))faces.set(step,[]);
+          faces.get(step).push(index.getX(j*3),index.getX(j*3+1),index.getX(j*3+2));
+        }
+        node.userData.civilFaces=faces;
+        node.userData.stepAtFace=face=>order[face]?.[2]?order[face][0]:undefined;
         groups.push(step=>{const after=breaks.find(([s])=>s>step);g.setDrawRange(0,after?.[1]??index.count);node.visible=g.drawRange.count>0;});
       }else if(!landscape){
-        if(fixedStage!==undefined)node.userData.stepAtFace=()=>fixedStage;
+        if(stageKey==='works-quay')node.userData.civilStep=fixedStage;
         groups.push(step=>{node.visible=step>=(fixedStage??1);});
       }
       const survey=node.material.name==='valley'?new Float32Array(pos.count*2):null;
       for(let i=0;i<pos.count;i++){
         v.fromBufferAttribute(pos,i).applyMatrix4(node.matrixWorld);
         if(survey){survey[2*i]=v.x;survey[2*i+1]=-v.z;}
-        if(landscape)v.y+=plan.river.relief(v.x,-v.z);
-        const [x,y]=plan.map(v.x,-v.z);v.x=x;v.z=-y;v.applyMatrix4(inv);
+        if(landscape){
+          const clearance=plan.process?worksClearance(v.x,-v.z):0;
+          v.y+=plan.river.relief(v.x,-v.z)*(1-clearance);
+          if(clearance)v.y-=surveyedGround(v.x,-v.z)*clearance;
+        }
+        const [x,y,lift=0]=project(v.x,-v.z);v.x=x;v.y+=lift;v.z=-y;v.applyMatrix4(inv);
         pos.setXYZ(i,v.x,v.y,v.z);
       }
-      if(survey)g.setAttribute('valleySurvey',new T.BufferAttribute(survey,2));
+      if(survey){g.setAttribute('valleySurvey',new T.BufferAttribute(survey,2));unfoldGround(g,node.matrixWorld);}
       pos.needsUpdate=true;if(landscape)g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
     });
   }
-  return step=>groups.forEach(sync=>sync(step));
+  for(const [i,[x,y,heading]] of [[34,11,0],[63,4,Math.PI]].entries()){
+    const root=crane.clone(true),site=plan.pose({x,y,angle:heading});
+    root.position.set(site.x,0,-site.y);root.rotation.y=site.angle;model.add(root);
+    const built=construction.stage.get('works-quay');
+    root.traverse(part=>{
+      if(part.isMesh)part.userData.civilStep=built;
+      if(part.userData.joint){
+        part.updateMatrix();part.matrixAutoUpdate=false;
+        joints.push({part,rest:part.matrix.clone(),phase:i*9.4});
+      }
+    });
+    groups.push(step=>{root.visible=step>=built;});
+  }
+  const stage=step=>groups.forEach(sync=>sync(step));
+  stage.animate=time=>{
+    for(const {part,rest,phase} of joints){
+      part.matrix.multiplyMatrices(rest,animateJoint(part.userData.joint,time+phase));
+      part.matrixWorldNeedsUpdate=true;
+    }
+  };
+  return stage;
 }
 
 export function terminalWorks(scene,plan,construction,paint){
-  const blocks=[],plates=[],steel=[],wood=[],piers=[],paving=[];
+  const gantries=[],lockGates=[];
+  const blocks=[],piers=[],paving=[];
   const transforms=new T.Object3D(),forward=new T.Vector3(),side=new T.Vector3(),normal=new T.Vector3(),basis=new T.Matrix4();
   function beam(parts,a,b,width,depth){
     forward.set(b[0]-a[0],b[2]-a[2],a[1]-b[1]);const length=forward.length();
@@ -83,34 +190,101 @@ export function terminalWorks(scene,plan,construction,paint){
   }
   const geometry=new T.BoxGeometry(1,1,1);
   geometry.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count*3).fill(.9),3));
-  function batch(transforms,material,level){
+  function batch(transforms,material,level,selectable=false){
     if(!transforms.length)return;
     const mesh=new T.InstancedMesh(geometry,material,transforms.length);
     transforms.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.receiveShadow=true;mesh.castShadow=true;scene.add(mesh);
-    blocks.push([mesh,level]);
+    if(selectable)mesh.userData.civilStep=level;
+    blocks.push([mesh,level]);return mesh;
   }
-  function track(points){
-    let nextTie=.3,nextPier=3;
-    for(let i=1;i<points.length;i++){
-      const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
-      if(l<.001)continue;
-      const at=(s,offset,h)=>[a[0]+dx*s/l-dy*offset/l,a[1]+dy*s/l+dx*offset/l,a[2]+(b[2]-a[2])*s/l+h];
-      for(const o of [-.735,.735])beam(steel,at(0,o,-.075),at(l,o,-.075),.13,.15);
-      beam(plates,at(0,0,-.56),at(l,0,-.56),3.23,.49);
-      for(;nextTie<l;nextTie+=.85)beam(wood,at(nextTie,-1.17,-.235),at(nextTie,1.17,-.235),.23,.18);
-      for(;nextPier<l;nextPier+=8){
-        const [x,y,h]=at(nextPier,0,-.80);
-        if(h>.05)beam(piers,[x-1,y,.02+h/2],[x+1,y,.02+h/2],1.3,h);
+  function railway(lines,key,level){
+    for(const [name,g] of railwayGeometry(lines)){
+      const mesh=new T.Mesh(g,paint.get(name));mesh.receiveShadow=mesh.castShadow=true;
+      const bounds=railBridgeSpans[key];
+      if(bounds){
+        const [left,right,low,high]=bounds,pos=g.attributes.position,indices=g.index.array,faces=[],ordinals=new Set();
+        const inside=i=>pos.getX(i)>=left&&pos.getX(i)<=right&&-pos.getZ(i)>=low&&-pos.getZ(i)<=high;
+        for(let i=0;i<indices.length;i+=3)if(inside(indices[i])&&inside(indices[i+1])&&inside(indices[i+2])){faces.push(indices[i],indices[i+1],indices[i+2]);ordinals.add(i/3);}
+        mesh.userData.civilFaces=new Map([[level,faces]]);
+        mesh.userData.stepAtFace=face=>ordinals.has(face)?level:undefined;
       }
-      nextTie-=l;nextPier-=l;
+      scene.add(mesh);blocks.push([mesh,level]);
     }
   }
-  for(const path of [...plan.rail.extensions,...plan.rail.turns])track(path);
-  const railStage=construction.stage.get('mineral-bridge');
-  for(const [parts,mat] of [[steel,'steel'],[plates,'ballast'],[wood,'wood'],[piers,'stone']])batch(parts,paint.get(mat),railStage);
+  function supports(points){
+    let next=3;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      for(;next<length;next+=8){
+        const t=next/length,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,h=a[2]+(b[2]-a[2])*t-.8;
+        if(h>.05)beam(piers,[x-1,y,.02+h/2],[x+1,y,.02+h/2],1.3,h);
+      }
+      next-=length;
+    }
+  }
+  railway(plan.trains.lines,'rail-bridge',construction.stage.get('rail-bridge'));
+  const railStage=construction.stage.get('mineral-bridge'),extensions=[...plan.rail.extensions,...plan.rail.turns];
+  railway([{points:plan.rail.trunk,bedWidth:3.4},...extensions.map(points=>({points}))],'mineral-bridge',railStage);
+  for(const points of extensions)supports(points);
+  batch(piers,paint.get('stone'),railStage);
   const gravel=paint.get('ballast');
+  if(plan.process){
+    const d=plan.process;
+    const solid=name=>{const material=paint.get(name).clone();material.vertexColors=false;return material;};
+    const iron=solid('iron'),oxide=solid('oxide'),teal=solid('teal'),cablePaint=solid('black');
+    const railStart=Math.max(...Object.values(d.stops).map(s=>construction.stage.get(s.platform)),construction.stage.get('process-bridge')??0);
+    for(const id of ['a','c']){
+      const stop=d.stops[id];
+      const carrier=new T.Mesh(new T.BoxGeometry(5.55,.48,1.03),oxide);
+      const cable=new T.Mesh(new T.CylinderGeometry(.057,.057,1,7),cablePaint);
+      const hook=new T.Mesh(new T.TorusGeometry(.21,.065,7,14,5.3),iron);
+      const [tx,ty]=stop.anchor,[sx,sy]=stop.stock;
+      carrier.rotation.y=Math.atan2(ty-sy,tx-sx)+Math.PI/2;
+      for(const part of [carrier,cable,hook]){part.castShadow=true;scene.add(part);}
+      gantries.push({id,stop,carrier,cable,hook,when:construction.stage.get(stop.gantry)});
+    }
+    if(d.barge.lock){
+      const walls=[],frames=[],when=construction.stage.get('process-lock');
+      const {gates,walls:path}=d.barge.lock;
+      for(let i=1;i<path.length;i++)beam(walls,[...path[i-1],-1.68],[...path[i],-1.68],1.1,3.8);
+      for(const [a,b] of gates){
+        const len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        for(const [x,y] of [a,b]){
+          beam(frames,[x-.56,y,1.42],[x+.56,y,1.42],1.35,10.8);
+          beam(frames,[x-.9,y,6.98],[x+.9,y,6.98],1.75,.57);
+        }
+        beam(frames,[...a,6.56],[...b,6.56],.84,1);
+        const gate=new T.Mesh(new T.BoxGeometry(len,3.25,.50),teal);
+        gate.rotation.y=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        gate.position.set((a[0]+b[0])/2,-1.92,-(a[1]+b[1])/2);scene.add(gate);
+        gate.userData.civilStep=when;blocks.push([gate,when]);lockGates.push(gate);
+      }
+      batch(walls,paint.get('stone'),when,true);batch(frames,paint.get('iron'),when,true);
+    }
+    const paths=[...d.edges.map(e=>e.points),...d.sidings];
+    railway(paths.map(points=>({points})),null,railStart);
+    piers.length=0;
+    for(const points of paths)supports(points);
+    batch(piers,paint.get('stone'),railStart);
+    if(d.bridge.length){
+      const truss=[],left=d.bridge[0],right=d.bridge.at(-1),dx=right[0]-left[0],dy=right[1]-left[1],dist=Math.hypot(dx,dy);
+      const sections=Math.max(5,Math.ceil(dist/7));
+      const point=(t,side,h)=>[left[0]+dx*t-dy/dist*side,left[1]+dy*t+dx/dist*side,left[2]+h];
+      for(const side of [-2.25,2.25]){
+        beam(truss,point(0,side,0),point(1,side,0),.46,.75);
+        beam(truss,point(0,side,5.2),point(1,side,5.2),.43,.52);
+        for(let i=0;i<sections;i++){
+          const a=i/sections,b=(i+1)/sections;
+          beam(truss,point(a,side,0),point(a,side,5.2),.31,.31);
+          beam(truss,point(a,side,i%2?5.2:0),point(b,side,i%2?0:5.2),.28,.35);
+          beam(truss,point(a,-2.25,5.2),point(a,2.25,5.2),.22,.27);
+        }
+      }
+      batch(truss,paint.get('teal'),construction.stage.get('process-bridge'),true);
+    }
+  }
   function strip(a,b,w,z,mat,when){
-    paving.length=0;beam(paving,[...a,z],[...b,z],w,.07);batch(paving,mat,when);
+    paving.length=0;beam(paving,[...a,z],[...b,z],w,.07);return batch(paving,mat,when);
   }
   for(const yard of plan.yards){
     const when=Math.min(...yard.parts.map(id=>construction.stage.get(id)));
@@ -118,21 +292,86 @@ export function terminalWorks(scene,plan,construction,paint){
     // Shoulder strips leave a working road in front of each production row.
     for(const [v,w] of [[12,17],[34,24],[54,15]])strip(p(-yard.width/2,v),p(yard.width/2,v),w,.025,gravel,when);
   }
+  const streets=[];
+  const districtPaving=boroughPaving(plan,construction);
+  function street(points,width,top,paint,when){
+    streets.push({points,width,top,paint,when});
+  }
   for(const road of plan.connections){
     const when=Math.min(...plan.yards.filter(y=>y.side===road.side).flatMap(y=>y.parts.map(id=>construction.stage.get(id))));
-    paving.length=0;
-    for(let i=1;i<road.points.length;i++)beam(paving,[...road.points[i-1],.08],[...road.points[i],.08],3.7,.09);
-    batch(paving,paint.get('asphalt'),when);
+    street(road.points,3.7,.125,paint.get('asphalt'),when);
   }
   for(const estate of plan.estates){
     const when=Math.min(...estate.parts.map(id=>construction.stage.get(id)));
-    const pts=estate.road.map(p=>plan.map(...p));
-    for(let i=1;i<pts.length;i++)strip(pts[i-1],pts[i],3.7,.075,paint.get('asphalt'),when);
+    street(roadAlignment(estate.road,plan.map).points,3.7,.11,paint.get('asphalt'),when);
     for(const [a,b,w] of [[[-29,18],[24,18],22],[[-28,38],[24,38],15],[[-28,29],[28,29],2.7]]){
       strip(plan.map(...estate.at(...a)),plan.map(...estate.at(...b)),w,.027,gravel,when);
     }
   }
-  return step=>blocks.forEach(([o,when])=>{o.visible=step>=when;});
+  if(plan.process){
+    for(const m of Object.values(plan.modules)){
+      const {box:b}=m,when=construction.stage.get(m.id);
+      strip([b.x-b.c*b.w,b.y-b.s*b.w],[b.x+b.c*b.w,b.y+b.s*b.w],2*b.h,.047,gravel,when);
+      strip(m.road[0],m.road[1],4.15,.10,paint.get('pave'),when);
+    }
+    for(const path of [plan.process.lane,plan.process.approach,...plan.process.haulRoads]){
+      street(path,3.45,.14,paint.get('pave'),construction.stage.get(plan.process.works[0]));
+    }
+    for(const {box:b,key,raw} of plan.process.aprons){
+      const index=plan.items.find(it=>it.key===key).places.findIndex(p=>p[0]===raw[0]&&p[1]===raw[1]);
+      const w=b.w+1.4,h=b.h+1.35;
+      const id=key+'/'+index;
+      strip([b.x-w*b.c,b.y-w*b.s],[b.x+w*b.c,b.y+w*b.s],2*h,.035,gravel,construction.stage.get(id));
+    }
+  }
+  function addPaving(vertices,material,when){
+    if(!vertices.length)return;
+    const g=new T.BufferGeometry(),uv=[];
+    for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/4,vertices[i+2]/4);
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(vertices.length).fill(.9),3));g.computeVertexNormals();
+    const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;scene.add(mesh);blocks.push([mesh,when]);
+  }
+  const stepPaint=new Map();
+  for(const s of districtPaving){s.material=paint.get(s.surface);}
+  for(const {points,width,top,paint:material,when} of streets){
+    const cuts=stripSections(points,width/2);
+    for(let i=1;i<cuts.length;i++){
+      const a=cuts[i-1],b=cuts[i];districtPaving.push({step:when,height:top,material,quad:[a.left,a.right,b.right,b.left]});
+    }
+  }
+  for(const [packet,vertices] of pavedFaces(districtPaving,section=>{
+    const key=section.step+'/'+section.material.uuid;stepPaint.set(key,section);return key;
+  })){
+    const {step,material}=stepPaint.get(packet);addPaving(vertices,material,step);
+  }
+  const stage=step=>{
+    blocks.forEach(([o,when])=>{o.visible=step>=when;});
+    for(const g of gantries)for(const part of [g.carrier,g.cable,g.hook])part.visible=step>=g.when;
+  };
+  stage.movingParts=step=>gantries.filter(g=>g.when===step).flatMap(g=>[g.carrier,g.cable,g.hook]);
+  stage.animate=(time,step)=>{
+    if(!plan.process)return;
+    const d=plan.process,ready=step>=construction.stage.get(d.motorId),train=d.service(ready?time:0);
+    for(const g of gantries){
+      if(step<g.when)continue;
+      const active=ready&&train.stopped&&train.from===g.id;
+      const pose=active?d.freight(time,true):null,[x,y]=g.stop.stock;
+      const h=active?pose.z+1.09:5.72;
+      const tx=pose?.x??x,ty=pose?.y??y;
+      g.carrier.position.set(tx,7.56,-ty);g.cable.position.set(tx,(7.37+h)/2,-ty);g.cable.scale.y=7.37-h;
+      g.hook.position.set(tx,h+.05,-ty);
+    }
+    if(lockGates.length){
+      const boat=d.barge.at(time);
+      for(const gate of lockGates){
+        const dist=Math.abs(boat.y+gate.position.z);
+        const lift=step>=construction.stage.get(d.boatId)?1-T.MathUtils.smoothstep(dist,12,26):0;
+        gate.position.y=-1.92+lift*6.36;
+      }
+    }
+  };
+  return stage;
 }
 
 // Fit the same production survey at opening and completion, including both return loops.

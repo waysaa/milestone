@@ -7,7 +7,169 @@ import {harborConstruction,surveyHarbor} from '../studies/sail-harbor/port/harbo
 import harbor from '../studies/sail-harbor/port/catalog.json' with {type:'json'};
 import {industrialConstruction,surveyIndustry} from '../studies/ironworks/industrial-plan.js';
 import {surveyModern} from '../studies/modern-harbor/modern-plan.js';
+import {surveyBusStops} from '../studies/modern-harbor/road-network.js';
+import {catalogue} from '../runtime/construction-catalog.mjs';
 import {connectSceneMenu} from '../studies/creek-hamlet/source/scene-menu.js';
+import {livePortrait} from '../studies/creek-hamlet/source/live-portrait.js';
+import {selectionPulse} from '../studies/creek-hamlet/source/selection-pulse.js';
+import * as T from 'three';
+import {dailyRoutine,returnProgress,streetCommute,homeWalk,walkingYaw} from '../studies/creek-hamlet/source/daily-routine.js';
+import {advanceClock,clockCalendar,clockLabel,jumpTo,readClock} from '../studies/creek-hamlet/source/simulation-clock.js';
+import {rainIntensity,snowIntensity} from '../studies/creek-hamlet/source/calendar.js';
+
+test('automatic weather is constant between displayed midnights, including time previews and restored visits',()=>{
+  const state=readClock(null,{paused:false}),seen=new Map();
+  for(let t=0;t<700*10;t+=3.7){
+    state.env=t;
+    const {day,weather}=clockCalendar(state);
+    if(seen.has(day))assert.equal(weather,seen.get(day));else seen.set(day,weather);
+  }
+  assert.ok(new Set(seen.values()).size===5);
+  for(const hour of [15.33,20.37,0,23.99,2,12]){
+    const before=clockCalendar(state);
+    jumpTo(state,hour);
+    const after=clockCalendar(readClock(null,state));
+    assert.equal(after.day,before.day);assert.equal(after.weather,before.weather);
+    assert.ok(Math.abs(after.hour-hour)<1e-8||Math.abs(after.hour-hour-24)<1e-8);
+  }
+});
+
+test('seasons turn at midnight after thirty days and winter precipitation is snow',()=>{
+  const clock=readClock(null,{paused:false});
+  assert.equal(clock.climateSpeed,'2');
+  advanceClock(clock,.25);
+  assert.equal(clock.env,.5);
+  const winter=new Set();
+  for(let day=1;day<=120;day++){
+    clock.env=(day-1)*700;
+    const season=Math.floor((day-1)/30),seasonDay=(day-1)%30+1;
+    jumpTo(clock,23.99);
+    const evening=clockCalendar(clock);
+    assert.deepEqual([evening.day,evening.season,evening.seasonDay],[day,season,seasonDay]);
+    assert.ok(clockLabel(evening).startsWith('第 '+seasonDay+' 天'));
+    if(season===3){winter.add(evening.weather);assert.equal(rainIntensity(evening.weather),0);}
+    advanceClock(clock,.2);
+    const morning=clockCalendar(clock);
+    assert.deepEqual([morning.day,morning.season,morning.seasonDay],[day+1,Math.floor(day/30)%4,day%30+1]);
+    clock.offset=clock.dayOffset=0;
+  }
+  assert.deepEqual(winter,new Set([0,1,4,5,6]));
+  for(const [season,weather,expected] of [
+    ['3','0',0],['3','1',1],['3','4',4],['3','2',5],['3','3',6],['3','5',5],['3','6',6],['0','6',0]
+  ]){
+    const info=clockCalendar(readClock(null,{season,weather}));
+    assert.equal(info.weather,expected);
+    assert.equal(snowIntensity(info.weather),expected===5?.28:expected===6?1:0);
+  }
+});
+
+test('town shifts follow the displayed day through a midnight rollover and paused clock previews',()=>{
+  const clock=readClock();clock.climateSpeed='10';clock.speed='1';
+  jumpTo(clock,23.99);advanceClock(clock,.2);
+  const afterMidnight=clockCalendar(clock).hour;
+  assert.ok(afterMidnight>0&&afterMidnight<1);
+  for(const era of ['ancient','medieval','sailing','industrial','modern']){
+    const people=Array.from({length:40},(_,i)=>dailyRoutine(era,i,'resident'));
+    for(const shift of people){
+      assert.equal(returnProgress(shift,23.99),-1);
+      assert.equal(returnProgress(shift,afterMidnight),-1);
+      assert.equal(returnProgress(shift,3),-1);
+      assert.ok(Math.abs(returnProgress(shift,shift.retire+shift.walkHome*.5)-.5)<1e-12);
+    }
+    const dawn=people[0].wake;
+    assert.ok(people.some(p=>p.wake<dawn)&&people.some(p=>p.wake>dawn));
+    clock.paused=true;jumpTo(clock,13);advanceClock(clock,100);
+    assert.ok(people.every(s=>returnProgress(s,clockCalendar(clock).hour)===0));
+    const watch=dailyRoutine(era,1,'nightWatch');
+    assert.equal(returnProgress(watch,afterMidnight),0);assert.equal(returnProgress(watch,13),-1);
+  }
+});
+
+test('closing walks keep their daytime speed until the entrance across midnight, in either direction',()=>{
+  for(const direction of [-1,1]){
+    const commute=streetCommute(10,direction);
+    assert.equal(commute(16*direction,0),16*direction);
+    assert.equal(commute(16*direction,.5),16*direction);
+    assert.equal(commute(16*direction,.99),16*direction);
+    assert.equal(commute(17*direction,-1),17*direction);
+    assert.equal(commute(19.9*direction,-1),19.9*direction);
+    assert.equal(commute(20*direction,-1),null);
+    assert.equal(commute(42*direction,-1),null);
+    assert.equal(commute(100*direction,0),0);
+    assert.equal(commute(101*direction,0),direction);
+    commute(102*direction,.3);
+    assert.equal(commute(102*direction,-1,true),null);
+  }
+  const walk=homeWalk([{x:1,z:2},{x:1,z:2},{x:5,z:2},{x:5,z:6}]);
+  assert.deepEqual(walk(0),{x:1,z:2,y:0,yaw:Math.PI/2,distance:0,arrived:false});
+  const a=walk(2),b=walk(4),c=walk(3);
+  assert.deepEqual([a.x,a.z,b.x,b.z,b.yaw,c.distance,c.arrived],[3,2,5,4,Math.PI/4,8,true]);
+  assert.deepEqual(walk(0),c);
+  assert.equal(walkingYaw(0,Math.PI,.1),Math.PI);
+});
+
+test('inspector uses the selected live batch slot and retains its pose, gait and tint after compaction',()=>{
+  const geometry=new T.BoxGeometry(),material=new T.MeshBasicMaterial();
+  const gait=new T.InstancedBufferAttribute(new Float32Array([.1,.6]),1);
+  geometry.setAttribute('gait',gait);
+  const actor=new T.InstancedMesh(geometry,material,2),world=new T.Group();
+  world.position.x=20;world.add(actor);
+  actor.setMatrixAt(1,new T.Matrix4().makeTranslation(3,0,0));actor.setColorAt(1,new T.Color(0x404fb3));
+  let slot=1;
+  const portrait=livePortrait({node:actor,slot:()=>slot});
+  const center=()=>portrait.update().getCenter(new T.Vector3());
+  assert.equal(center().x,23);
+  const copy=portrait.group.children[0],color=new T.Color();
+  assert.equal(copy.geometry.getAttribute('gait').getX(0),gait.getX(1));
+  copy.getColorAt(0,color);assert.equal(color.getHex(),0x404fb3);
+  slot=0;actor.count=1;gait.setX(0,.87);actor.setMatrixAt(0,new T.Matrix4().makeTranslation(6,1,0));
+  assert.deepEqual(center().toArray(),[26,1,0]);
+  assert.equal(copy.geometry.getAttribute('gait').getX(0),gait.getX(0));
+  slot=-1;assert.ok(portrait.update().isEmpty());assert.equal(copy.visible,false);
+  portrait.dispose();actor.dispose();geometry.dispose();material.dispose();
+});
+
+test('the vehicle portrait holds the chassis in place through a turn while wheels and the map-space highlight move',()=>{
+  const body=new T.Group(),wheel=new T.Mesh(new T.BoxGeometry(1,1,.2)),shell=new T.Mesh(new T.BoxGeometry(6,2,2));
+  body.add(shell,wheel);wheel.position.set(-1.8,-1,1);
+  const portrait=livePortrait(body),frame=()=>{portrait.update();portrait.group.updateMatrixWorld(true);};
+  frame();const chassis=portrait.group.children[0],tire=portrait.group.children[1];
+  const initial=chassis.matrixWorld.clone(),initialWheel=tire.matrixWorld.clone();
+  body.position.set(125,2,60);body.rotation.y=2.5;wheel.rotation.z=1.2;
+  frame();
+  assert.ok(chassis.matrixWorld.elements.every((x,i)=>Math.abs(x-initial.elements[i])<1e-8));
+  assert.ok(!tire.matrixWorld.equals(initialWheel));assert.ok(chassis.matrix.equals(shell.matrixWorld));
+  portrait.dispose();wheel.geometry.dispose();shell.geometry.dispose();
+});
+
+test('the selection wash follows one animated batch slot and releases only its own resources',()=>{
+  const scene=new T.Scene(),original=new T.MeshStandardMaterial(),box=new T.BoxGeometry();
+  const gait={value:.4};
+  original.onBeforeCompile=shader=>{shader.uniforms.gait=gait;};
+  const crowd=new T.InstancedMesh(box,original,3);scene.add(crowd);
+  const camera=new T.PerspectiveCamera(),portrait=livePortrait({node:crowd,slot:1});
+  const effect=selectionPulse(portrait.group,scene,camera);
+  const group=scene.children[1],overlay=group.children[0];
+  assert.ok(camera.layers.test(overlay.layers));assert.ok(!new T.PerspectiveCamera().layers.test(overlay.layers));
+  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader};
+  overlay.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.gait,gait);
+  assert.match(shader.fragmentShader,/gl_FragColor\.a\s*\*=\s*selectionStrength/);
+  const strength=shader.uniforms.selectionStrength;
+  const t=performance.now();
+  crowd.setMatrixAt(1,new T.Matrix4().makeTranslation(4,0,7));portrait.update();effect.update(t,false);
+  assert.equal(overlay.count,1);assert.equal(overlay.matrix.elements[12],4);
+  assert.equal(overlay.material.depthWrite,false);assert.ok(overlay.material.depthTest);
+  const bright=strength.value;effect.update(t+800,false);const dim=strength.value;
+  assert.ok(dim>=.15&&bright>dim+.6);
+  effect.update(t,true);const steady=strength.value;effect.update(t+800,true);
+  assert.equal(strength.value,steady);assert.ok(steady>dim&&steady<bright);
+  crowd.visible=false;portrait.update();effect.update(t,false);assert.equal(overlay.visible,false);
+  effect.dispose();portrait.dispose();
+  assert.deepEqual(scene.children,[crowd]);assert.equal(crowd.material,original);assert.equal(camera.layers.mask,1);
+  assert.ok(box.index&&box.attributes.position&&original.depthWrite&&!original.transparent);
+  crowd.dispose();original.dispose();box.dispose();
+});
 
 // A dropped optional harbour, a reordered project, or a repeated dwelling must
 // never make the menu preview a different item from the one on its label.
@@ -22,6 +184,9 @@ function check(stops, lots, name = lot => lot.name) {
   assert.ok(stops.some(([i]) => i > 0 && i < lots.length / 4));
   assert.ok(stops.some(([i]) => i >= lots.length / 4 && i < lots.length * .75));
   assert.ok(stops.some(([i]) => i >= lots.length * .75));
+  for (const [i,lot] of lots.entries()) {
+    if (lot.milestone) assert.ok(stops.some(([step]) => step === i),lot.name);
+  }
 }
 
 test('all five era menus lead to named, ordered projects in the visited seed', () => {
@@ -47,6 +212,32 @@ test('all five era menus lead to named, ordered projects in the visited seed', (
   }
 });
 
+test('the medieval and sailing ports, industrial works and city landmarks match the formal ledger',()=>{
+  for(const seed of [0,10,137,894]){
+    const port=surveyHarbor(harbor,seed), works=surveyIndustry(seed), city=surveyModern(seed,surveyBusStops());
+    const lots=harborConstruction(port,seed), rail=industrialConstruction(works);
+    const borough=constructionLots(towns.medieval.generate(seed));
+    const samples=[
+      ['medieval',borough,settlementStops(borough,towns.medieval.assets),l=>l.id],
+      ['sailing',lots,harborStops(lots,port.terminals),l=>'port/'+l.members[0]],
+      ['industrial',rail.lots,industryStops(rail,works),l=>l.id],
+      ['modern',city.lots,cityStops(city),l=>l.id],
+    ];
+    for(const [era,local,menu,id] of samples){
+      const manifest=catalogue(era,seed);
+      assert.equal(manifest.length,local.length);
+      for(const [step,label] of menu.slice(1)){
+        assert.equal(manifest[step].id,id(local[step]));
+        assert.equal(manifest[step].name,label);
+        const lot=local[step];
+        if(!lot.milestone&&!lot.harborYard)continue;
+        assert.ok(Number.isFinite(manifest[step].x) && Number.isFinite(manifest[step].z),label);
+        if(lot.constructionKind)assert.equal(manifest[step].kind,lot.constructionKind,label);
+      }
+    }
+  }
+});
+
 test('a loading scene keeps its last complete visit, including progress behind a preview', t => {
   const frame = {};
   const shell = {postMessage() {}};
@@ -69,4 +260,7 @@ test('a loading scene keeps its last complete visit, including progress behind a
   build.busy = false;
   sync();
   assert.equal(frame.captureVisit().seed, 27);
+  frame.eraInitialPreferences = {season:'3',drag:'pan',paused:true};
+  const clock = readClock(null, {season:'1',dragMode:'rotate',paused:false,env:739});
+  assert.deepEqual([clock.season,clock.dragMode,clock.paused,clock.env],['3','pan',true,739]);
 });

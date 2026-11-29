@@ -1,3 +1,5 @@
+import {landmarkDesigns} from '../modern-harbor/city-landmark-plan.js';
+
 // Entries point to the scene builder that currently owns each shape.
 export const modernSources = [
   ['residential-architecture.js','home','orchardCottage:果园石板小屋 longhouse:木廊长屋 barnHome:折顶谷仓住宅 porchHouse:围廊平房 gablePair:错层双拼住宅 poolVilla:泳池叠层别墅 patioVilla:内院廊架别墅 butterflyVilla:蝶形屋顶别墅 hipVilla:四坡顶花园别墅 rowHouses:砖砌联排住宅 galleryFlats:退台外廊公寓'],
@@ -34,3 +36,7 @@ export const modernSources = [
   const [id,name]=pair.split(':');
   return {id,name,group,source};
 }));
+
+for (const [id, {name, family}] of Object.entries(landmarkDesigns)) {
+  modernSources.push({id, name, group:family === 'bridge' ? 'access' : 'landmark', source:'city-landmark-models.js'});
+}

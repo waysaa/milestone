@@ -63,8 +63,14 @@ async function pages(reader, method, args, visit) {
 
 export function createDiscovery(binary = process.env.CONSTRUCTION_CODEX_BIN || process.env.TOWN_CODEX_BIN || 'codex') {
   const reader = new CodexReader(binary);
-  const cache = {rollouts:new Map(), threads:new Map()};
-  return {close:() => reader.close(), scan: input => discover(reader, input, cache)};
+  let cache, binding;
+  return {close:() => reader.close(), scan(input) {
+    if (binding !== input.boundAt) {
+      binding = input.boundAt;
+      cache = {rollouts:new Map(), threads:new Map()};
+    }
+    return discover(reader, input, cache);
+  }};
 }
 
 // Query both lists after a restart. Only the verified turn end time can earn

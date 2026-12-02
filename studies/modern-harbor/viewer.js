@@ -64,25 +64,44 @@ function sky(scene){
   }`});
   const mesh=new T.Mesh(new T.SphereGeometry(3200,30,18),mat);scene.add(mesh);return uniform;
 }
-// Capture the actual opposite street, headland and sky from the financial
-// district. Keep one current-weather probe per daylight preset.
+// Capture each endpoint once per weather and construction stage. The two maps
+// share the same CubeUV layout, so their linear radiance can blend texel by texel.
 function cityReflections(renderer,scene,actors,water){
-  const probes=new Map(),shore=new T.Mesh(new T.PlaneGeometry(7000,7000),
-    new T.MeshBasicMaterial({color:'#477c91'}));
+  const shore=new T.Mesh(new T.PlaneGeometry(7000,7000),new T.MeshBasicMaterial({color:'#477c91'}));
   shore.rotation.x=-Math.PI/2;shore.position.y=-1.25;shore.visible=false;scene.add(shore);
-  return (mode,weather,step)=>{
-    const previous=probes.get(mode);
-    if(!previous||previous.weather!==weather||previous.step!==step){
+  const uniforms={day:{value:null},night:{value:null},amount:{value:0}};
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 sampleUV;void main(){sampleUV=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'varying vec2 sampleUV;uniform sampler2D day,night;uniform float amount;void main(){gl_FragColor=mix(texture2D(day,sampleUV),texture2D(night,sampleUV),amount);}'
+  }));
+  const camera=new T.Camera();
+  let day,night,blend,lastWeather,lastStep,lastAmount;
+  return (weather,step,amount,applySun)=>{
+    if(weather!==lastWeather||lastStep!==step){
       const generator=new T.PMREMGenerator(renderer);
+      const capture=()=>generator.fromScene(scene,.014,.5,4200,{size:128,position:vec(-82,23,36)});
       scene.environment=null;actors.visible=water.visible=false;shore.visible=true;
       try{
-        const target=generator.fromScene(scene,.014,.5,4200,{size:128,position:vec(-82,23,36)});
-        probes.set(mode,{weather,step,target});previous?.target.dispose();
+        day?.dispose();night?.dispose();
+        applySun(12,1,0,0);day=capture();
+        applySun(0,-1,1,1);night=capture();
+        blend??=day.clone();
+        uniforms.day.value=day.texture;uniforms.night.value=night.texture;
+        lastWeather=weather;lastStep=step;lastAmount=undefined;
       }finally{
         shore.visible=false;actors.visible=water.visible=true;generator.dispose();
       }
     }
-    scene.environment=probes.get(mode).target.texture;
+    if(amount!==lastAmount){
+      if(amount>0&&amount<1){
+        const previous=renderer.getRenderTarget();
+        renderer.setRenderTarget(blend);uniforms.amount.value=amount;
+        renderer.render(quad,camera);renderer.setRenderTarget(previous);
+      }
+      scene.environment=amount===0?day.texture:amount===1?night.texture:blend.texture;
+      lastAmount=amount;
+    }
   };
 }
 async function start(){
@@ -180,34 +199,44 @@ async function start(){
       sun.shadow.normalBias=campShadows?.013:.095;
     }
     renderer.shadowMap.needsUpdate=true;
-    if(skyMode!==null)reflect(skyMode,currentWeather,step);
+    if(currentClimate)updateDaylight(currentClimate);
   }
-  let streetHour=10.3,streetOffset=0,lifeTime=0,skyMode=null,currentWeather;
+  let streetHour=10.3,streetOffset=0,lifeTime=0,currentClimate;
   drawStage();
   let haze=0,foggy=false;
   const gardens=plan.blocks.filter(b=>b.field&&(b.ward==='village'||b.civic==='park')).map(b=>{
     const [x,z]=onBlock(b,b.x+b.w*.24,b.z+b.d*.19);return [x,.24,z];
   });
   const insects=fireflies(actors,gardens,seed);
-  const climate=outdoorClimate(actors,null,({season,weather,hour,altitude,cloud,dusk,night,rainfall,foggy:mist})=>{
-    haze=cloud;foggy=mist;water.wet.value=rainfall;
-    document.body.dataset.light=dusk>.65?'dusk':'day';city.lightStreets(dusk>.65);
+  const tint=new T.Color(),cloudTint=new T.Color();
+  function applySun(hour,altitude,dusk,night){
+    const {cloud}=currentClimate;
+    city.lightStreets(T.MathUtils.smoothstep(dusk,.5,.8));
     skyUniform.dusk.value=dusk;skyUniform.night.value=night;skyUniform.cloud.value=cloud;
     water.night.value=dusk*.6+night*.4;water.cloud.value=cloud;
     const phase=(hour-6)*Math.PI/12;
     sun.position.set(sun.target.position.x-236*Math.cos(phase)+12,80+210*Math.max(0,altitude),sun.target.position.z+170);
     sun.intensity=(2.05-dusk*1.05-night*.65)*(1-cloud*.76);
-    sun.color.set('#fff0db').lerp(new T.Color('#ffbb82'),dusk).lerp(new T.Color('#afc8ec'),night);
+    sun.color.set('#fff0db').lerp(tint.setHex(0xffbb82),dusk).lerp(tint.setHex(0xafc8ec),night);
     light.intensity=(1.22-dusk*.42-night*.29)*(1-cloud*.18);
-    light.color.set('#ecf8ff').lerp(new T.Color('#a9c1e5'),dusk);
-    scene.fog.color.set('#c2d7d6').lerp(new T.Color('#c0a19a'),dusk).lerp(new T.Color('#46566d'),night)
-      .lerp(new T.Color(night>.5?'#47505b':'#acb8bc'),cloud*.66);
+    light.color.set('#ecf8ff').lerp(tint.setHex(0xa9c1e5),dusk);
+    scene.fog.color.set('#c2d7d6').lerp(tint.setHex(0xc0a19a),dusk).lerp(tint.setHex(0x46566d),night)
+      .lerp(cloudTint.setHex(0xacb8bc).lerp(tint.setHex(0x47505b),night),cloud*.66);
     skyUniform.horizon.value.copy(scene.fog.color);water.horizon.value.copy(scene.fog.color);
     scene.environmentIntensity=(.66-dusk*.24-night*.12)*(1-cloud*.23);renderer.toneMappingExposure=1.04-dusk*.09-night*.08;
-    canopyMaterial.color.set(['#fff4da','#e5f1dc','#ffb668','#edbd7a'][season]);
     if(lantern)lantern.emissiveIntensity=.12+dusk*2.3;
-    airfieldSun(sun);setWindowEvening(dusk*.90);renderer.shadowMap.needsUpdate=true;skyMode=dusk>.65;currentWeather=weather;reflect(skyMode,currentWeather,step);
-  },visit?.clock,insects);
+    airfieldSun(sun);setWindowEvening(dusk*.90);renderer.shadowMap.needsUpdate=true;
+  }
+  function updateDaylight(sample){
+    const {season,weather,hour,altitude,cloud,dusk,night,rainfall,foggy:mist}=sample;
+    currentClimate=sample;haze=cloud;foggy=mist;water.wet.value=rainfall;
+    const mode=dusk>.65?'dusk':'day';
+    if(document.body.dataset.light!==mode)document.body.dataset.light=mode;
+    canopyMaterial.color.set(['#fff4da','#e5f1dc','#ffb668','#edbd7a'][season]);
+    reflect(weather,physicalStep,(dusk+night)*.5,applySun);
+    applySun(hour,altitude,dusk,night);
+  }
+  const climate=outdoorClimate(actors,null,updateDaylight,visit?.clock,insects);
   let goal=null,framedView=null,tracked=null,prev=0;
   const trackedMatrix=new T.Matrix4(),trackedPosition=vec(),lastPosition=vec();
   let syncMenu=()=>{};
@@ -291,7 +320,7 @@ async function start(){
   let drag=climate.state.dragMode,atNear=false,atFar=false;setReviewDragMode(controls,drag);
   const syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,atNear,atFar,climate:climate.controls()}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
-    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,
+    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,jump:climate.jump,
     zoom(closer){zoom(closer?.78:1/.78);}
   });
   const milestones=cityStops(plan);
@@ -368,12 +397,12 @@ async function start(){
     inspectObject({readActivity,note:readActivity?.(),name:mesh.userData.personTitle??mesh.userData.vehicleTitle,kind:mesh.userData.personTitle?'人物':'交通工具',seed},subject);
   }
   const kinds=new Map(modernSources.map(a=>[a.id,groupNames[a.group]]));
-  function describe(index,hit){
+  function describe(index,hit,present=inspectObject){
     const lot=plan.lots[index];if(!lot)return;
     const site=sites.get(index);if(site){inspectSite(site,seed);return;}
     const regions={island:'中心城区',south:'南湾',port:'智造港'};
     const data={name:lot.name,seed,step:index,area:regions[lot.block?.region??lot.access?.[0]],kind:index===0?'同行动物':({bridge:'通行设施',landmark:'城市地标'}[lot.constructionKind]??kinds.get(lot.kind)??'城镇设施')};
-    if(index===0){inspectObject(data,dog);return;}
+    if(index===0){present(data,dog);return;}
     const family=landmarkDesigns[lot.design]?.family;
     data.note=({sports:'公共体育场馆',culture:'公共文化场馆',tower:'观景塔楼',bridge:'跨水通道'})[family];
     const landmark=landmarksByStage.groups.get(lot.id),actor=vehicle(index);
@@ -381,19 +410,19 @@ async function start(){
       node,slot:()=>node.userData.actorIds.subarray(0,node.count).indexOf(id)
     })));
     if(parts.length){
-      inspectObject(data,parts,
+      present(data,parts,
         {nativeFollow:()=>Boolean(tracked&&tracked===actor?.mesh)||framedView==='work'&&workTrack===index});
       return;
     }
-    if(landmark){inspectObject(data,landmark);return;}
+    if(landmark){present(data,landmark);return;}
     const owned=city.objects.preview(lot.id);
-    if(owned.object.children.length){inspectObject(data,owned.object,{dispose:owned.dispose});return;}
+    if(owned.object.children.length){present(data,owned.object,{dispose:owned.dispose});return;}
     owned.dispose();
     const dedicated=city.targets.find(o=>!o.isMesh&&o.userData.stepAtHit?.(hit??{})===index);
     const assembly=city.assembly(index);
-    inspectObject(data,dedicated?[dedicated,assembly]:assembly,{dispose:assembly.userData.dispose});
+    present(data,dedicated?[dedicated,assembly]:assembly,{dispose:assembly.userData.dispose});
   }
-  connectInspector({scene,camera,controls,stopTracking(){workTrack=null;manualView();}},()=>sites.mark(null),describe);
+  connectInspector({scene,camera,controls,stopTracking(){workTrack=null;manualView();}},()=>sites.mark(null),(index,present)=>describe(index,null,present),sites);
   let workTrack=null;
   function locateWork(index,inspect=true){
     sites.mark(index);const site=sites.get(index);
@@ -449,7 +478,7 @@ async function start(){
     }
     if(action==='workLocate'&&sites.live&&Number(value?.seed)===seed)locateWork(value.step,value.inspect);
     if(action==='view'&&Object.hasOwn(presets,value))place(value);
-    if(action==='hour')climate.jump(value);
+    if(typeof __TOWN_PRODUCTION__ !== 'undefined')return;
     if(action==='step'||action==='stage')showStage(Number(value));
     if(action==='milestone'){
       showStage(Number(value));describe(step);

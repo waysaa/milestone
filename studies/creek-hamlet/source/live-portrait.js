@@ -134,16 +134,23 @@ export function livePortrait(subject,readFrame){
   }};
 }
 
-export function portraitStudio(canvas){
+export function portraitRenderer(canvas){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setClearColor(0,0);renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+  return renderer;
+}
+
+export function portraitStudio(canvas,renderer=portraitRenderer(canvas)){
+  const shared=renderer.domElement!==canvas;
+  const output=shared?canvas.getContext('2d'):null;
   const stage=new T.Scene(),camera=new T.OrthographicCamera(),center=new T.Vector3();
   const sun=new T.DirectionalLight(0xffeee0,2.3);sun.position.set(-3,7,4);
   const fill=new T.DirectionalLight(0xcde7f2,.8);fill.position.set(4,3,-3);
   stage.add(new T.HemisphereLight(0xfffbf1,0xb2b9ab,1.75),sun,fill);
   const orbit=new T.Spherical(),delta=new T.Vector3();
   const reference=new T.Box3(),projected=new T.Box3();
-  let drag,w=0,h=0,framed;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let drag,framed,lastFrame;
   canvas.onpointerdown=e=>{
     if(e.button!==0||drag)return;
     drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
@@ -160,12 +167,16 @@ export function portraitStudio(canvas){
     drag=null;
   };
   return {stage,forget(){framed=null;},reset(direction,portrait){
-      orbit.setFromVector3(delta.copy(direction).transformDirection(portrait.group.matrix));drag=null;
+      orbit.setFromVector3(delta.copy(direction).transformDirection(portrait.group.matrix));drag=null;lastFrame=undefined;
     },
     draw(bounds,portrait){
-      const width=canvas.clientWidth,height=canvas.clientHeight;if(!width||!height)return;
-      if(width!==w||height!==h){w=width;h=height;renderer.setSize(w,h,false);}
-      if(bounds.isEmpty()){renderer.clear();return;}
+      const now=performance.now(),elapsed=lastFrame===undefined?0:Math.min(now-lastFrame,50);
+      lastFrame=now;
+      const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+      if(!drag&&!reducedMotion.matches)orbit.theta-=elapsed*.00038;
+      const ratio=renderer.getPixelRatio(),surface=renderer.domElement;
+      if(surface.width!==Math.floor(w*ratio)||surface.height!==Math.floor(h*ratio))renderer.setSize(w,h,false);
+      if(bounds.isEmpty()){renderer.clear();output?.clearRect(0,0,canvas.width,canvas.height);return;}
       if(framed!==portrait){
         reference.copy(portrait.projectedBounds(portrait.group.matrix));framed=portrait;
       }
@@ -177,5 +188,12 @@ export function portraitStudio(canvas){
       const mid=projected.getCenter(delta);
       Object.assign(camera,{left:mid.x-half*aspect,right:mid.x+half*aspect,top:mid.y+half,bottom:mid.y-half,near:size*.1,far:size*4});
       camera.updateProjectionMatrix();renderer.render(stage,camera);
-    },dispose(){renderer.dispose();renderer.forceContextLoss();}};
+      if(output){
+        if(canvas.width!==surface.width||canvas.height!==surface.height){canvas.width=surface.width;canvas.height=surface.height;}
+        output.clearRect(0,0,canvas.width,canvas.height);output.drawImage(surface,0,0);
+      }
+    },dispose(){
+      canvas.onpointerdown=canvas.onpointermove=canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=null;
+      if(!shared){renderer.dispose();renderer.forceContextLoss();}
+    }};
 }

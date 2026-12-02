@@ -25,9 +25,11 @@ export function subtractPaving(face,outline){
   let rest=face;
   for(let i=0;i<outline.length;i++){
     const a=outline[i],b=outline[(i+1)%outline.length],dx=b[0]-a[0],dz=b[2]-a[2];
-    const dist=rest.map(p=>winding*(dx*(p[2]-a[2])-dz*(p[0]-a[0])));
-    if(dist.every(d=>d<=1e-8))return [face];
+    const length=Math.hypot(dx,dz);
+    if(length<1e-8)continue;
+    const dist=rest.map(p=>winding*(dx*(p[2]-a[2])-dz*(p[0]-a[0]))/length);
     if(dist.every(d=>d>=-1e-8))continue;
+    if(dist.every(d=>d<=1e-8))return [face];
     const keep=[],inside=[];
     for(let k=0;k<rest.length;k++){
       const next=(k+1)%rest.length,p=rest[k],q=rest[next],d=dist[k],e=dist[next];
@@ -43,21 +45,35 @@ export function subtractPaving(face,outline){
   return outside;
 }
 
-export function pavingCoverage(){
+export function pavingCoverage(heightTolerance=Infinity){
   const cells=new Map(),pitch=8;
-  return polygon=>{
-    const xs=polygon.map(p=>p[0]),zs=polygon.map(p=>p[2]);
-    const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...zs),bottom=Math.max(...zs);
-    const prior=new Set(),record={left,right,top,bottom,polygon};
+  function bounds(polygon){
+    const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1]),zs=polygon.map(p=>p[2]);
+    return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...zs),bottom:Math.max(...zs),
+      low:Math.min(...ys),high:Math.max(...ys),polygon};
+  }
+  function visit({left,right,top,bottom},each){
     for(let x=Math.floor(left/pitch);x<=Math.floor(right/pitch);x++)for(let z=Math.floor(top/pitch);z<=Math.floor(bottom/pitch);z++){
       const key=x+','+z;
       if(!cells.has(key))cells.set(key,[]);
-      const cell=cells.get(key);
-      for(const p of cell)if(p.left<right&&p.right>left&&p.top<bottom&&p.bottom>top)prior.add(p);
-      cell.push(record);
+      each(cells.get(key));
     }
+  }
+  function trim(polygon,remember){
+    const record=bounds(polygon),{left,right,top,bottom,low,high}=record,prior=new Set();
+    visit(record,cell=>{
+      for(const p of cell)if(p.left<right&&p.right>left&&p.top<bottom&&p.bottom>top&&
+        p.low<=high+heightTolerance&&p.high>=low-heightTolerance)prior.add(p);
+      if(remember&&heightTolerance===Infinity)cell.push(record);
+    });
     let free=[polygon];
     for(const p of prior)free=free.flatMap(face=>subtractPaving(face,p.polygon));
+    if(remember&&heightTolerance!==Infinity)for(const face of free){
+      const visible=bounds(face);visit(visible,cell=>cell.push(visible));
+    }
     return free;
-  };
+  }
+  const claim=polygon=>trim(polygon,true);
+  claim.clip=polygon=>trim(polygon,false);
+  return claim;
 }

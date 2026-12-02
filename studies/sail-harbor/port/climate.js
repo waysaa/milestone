@@ -44,7 +44,7 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
   }
   const rain=rainField(world,-1),snow=snowField(world,-1);
   const buildings=items.filter(r=>r.plan);
-  const lamps=new T.InstancedMesh(new T.SphereGeometry(1,8,6),new T.MeshBasicMaterial({color:0xffc16a}),buildings.length);
+  const lamps=new T.InstancedMesh(new T.SphereGeometry(1,8,6),new T.MeshBasicMaterial({color:0xffc16a,transparent:true,depthWrite:false}),buildings.length);
   const dummy=new T.Object3D();
   buildings.forEach((r,i)=>{
     const obj=model.getObjectByName('port_'+String(r.id).padStart(3,'0'));
@@ -59,7 +59,7 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
     lighting.season=season;
     setWinter(studio?-1:season);
     const right=keyframes.findIndex(k=>k[0]>hour),a=keyframes[right-1],b=keyframes[right];
-    const mix=T.MathUtils.smoothstep(hour,a[0],b[0]),cloud=[0,.32,.55,.78,.76,.42,.72][weather];
+    const mix=(hour-a[0])/(b[0]-a[0]),cloud=[0,.32,.55,.78,.76,.42,.72][weather];
     const night=1-T.MathUtils.smoothstep(Math.sin((hour-6)*Math.PI/12),-.45,.20);
     temp.copy(gray).lerp(nightGray,night);
     const paint=(dest,i)=>dest.copy(a[i]).lerp(b[i],mix).lerp(temp,cloud);
@@ -73,7 +73,8 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
     scene.fog.color.copy(s.low.value);scene.background.copy(s.low.value);scene.fog.near=weather===4?9:118;scene.fog.far=weather===4?126:396-cloud*159;
     sun.intensity=T.MathUtils.lerp(a[6],b[6],mix)*(1-.84*cloud);
     fill.intensity=T.MathUtils.lerp(a[7],b[7],mix);fill.color.setHex(0xfff3df).lerp(temp,.67*night+.20*cloud);
-    spring.value=season===0?1:0;autumn.value=season===2?1:season===3?.35:0;lamps.visible=night>.3;
+    spring.value=season===0?1:0;autumn.value=season===2?1:season===3?.35:0;
+    lamps.material.opacity=T.MathUtils.smoothstep(night,.15,.45);lamps.visible=lamps.material.opacity>0;
     const snowfall=studio?0:snowIntensity(weather);
     rain(state.time,studio?0:w.wet.value);snow(state.time,snowfall);insects(state.time,hour,studio?1:Math.max(w.wet.value,snowfall));
     if(studio){scene.background.setHex(0xe4ded0);sun.intensity=2.2;sun.color.setHex(0xffe7c5);fill.intensity=1.65;fill.color.setHex(0xfff3df);direction.set(-.45,.75,.52).normalize();}

@@ -103,7 +103,6 @@ async function start(){
   await changeSeed(explicit?raw:visit?.seed??'own',at==='full'?'full':at!==null&&/^\d+$/.test(at)?Number(at):visit?.step);
   syncMenu=connectSceneMenu(()=>({
     views:rendered?[['overview',era.overview],['camp',era.opening],...streetChoices]:[],view:viewKey,
-    actions:rendered?[['locate','定位本步元素']]:[],
     build:{seed,seeds,step,settledStep:scene.sites.visualStep(step),milestones,max:town.plan.order.length-1,progress:town.step,develop:developer,busy:busy||!rendered,land,nextLabel:step<town.step?'查看下一步':step>town.step?'回到建设进度':'建设下一项',
       event:step?byId.get(constructionLots(town.plan)[step].asset).name:'一人一犬'}
   }),async(action,value)=>{
@@ -121,7 +120,6 @@ async function start(){
       if(!busy&&scene.sites.live&&Number(value?.seed)===seed)scene.locateWork(value.step,value.inspect);
       return;
     }
-    if(action==='hour'){if(rendered)scene.jump(value);return;}
     if(busy)return;
     if(action==='finale'){
       if(value)scene.sites.settle();
@@ -129,6 +127,7 @@ async function start(){
       scene.streetView(({home:'homes',transport:'transport'})[lot.group]??lot.asset,lot);return;
     }
     if(action==='view'){viewKey=value;if(value==='overview')scene.overview();else if(value==='camp')scene.opening();else scene.streetView(value);}
+    if(typeof __TOWN_PRODUCTION__ !== 'undefined')return;
     if(action==='seed'||action==='changeSeed'){
       explicit=true;
       const n=action==='seed'?Number(value):crypto.getRandomValues(new Uint32Array(1))[0];
@@ -152,7 +151,6 @@ async function start(){
     if(action==='master'){if(await display(town.plan.order.length-1)){scene.comparison();viewKey='overview';}}
     if(action==='resume'){if(await display(town.step)&&town.step===0){scene.opening();viewKey='camp';}}
     if(action==='next')await advance();
-    if(action==='locate')scene.select(constructionLots(town.plan)[step],true);
   },scene.clockState);
   scene.sites.onFinish=syncMenu;
 }

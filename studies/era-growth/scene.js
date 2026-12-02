@@ -28,7 +28,7 @@ import {setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
 import {scenePainted,sceneParked} from '../creek-hamlet/source/scene-menu.js';
 import {outerWoodland} from './medieval/countryside.js';
 import {groundSurvey} from '../creek-hamlet/source/ground-survey.js';
-import {landscape} from './landscape.js';
+import {landscape,ancientOuterGroves} from './landscape.js';
 import {villageWork,serves} from './work.js';
 import {pasture} from './pasture.js';
 import {wildlife} from '../creek-hamlet/source/wildlife.js';
@@ -61,7 +61,19 @@ export function settlementScene(canvas,onInspect,era){
       const path=id==='river-freight'?'./models/river-freight.glb':
         city&&id.startsWith('detail-')?'./medieval/models/'+id+'.glb':era.model(byId.get(id));
       const url=new URL(path,document.baseURI);
-      cache.set(id,loader.loadAsync(url.href).then(glb=>glb.scene).catch(e=>{cache.delete(id);throw e;}));
+      cache.set(id,loader.loadAsync(url.href).then(glb=>{
+        if(!city&&id==='fire'){
+          // The GLB packs its orange flame, stone ring, logs and pot into one vertex palette.
+          glb.scene.traverse(part=>{
+            if(!part.isMesh)return;
+            part.material.onBeforeCompile=shader=>{
+              shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+                '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * smoothstep(.78,.84,vColor.r) * (1.-smoothstep(.05,.08,vColor.b)) * 1.8;');
+            };
+          });
+        }
+        return glb.scene;
+      }).catch(e=>{cache.delete(id);throw e;}));
     }
     return cache.get(id);
   }
@@ -172,7 +184,7 @@ export function settlementScene(canvas,onInspect,era){
     if(!next){overview();return;}
     far=false;frameWidth=0;frameHeight=full/ratio**next;projectFrame();controls.update();notify();
   }
-  function select(e,move=false){
+  function select(e,move=false,present=onInspect){
     if(!e){onInspect(null);return;}
     const actor=e.group==='resident'?actors.find(a=>'resident-'+a.index===e.id):null;
     const obj=actor?.root??objects.get(e.id);
@@ -182,8 +194,8 @@ export function settlementScene(canvas,onInspect,era){
       camera.position.add(dest.clone().sub(controls.target));controls.target.copy(dest);controls.update();
     }
     if(e.site==='road'&&pavement){
-      const portion=roadSurface(plan,[e],terrain.roadHeight);onInspect(e,portion,{dispose:()=>disposePrivate(portion)});
-    }else onInspect(e,obj,{nativeFollow:()=>Boolean(obj&&followedTransport===obj)});
+      const portion=roadSurface(plan,[e],terrain.roadHeight);present(e,portion,{dispose:()=>disposePrivate(portion)});
+    }else present(e,obj,{nativeFollow:()=>Boolean(obj&&followedTransport===obj)});
   }
   function selectPerson(a){
     select({id:'resident-'+a.index,asset:a.asset,group:'resident',x:a.root.position.x,z:a.root.position.z,
@@ -193,7 +205,7 @@ export function settlementScene(canvas,onInspect,era){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     renderer.setSize(w,h,false);aspect=w/h;projectFrame();notify();
   });resize.observe(canvas);
-  connectInspector({scene,camera,controls,stopTracking(){followedTransport=null;}},()=>{sites.mark(null);select(null);},i=>select(constructionLots(plan)[i]));
+  connectInspector({scene,camera,controls,stopTracking(){followedTransport=null;}},()=>{sites.mark(null);select(null);},(i,present)=>select(constructionLots(plan)[i],false,present),sites);
   function pickObject(caster,targets){
     for(const result of caster.intersectObjects(targets,true)){
       let owner,visible=true;
@@ -257,6 +269,7 @@ export function settlementScene(canvas,onInspect,era){
         {...p,clearedAt:Math.min(p.clearedAt??Infinity,builtAt)}:p);
     }
     if(plan.terrain.geography)sites=[...sites,...outerWoodland(plan)];
+    else if(!city)sites=[...sites,...ancientOuterGroves(plan)];
     const groups=Map.groupBy(sites,item=>item.id);sceneryBounds=[];
     for(const [id,items] of groups){
       const root=loaded.get(id);root.updateMatrixWorld(true);
@@ -314,7 +327,11 @@ export function settlementScene(canvas,onInspect,era){
     else{
       o=source.clone(true);o.position.set(e.x,ground(plan.terrain,e.x,e.z),e.z);o.rotation.y=e.yaw;o.scale.setScalar(e.scale);
       if(!city&&dockIds.has(e.asset))o.scale.z=dockDepth(plan.terrain,e);
-      if(['home','trade','civic','industry','landmark'].includes(e.group)&&['land','shore'].includes(e.site))dressRoof(o,source);
+      if(!city&&e.asset==='fire'){
+        const firelight=new T.PointLight(0xff923c,4.6,5.4*e.scale);
+        firelight.position.y=.46;o.add(firelight);
+        o.userData.life=time=>{firelight.intensity=4.6+.50*Math.sin(time*7.2)+.32*Math.sin(time*11.3);};
+      }else if(['home','trade','civic','industry','landmark'].includes(e.group)&&['land','shore'].includes(e.site))dressRoof(o,source);
       if(e.site==='water')o.position.y=-.018;
       if(e.harborRole==='heavy'||city&&byId.get(e.asset).number===112)o.userData.hoist=bindHoist(o);
       if(city){
@@ -767,15 +784,14 @@ export function settlementScene(canvas,onInspect,era){
     const dz=T.MathUtils.clamp(center.z,plan.island.z-whole.width*.52,plan.island.z+whole.width*.52)-center.z;
     const dy=T.MathUtils.clamp(center.y,-1,25)-center.y;
     center.x+=dx;center.z+=dz;center.y+=dy;camera.position.x+=dx;camera.position.z+=dz;camera.position.y+=dy;
-    if(plan.terrain.geography){
-      cameraRay.copy(camera.position).sub(center).normalize();
-      const rise=Math.max(.16,cameraRay.y),halfLens=camera.top/camera.zoom;
-      const distance=Math.max(320,(halfLens*Math.sqrt(1-rise*rise)+46)/rise);
-      camera.position.copy(center).addScaledVector(cameraRay,distance);
-      scene.fog.near=distance+(environment.foggy?-105:53);scene.fog.far=distance+(environment.foggy?135:360);
-    }
+    cameraRay.copy(camera.position).sub(center).normalize();
+    const rise=Math.max(.16,cameraRay.y),halfLens=camera.top/camera.zoom;
+    const distance=Math.max(320,(halfLens*Math.sqrt(1-rise*rise)+46)/rise);
+    camera.position.copy(center).addScaledVector(cameraRay,distance);
+    scene.fog.near=distance+(environment.foggy?-105:53);scene.fog.far=distance+(environment.foggy?135:360);
     shadowFocus(sun,controls.target,sunOffset);
     updateInspector();
+    terrain.updateGrass?.(camera);
     renderer.render(scene,camera);
     scenePainted();
   });
@@ -927,6 +943,6 @@ export function settlementScene(canvas,onInspect,era){
     pause(){environment.clock.pause();notify();},
     climate(field,value){environment.clock.set(field,value);notify();},
     previewSeason(season){environment.clock.previewSeason(season);},
-    jump(hour){environment.clock.jump(hour);notify();}
+    jump(hour,day){environment.clock.jump(hour,day);notify();}
   };
 }

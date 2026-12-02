@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {Box3, Group, Vector3} from 'three';
 import {constructionWorker} from '../studies/creek-hamlet/source/construction-worker.js';
-import {constructionSites} from '../studies/creek-hamlet/source/construction-sites.js';
+import {constructionSites,constructionPhase} from '../studies/creek-hamlet/source/construction-sites.js';
 
 test('the hammer rises above the carpenter and returns to its workpiece on the simulation clock', () => {
   const site = new Group();
@@ -69,4 +69,12 @@ test('a batch that includes the primary site retains its assembly, while reloadi
   paused.settle();
   assert.equal(paused.visualStep(1),1);
   assert.equal(paused.get(2).entry.id,'shed');
+});
+
+
+test('the five-credit first house shows the frame on one credit and enclosure on three', () => {
+  const phases = [0,1,2,3,4].map(earned=>constructionPhase({step:1,required:5,earned},'ancient'));
+  assert.deepEqual(phases,[0,1,1,2,2]);
+  assert.equal(constructionPhase({step:1,required:2,earned:1},'ancient'),1);
+  assert.equal(constructionPhase({step:2,required:5,earned:1},'ancient'),0);
 });

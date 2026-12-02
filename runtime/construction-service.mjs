@@ -1,18 +1,24 @@
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
-import {homedir} from 'node:os';
+import {constructionDataDir} from './construction-install.mjs';
 import {join} from 'node:path';
 import {randomBytes, randomInt} from 'node:crypto';
-import {taskLines, reviseTaskAssignments} from './construction-tasks.mjs';
+import {storeTownClock} from './construction-clock.mjs';
+import {constructionTasks} from './construction-tasks.mjs';
 import {createDiscovery} from './construction-discovery.mjs';
-import {constructionWorld} from './construction-progress.mjs';
-import {catalogue, catalogueVersion, eraPlanVersions} from './construction-catalog.mjs';
+import {constructionWorld,savedContributions} from './construction-progress.mjs';
+import {catalogue, catalogueVersion, eraPlanVersions, currentConstructionRules, legacyConstructionRules} from './construction-catalog.mjs';
 
-export const constructionDataDir = () => process.env.CONSTRUCTION_DATA_DIR || join(homedir(),'Library','Application Support','Three Era Town');
+export {constructionDataDir};
 export const servicePort = () => Number(process.env.CONSTRUCTION_PORT || 41832);
 const eras = ['ancient','medieval','sailing','industrial','modern'];
 const isLoopback = name => ['localhost','127.0.0.1'].includes(name);
+const newSeeds = (previous = {}) => Object.fromEntries(eras.map(era => {
+  let seed;
+  do { seed = randomInt(2**32); } while (seed === previous[era]);
+  return [era,seed];
+}));
 
 export function createConstructionService({dataDir = constructionDataDir(), port = servicePort(), discovery = createDiscovery(), project = constructionWorld, interval = 5000, now = Date.now} = {}) {
   mkdirSync(dataDir, {recursive:true, mode:0o700});
@@ -24,21 +30,21 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   db.exec('BEGIN IMMEDIATE');
   try {
     if (!get('boundAt')) {
-      put('boundAt',now()); put('timeZone',Intl.DateTimeFormat().resolvedOptions().timeZone);
-      put('seeds',Object.fromEntries(eras.map(era => [era,randomInt(2**32)]))); put('revision',1);
+      put('boundAt',get('installedAt') ?? now()); put('timeZone',Intl.DateTimeFormat().resolvedOptions().timeZone);
+      put('seeds',newSeeds()); put('revision',1); put('constructionRules',currentConstructionRules);
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); db.close(); throw e; }
-  const boundAt = get('boundAt'), seeds = get('seeds'), timeZone = get('timeZone');
+  let boundAt = get('boundAt'), seeds = get('seeds'), timeZone = get('timeZone');
+  let rules = get('constructionRules') ?? legacyConstructionRules, resetAt = get('resetAt');
+  let baseline=get('constructionBaseline');
   let manifests, planVersions, revision, connected = false, issue = '', cache, timer, scanning, closing = false;
   const token = randomBytes(32).toString('hex');
   const readRoots = () => db.prepare('SELECT body FROM roots').all().map(r => JSON.parse(r.body));
   const rootUpsert = db.prepare('INSERT INTO roots VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body WHERE roots.body<>excluded.body');
   function settle() {
-    const tasks = taskLines(readRoots(),get('assignments') || {});
-    const assignments = Object.fromEntries(tasks.flatMap(line => line.turns.map(turn => [turn.id,line.id])));
-    put('assignments',assignments);
-    const world = project({seeds,timeZone,tasks,manifests});
+    const tasks = constructionTasks(readRoots());
+    const world = project({seeds,timeZone,tasks,manifests,rules,baseline});
     put('world',world);
     return {tasks,world};
   }
@@ -51,10 +57,11 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     planVersions = savedVersions ?? {};
     const upgrading = (get('manifestVersion') ?? 1) < catalogueVersion;
     revision = get('revision');
-    const savedWorld = get('world'), assignments = get('assignments');
+    const savedWorld = get('world');
+    const migrateTasks = get('taskUnit') !== 'turn';
     let oldWorld = savedWorld;
     if (!oldWorld && Object.keys(manifests).length) {
-      oldWorld = project({seeds,timeZone,tasks:taskLines(readRoots(),assignments || {}),manifests});
+      oldWorld = project({seeds,timeZone,tasks:constructionTasks(readRoots()),manifests,rules});
     }
     // Old layout overrides were saved separately. Project the same tasks onto
     // their original blueprint coordinates in this startup transaction.
@@ -66,12 +73,12 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       const previous = planVersions[era] ?? 1;
       const version = manifests[era] && started ? previous : Math.max(previous,eraPlanVersions[era]);
       if (!manifests[era] || previous !== version) {
-        manifests[era] = catalogue(era,seeds[era],version);
+        manifests[era] = catalogue(era,seeds[era],version,rules);
         revised = true;
       } else if (upgrading && era === 'industrial') {
         // Street and railway surveys can move an industrial site. Keep its saved
         // order, object IDs, costs, and task assignments of this blueprint.
-        const sites = new Map(catalogue(era,seeds[era],version).map(lot=>[lot.id,lot]));
+        const sites = new Map(catalogue(era,seeds[era],version,rules).map(lot=>[lot.id,lot]));
         for (const lot of manifests[era]) {
           const site = sites.get(lot.id);
           if (site) Object.assign(lot,{x:site.x,z:site.z});
@@ -80,26 +87,65 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       }
       planVersions[era] = version;
     }
-    if (revised || upgrading || !savedVersions || restoreBlueprint) {
+    if (rules===legacyConstructionRules || eras.some(era=>manifests[era].some(lot=>
+      lot.step>(oldWorld?.eras[era]?.progress ?? 0) && lot.required<3))) {
+      baseline=savedContributions(oldWorld);
+      for(const era of eras) {
+        const progress=baseline[era]?.progress ?? 0;
+        manifests[era]=manifests[era].map(lot=>lot.step>progress && lot.required<3 ? {...lot,required:3} : lot);
+      }
+      rules=currentConstructionRules;
+      put('constructionBaseline',baseline);
+      put('constructionRules',rules);
+      revised=true;
+    }
+    if (revised || upgrading || !savedVersions || restoreBlueprint || migrateTasks) {
       put('manifests',manifests);
       put('planVersions',planVersions);
       put('manifestVersion',catalogueVersion);
       put('revision',++revision);
     }
-    if (revised || !savedWorld || !assignments || restoreBlueprint) settle();
+    if (revised || !savedWorld || migrateTasks || restoreBlueprint) settle();
+    if (migrateTasks) {
+      db.prepare("DELETE FROM settings WHERE key='assignments'").run();
+      put('taskUnit','turn');
+    }
     db.exec('COMMIT');
   } catch (e) {db.exec('ROLLBACK'); db.close(); throw e;}
   function invalidate() { revision++; put('revision',revision); cache = undefined; }
+  function restartTown() {
+    const nextBound = Math.max(now(),boundAt+1), nextSeeds = newSeeds(seeds);
+    const nextZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const nextPlans = {...eraPlanVersions};
+    const nextManifests = Object.fromEntries(eras.map(era => [era,catalogue(era,nextSeeds[era],nextPlans[era])]));
+    const world = project({seeds:nextSeeds,timeZone:nextZone,tasks:[],manifests:nextManifests,rules:currentConstructionRules});
+    const settings = {boundAt:nextBound, resetAt:nextBound, seeds:nextSeeds, timeZone:nextZone, planVersions:nextPlans,
+      manifests:nextManifests, manifestVersion:catalogueVersion, constructionRules:currentConstructionRules,
+      revision:revision+1, taskUnit:'turn', world};
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec('DELETE FROM roots; DELETE FROM settings;');
+      for (const [key,value] of Object.entries(settings)) put(key,value);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+    boundAt = resetAt = nextBound; seeds = nextSeeds; timeZone = nextZone;
+    baseline=undefined;
+    manifests = nextManifests; planVersions = nextPlans; rules = currentConstructionRules;
+    revision = settings.revision; cache = undefined;
+    return {boundAt,resetAt,seeds};
+  }
   async function scan() {
     if (scanning || closing) return scanning;
     scanning = (async () => {
-      const at = now();
+      const at = now(), binding = boundAt;
       try {
-        const updates = await discovery.scan({boundAt, since:get('lastScan') ?? boundAt, known:readRoots()});
+        const updates = await discovery.scan({boundAt:binding, since:get('lastScan') ?? binding, known:readRoots()});
+        if (boundAt !== binding) return;
         db.exec('BEGIN IMMEDIATE');
         try {
           let changed = false;
           for (const row of updates) {
+            if (!row.discard && row.startedAt < binding) continue;
             const res = row.discard ? db.prepare('DELETE FROM roots WHERE id=?').run(row.id) : rootUpsert.run(row.id,JSON.stringify(row));
             changed ||= Boolean(res.changes);
           }
@@ -110,6 +156,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
         } catch (e) { db.exec('ROLLBACK'); throw e; }
         connected = true; issue = updates.issue || '';
       } catch(e) {
+        if (boundAt !== binding) return;
         const reason = e.message || '无法读取本机 Codex';
         if (connected || reason !== issue) invalidate();
         connected = false; issue = reason;
@@ -119,11 +166,11 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   }
   async function snapshot() {
     if (!cache) {
-      const tasks = taskLines(readRoots(),get('assignments') || {});
-      const base = {revision,connected,issue,boundAt,seeds,planVersions,timeZone,tasks};
+      const tasks = constructionTasks(readRoots());
+      const base = {revision,connected,issue,boundAt,resetAt,rules,seeds,planVersions,timeZone,tasks};
       cache = {...base,world:get('world')};
     }
-    return cache;
+    return {...cache,clocks:get('clocks') ?? {}};
   }
   let actualPort = port;
   const server = http.createServer(async(req,res) => {
@@ -142,25 +189,33 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       } else if (req.headers['sec-fetch-site'] === 'cross-site') return json(403,{error:'仅允许本机查看器'});
       if (req.method === 'OPTIONS') {res.writeHead(204); return res.end();}
       const url = new URL(req.url,'http://127.0.0.1');
-      if (url.pathname === '/api/construction/health' && req.method === 'GET') return json(200,{product:'three-era-construction',connected,pid:process.pid});
+      if (url.pathname === '/api/construction/health' && req.method === 'GET') return json(200,{product:'three-era-construction',clockStore:2,connected,pid:process.pid});
       if (url.pathname === '/api/construction/session' && req.method === 'GET') return json(200,{token});
       if (req.headers.authorization !== 'Bearer '+token) return json(401,{error:'请重新连接本机城镇'});
       if (url.pathname === '/api/construction/state' && req.method === 'GET') {
         if (url.searchParams.get('since') === String(revision)) return json(200,{revision});
         return json(200,await snapshot());
       }
-      if (url.pathname === '/api/construction/assign' && req.method === 'POST') {
-        if (!req.headers['content-type']?.startsWith('application/json')) return json(415,{error:'需要 JSON'});
-        let raw = '';
-        for await (const part of req) { raw += part; if(raw.length > 4096) return json(413,{error:'内容过长'}); }
-        let value;
-        try { value = JSON.parse(raw); } catch { return json(400,{error:'内容格式错误'}); }
-        const assigned = get('assignments') || {}, tasks = taskLines(readRoots(),assigned);
-        let next;
-        try { next = reviseTaskAssignments(tasks,assigned,value.turnId,value.taskId); } catch(e) { return json(400,{error:e.message}); }
-        db.exec('BEGIN IMMEDIATE');
-        try { put('assignments',next); settle(); invalidate(); db.exec('COMMIT'); } catch(e) {db.exec('ROLLBACK'); throw e;}
-        return json(200,await snapshot());
+      if (url.pathname === '/api/construction/clock' && req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 4096) return json(413,{error:'时钟记录过大'});
+        }
+        let input;
+        try { input=JSON.parse(body); } catch { return json(400,{error:'时钟格式错误'}); }
+        const clocks=get('clocks') ?? {};
+        const previous=clocks[input?.era], result=storeTownClock(input,previous,boundAt,seeds);
+        if (result.status===200 && result.record!==previous) {
+          clocks[input.era]=result.record;
+          put('clocks',clocks);
+        }
+        return json(result.status,{record:result.record ?? null});
+      }
+      if (url.pathname === '/api/construction/restart' && req.method === 'POST') {
+        if (origin || req.headers['sec-fetch-site']) return json(403,{error:'请在本机命令行重开城镇'});
+        if (req.headers['x-town-restart'] !== String(boundAt)) return json(409,{error:'当前存档已改变，请重新检查'});
+        return json(200,restartTown());
       }
       return json(404,{error:'没有这个操作'});
     } catch(e) { return json(500,{error:e.message}); }

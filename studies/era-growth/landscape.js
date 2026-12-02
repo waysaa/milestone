@@ -6,6 +6,7 @@ import {ground,bankDistance,stream,bankWidth} from './surface.js';
 import {countryside} from './medieval/countryside.js';
 import {insideIsland} from './streets.js';
 import {plainBankEdge} from './valley.js';
+import {grassPatch,addBlade,grassGeometry,clearGrassOnRoads,outerMeadow} from './ancient-meadow.js';
 import {addRidgeRocks} from './ridge-rocks.js';
 
 function surface(pos,color,indices,material){
@@ -14,44 +15,49 @@ function surface(pos,color,indices,material){
   geo.setAttribute('color',new T.Float32BufferAttribute(color,3));
   geo.setIndex(indices);geo.computeVertexNormals();return new T.Mesh(geo,material);
 }
-// Positive on the meadow. Blend neighbouring survey planes just at the outline
-// so their corners round off without moving any of the saved parcels.
-function rimDistance(island,x,z){
-  const dx=x-island.x,dz=z-island.z;
-  let distance=Infinity;
-  for(const s of island.supports)distance=Math.min(distance,s.limit-s.nx*dx-s.nz*dz);
-  if(Math.abs(distance)>1)return distance;
-  let weight=0;
-  for(const s of island.supports){
-    const gap=s.limit-s.nx*dx-s.nz*dz-distance;
-    if(gap<1.6)weight+=Math.exp(-gap/.10);
+// Preserve the survey grid beneath the village and widen its cells beyond it.
+function landscapeAxis(first,count,grid){
+  const axis=Array.from({length:count+1},(_,i)=>(first+i)*grid);
+  const before=[],after=[];
+  for(let distance=0,pitch=grid;distance<1050;pitch=Math.min(32,pitch*1.13)){
+    distance+=pitch;
+    before.push(axis[0]-distance);after.push(axis.at(-1)+distance);
   }
-  return distance-.10*Math.log(weight);
+  return before.reverse().concat(axis,after);
 }
 
-function clippedTile(corners,distances){
-  const polygon=[];
-  for(let i=0;i<4;i++){
-    const j=(i+1)%4,da=distances[i],db=distances[j];
-    if(da>=0)polygon.push(corners[i]);
-    if(da*db<0){
-      const a=corners[i],b=corners[j],u=da/(da-db);
-      polygon.push({x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,rim:true});
+// Continue the village's own woodland in loose stands across the open plain.
+export function ancientOuterGroves(plan){
+  const trees=plan.scenery.filter(p=>/^tree-|chestnut|^willow$|^bamboo$/.test(p.id));
+  const grove=[],r=random(hash(plan.seed+':beyond-village'));
+  if(!trees.length)return grove;
+  for(let i=0;i<95;i++){
+    const cx=plan.island.x+(r()-.5)*350,cz=plan.island.z+(r()-.5)*300;
+    const tree=trees[Math.floor(r()*trees.length)],spread=4+r()*10;
+    for(let j=0;j<6;j++){
+      const x=cx+(r()+r()-1)*spread,z=cz+(r()+r()-1)*spread;
+      if(insideIsland(plan.island,x,z,-1)||bankDistance(plan.terrain,x,z)<1.3)continue;
+      grove.push({id:tree.id,x,z,yaw:r()*Math.PI*2,scale:tree.scale*(.78+r()*.38)});
     }
   }
-  return polygon;
+  return grove;
 }
 
+function appendVertex(positions,colors,vertex,color){
+  const index=positions.length/3;
+  positions.push(...vertex);colors.push(color.r,color.g,color.b);
+  return index;
+}
 function face(pos,col,idx,vertices,color,shade){
   const first=pos.length/3;
-  for(const v of vertices){if(shade)shade(v);pos.push(...v);col.push(color.r,color.g,color.b);}
+  for(const v of vertices){shade(v);appendVertex(pos,col,v,color);}
   for(let i=1;i<vertices.length-1;i++)idx.push(first,first+i,first+i+1);
 }
 
 // Share the crest of the bank between its slope and the level meadow. A
 // single triangle from the riverbed to a dry vertex would tilt the lawn under
 // a nearby eave, even when the surveyed height there is exactly level.
-function riverbankFace(pos,col,idx,top,distances,color){
+function riverbankFace(pos,col,idx,top,distances,color,shade){
   for(const triangle of [[0,1,2],[0,2,3]]){
     const lawn=[],bank=[];
     for(let k=0;k<3;k++){
@@ -63,8 +69,8 @@ function riverbankFace(pos,col,idx,top,distances,color){
         lawn.push(crest);bank.push(crest);
       }
     }
-    if(lawn.length>=3)face(pos,col,idx,lawn,color);
-    if(bank.length>=3)face(pos,col,idx,bank,color);
+    if(lawn.length>=3)face(pos,col,idx,lawn,color,shade);
+    if(bank.length>=3)face(pos,col,idx,bank,color,shade);
   }
 }
 
@@ -81,66 +87,50 @@ export function landscape(plan){
   const cols=Math.ceil(Math.max(...ring.map(p=>p.x))/grid)-x0+2,rows=Math.ceil(Math.max(...ring.map(p=>p.z))/grid)-z0+2;
   // Sample the original tile palette separately from the mesh. This keeps the
   // seed stream for the meadow, stones and grass identical in old saves.
-  const cells=new Uint8Array(cols*rows),landTone=new Float32Array(cells.length);
+  const cells=new Uint8Array(cols*rows);
   for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
     cells[j*cols+i]=Number(insideIsland(plan.island,(x0+i+.5)*grid,(z0+j+.5)*grid));
   }
   for(let j=1;j<rows-1;j++)for(let i=1;i<cols-1;i++){
     const k=j*cols+i;if(!cells[k])continue;
-    landTone[k]=.97+r()*.055;
+    r(); // Former random tile tint.
     if(bankDistance(t,(x0+i)*grid+grid/2,(z0+j)*grid+grid/2)<.60)r(); // Former water tile tint.
     for(const offset of [-1,cols,1,-cols])if(!cells[k+offset]){r();r();r();} // Former three exposed soil faces.
   }
 
-  const {x:cx,z:cz,supports}=plan.island,quarter=supports.length/4;
-  const left=Math.floor((cx-supports[2*quarter].limit)/grid),right=Math.ceil((cx+supports[0].limit)/grid);
-  const back=Math.floor((cz-supports[3*quarter].limit)/grid),front=Math.ceil((cz+supports[quarter].limit)/grid);
-  const stride=right-left+1,distances=new Float64Array(stride*(front-back+1));
-  for(let j=back;j<=front;j++)for(let i=left;i<=right;i++){
-    distances[(j-back)*stride+i-left]=rimDistance(plan.island,i*grid,j*grid);
-  }
+  const xs=landscapeAxis(x0,cols,grid),zs=landscapeAxis(z0,rows,grid);
   const positions=[],colors=[],indices=[],wp=[],wc=[],wi=[];
-  function terraceColor([x,,z]){
-    const d=bankDistance(t,x,z),patch=.47+.22*Math.sin(x*.17+z*.19)+.17*Math.cos(z*.36-x*.09);
-    paint.copy(land).lerp(meadow,patch).lerp(sand,1-T.MathUtils.smoothstep(d,.05,1.34));
+  function groundColor([x,h,z]){
+    const patch=.45+.19*Math.sin(x*.22+z*.17)+.16*Math.cos(z*.41-x*.13)+.14*Math.sin(x*.069+z*.059);
+    paint.copy(land).lerp(meadow,patch).lerp(stoneGrass,.70*T.MathUtils.smoothstep(h,1.8,4.8))
+      .lerp(sand,1-T.MathUtils.smoothstep(bankDistance(t,x,z),.1,1.1));
   }
   function channelColor([x,,z]){
     const d=bankDistance(t,x,z);
     paint.copy(deep).lerp(shallow,.82*T.MathUtils.smoothstep(d,-2.2,.18));
   }
-  const strata=['#8b6f4b','#ad8a60','#a99e69'].map(c=>new T.Color(c));
-  for(let j=back;j<front;j++)for(let i=left;i<right;i++){
-    const k=(j-back)*stride+i-left;
-    const ds=[distances[k],distances[k+stride],distances[k+stride+1],distances[k+1]];
-    if(ds.every(d=>d<0))continue;
-    const x=i*grid,z=j*grid,mx=x+grid/2,mz=z+grid/2,dist=bankDistance(t,mx,mz);
-    const corners=[{x,z},{x,z:(j+1)*grid},{x:(i+1)*grid,z:(j+1)*grid},{x:(i+1)*grid,z}];
-    const boundary=ds.some(d=>d<=0);
-    if(boundary)for(let n=0;n<4;n++)corners[n].rim=ds[n]===0;
-    const polygon=boundary?clippedTile(corners,ds):corners;
-    if(polygon.length<3)continue;
-    const top=polygon.map(p=>[p.x,ground(t,p.x,p.z),p.z]);
-    const tile=i>=x0&&i<x0+cols&&j>=z0&&j<z0+rows?(j-z0)*cols+i-x0:-1;
-    const mottling=.45+.19*Math.sin(mx*.22+mz*.17)+.16*Math.cos(mz*.41-mx*.13)+.14*Math.sin(mx*.69+mz*.59);
-    paint.copy(land).lerp(meadow,mottling).lerp(stoneGrass,.70*T.MathUtils.smoothstep(top[0][1],1.8,4.8))
-      .lerp(sand,1-T.MathUtils.smoothstep(dist,.1,1.1)).multiplyScalar(landTone[tile]||1);
-    if(!city&&!boundary&&top.some(p=>p[1]<.43)&&top.some(p=>p[1]===.43)){
-      const ds=top.map(([x,,z])=>bankDistance(t,x,z)-plainBankEdge);
-      riverbankFace(positions,colors,indices,top,ds,paint);
-    }else face(positions,colors,indices,top,paint,city?terraceColor:null);
-    if(dist<.60||top.some(v=>v[1]<=.008)){
-      face(wp,wc,wi,top.map(([u,,v])=>[u,.008,v]),paint,channelColor);
+  const stride=xs.length,count=stride*zs.length,waterIndices=new Int32Array(count).fill(-1);
+  const vertices=new Array(count);
+  for(let j=0;j<zs.length;j++)for(let i=0;i<stride;i++){
+    const x=xs[i],z=zs[j],vertex=[x,ground(t,x,z),z];
+    vertices[j*stride+i]=vertex;groundColor(vertex);appendVertex(positions,colors,vertex,paint);
+  }
+  function waterIndex(index){
+    if(waterIndices[index]<0){
+      const [x,,z]=vertices[index],vertex=[x,.008,z];
+      channelColor(vertex);waterIndices[index]=appendVertex(wp,wc,vertex,paint);
     }
-    if(!boundary)continue;
-    for(let n=0;n<polygon.length;n++){
-      const next=(n+1)%polygon.length;
-      if(!polygon[n].rim||!polygon[next].rim)continue;
-      const a=top[n],b=top[next];
-      const levelsA=[-1.13,-.66,-.25,Math.max(a[1],.008)],levelsB=[-1.13,-.66,-.25,Math.max(b[1],.008)];
-      for(let h=0;h<3;h++){
-        face(positions,colors,indices,[[a[0],levelsA[h],a[2]],[b[0],levelsB[h],b[2]],
-          [b[0],levelsB[h+1],b[2]],[a[0],levelsA[h+1],a[2]]],strata[h]);
-      }
+    return waterIndices[index];
+  }
+  for(let j=1;j<zs.length;j++)for(let i=1;i<stride;i++){
+    const d=(j-1)*stride+i,a=d-1,b=a+stride,c=b+1,top=[vertices[a],vertices[b],vertices[c],vertices[d]];
+    if(!city&&top.some(p=>p[1]<.43)&&top.some(p=>p[1]===.43)){
+      const ds=top.map(([x,,z])=>bankDistance(t,x,z)-plainBankEdge);
+      riverbankFace(positions,colors,indices,top,ds,paint,groundColor);
+    }else indices.push(a,b,c,a,c,d);
+    if(top.some(v=>v[1]<=.008)){
+      const wa=waterIndex(a),wb=waterIndex(b),wcIndex=waterIndex(c),wd=waterIndex(d);
+      wi.push(wa,wb,wcIndex,wa,wcIndex,wd);
     }
   }
   const mesh=surface(positions,colors,indices,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));
@@ -170,28 +160,27 @@ export function landscape(plan){
     const x=(x0+r()*cols)*grid,z=stream(t,x)+(r()-.5)*bankWidth(t,x)*1.4;
     if(insideIsland(plan.island,x,z,1)){r();r();}
   }
-  const blades=[],shades=[];let wildBlades=0;
-  for(let i=0;i<24000;i++){
+  const candidates=24000,blades=[],shades=[];let wildBlades=0,retainedBlades=0;
+  for(let i=0;i<candidates;i++){
     const x=(x0+r()*cols)*grid,z=(z0+r()*rows)*grid,h=ground(t,x,z),d=bankDistance(t,x,z);
-    if(!insideIsland(plan.island,x,z,.25)||d<.9||city&&d>2.1&&d<43||Math.sin(x*.30+z*.22)+Math.cos(z*.19-x*.34)<-.65)continue;
+    if(!insideIsland(plan.island,x,z,.25)||d<.9||city&&d>2.1&&d<43||!grassPatch(x,z))continue;
     const high=.055+.14*r(),v=.10+r()*.07;
     paint.copy(land).multiplyScalar(.72+r()*.33);
-    if(!city&&wildBlades++%10<3)continue;
-    blades.push(x,h-.025,z,x+v,h-.022,z+.025,x+v*.9,h+high,z+.05);
-    for(let k=0;k<3;k++)shades.push(paint.r,paint.g,paint.b);
+    if(!city){
+      if(wildBlades++%10<3)continue; // Keep the previously retained seed positions.
+      if(retainedBlades++%5===0)continue;
+    }
+    addBlade(blades,shades,x,h,z,v,high,paint);
   }
-  const grassGeo=new T.BufferGeometry();
-  grassGeo.setAttribute('position',new T.Float32BufferAttribute(blades,3));grassGeo.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+  const grassGeo=grassGeometry(blades,shades);
   const grass=new T.Mesh(grassGeo,winterPaint(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),'grass'));
   grass.name='野地亮草';root.add(grass);
+  const surveyArea=cols*rows*grid*grid;
+  const outer=city?null:outerMeadow(plan,mesh.geometry,grass.material,land,candidates*.7*.8/surveyArea);
+  if(outer)root.add(outer.root);
   addRidgeRocks(root,plan);
   function clearRoadGrass(distance){
-    const kept=[];
-    for(let i=0;i<blades.length;i+=9){
-      if(distance(blades[i],blades[i+2])<.10)continue;
-      kept.push(i/3,i/3+1,i/3+2);
-    }
-    grassGeo.setIndex(kept);
+    clearGrassOnRoads(grassGeo,distance);outer?.clearRoads(distance);
   }
-  return {root,land:mesh,water,clearRoadGrass};
+  return {root,land:mesh,water,clearRoadGrass,updateGrass:outer?.update};
 }

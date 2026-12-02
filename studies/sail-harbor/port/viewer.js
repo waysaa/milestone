@@ -117,7 +117,7 @@ async function start(){
   let founderHeight=camp.y;
   let step=0,progress=visit?.progress??0,visible=new Set(),districtUse,overviewDistance=320;
   let model,selected,solo,focus,locationKey='inner',previous,previousClockOffset,climate,orbit=true;
-  let stillFrame,lastShadowFrame=-Infinity;
+  let stillFrame;
   controls.addEventListener('change',()=>{sun.shadow.needsUpdate=true;});
   function redrawStill(){
     sun.shadow.needsUpdate=true;
@@ -250,10 +250,10 @@ async function start(){
     }
     return p;
   }
-  function describe(r,object){
+  function describe(r,object,present=inspectObject){
     const terminal=r.mooring?.terminal??r.terminal;
     const area=terminal==null?data.wards[r.ward]?.[1]:data.terminals.basins[terminal]?.name;
-    inspectObject({name:r.name,seed,step:memberSteps.get(r.id),area,kind:r.group,
+    present({name:r.name,seed,step:memberSteps.get(r.id),area,kind:r.group,
       readActivity:()=>object.userData.activity,note:object.userData.activity||description(r)},object,{nativeFollow:()=>focus===object&&Boolean(r.route||r.clothes||r.constructionKind==='vessel')});
   }
   function inspect(r,isolated,instance,showDetail=true){
@@ -513,7 +513,6 @@ async function start(){
     }catch(e){$('detail').textContent='导出失败：'+e.message;}
     finally{$('download').disabled=false;}
   };
-  function setHour(hour){jumpTo(clock,hour);light();redrawStill();saveClock(clock);}
   setReviewDragMode(controls,clock.dragMode);
   function setMode(live){
     orbit=live;controls.enabled=live;previous=undefined;
@@ -532,18 +531,16 @@ async function start(){
       clock[field]=value;light();redrawStill();saveClock(clock);
     },
     previewSeason(season){climate.previewSeason(clock,season);light();},
+    jump(hour,day){climate.cancelSeasonPreview();jumpTo(clock,hour,day);light();redrawStill();saveClock(clock);},
     drag(mode){clock.dragMode=mode;setReviewDragMode(controls,mode);syncCameraTools();saveClock(clock);},
     pause(){clock.paused=!clock.paused;redrawStill();saveClock(clock);},
     zoom(closer){zoom(closer?1/1.28:1.28);}
   });
-  const followers=items.filter(r=>r.route||r.clothes);
   const outerExtent=new T.Box3().setFromPoints(data.terminals.buildings.map(r=>vec(...r.position)));
   const panMin=Math.min(-210,outerExtent.min.x-22),panMax=Math.max(210,outerExtent.max.x+22);
   const panNear=Math.min(-185,outerExtent.min.z-19),panFar=Math.max(175,outerExtent.max.z+19);
   syncMenu=connectSceneMenu(()=>({
-    views:viewpoints.map(([key,label])=>[key,label,!viewBuilt(key)]),view:focus||solo?'':locationKey,time:orbit&&!solo,
-    actions:[['book',document.body.dataset.tab==='asset'?'返回港城':'模型图鉴'],['mode',orbit?'静帧查看':'动态 3D'],['reset','重置视角']],
-    follow:{choices:[['','自由视角'],...followers.filter(r=>r.hull?visible.has(r.id):byId.get(r.id).visible).map(r=>[String(r.id),r.name])],value:String(focus?.userData.id??'')},
+    views:viewpoints.map(([key,label])=>[key,label,!viewBuilt(key)]),view:focus||solo?'':locationKey,
     build:{seed,seeds,step,settledStep:sites.visualStep(step),milestones,max:lots.length-1,progress,land:data.name,event:step?lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='workState'&&Number(value?.seed)===seed){
@@ -559,11 +556,7 @@ async function start(){
       inspect(items[lots[sites.visualStep(step)].members[0]-1],false,undefined,false);
     }
     if(action==='view'){setBook(false);view(value);}
-    if(action==='hour')setHour(value);
-    if(action==='book'){if(document.body.dataset.tab==='asset'){setBook(false);view(locationKey);}else{setBook(true);inspect(selected??items[0],true);}}
-    if(action==='mode')setMode(!orbit);
-    if(action==='reset'){if(selected&&(focus||solo))inspect(selected,Boolean(solo),focus);else view(locationKey);}
-    if(action==='follow'){setBook(false);if(value)inspect(items[Number(value)-1],false);else view(locationKey);}
+    if(typeof __TOWN_PRODUCTION__ !== 'undefined')return;
     if(action==='step'||action==='stage')updateStage(Number(value));
     if(action==='milestone'){
       setBook(false);updateStage(Number(value));
@@ -577,9 +570,9 @@ async function start(){
   },()=>clock);
   sites.onFinish=syncMenu;
   function describeDog(){inspectObject({name:lots[0].name,kind:'同行动物',seed,step:0},dog);}
-  connectInspector({scene,camera,controls,stopTracking(){focus=null;syncMenu();}},()=>sites.mark(null),index=>{
-    const id=lots[index]?.members[0];if(id)describe(items[id-1],byId.get(id));
-  });
+  connectInspector({scene,camera,controls,stopTracking(){focus=null;syncMenu();}},()=>sites.mark(null),(index,present)=>{
+    const id=lots[index]?.members[0];if(id)describe(items[id-1],byId.get(id),present);
+  },sites);
   function pickObject(caster){
     const hit=caster.intersectObjects([...selectable,dog,founder],true).find(h=>{
       for(let o=h.object;o;o=o.parent)if(!o.visible)return false;
@@ -665,11 +658,7 @@ async function start(){
     if(Math.abs(sc.right-extent)>.05){Object.assign(sc,{left:-extent,right:extent,top:extent,bottom:-extent,near:Math.max(1,160-extent-35),far:160+extent+35});sc.updateProjectionMatrix();}
     // Snap the shadow camera to texels in light space as the viewer follows a ship or walks past a wall.
     shadowFocus(sun,controls.target,shadowOffset.copy(direction).multiplyScalar(160));
-    // From the full harbor, moving ship shadows cover only a few pixels.
-    // Reuse the depth map between samples while the viewer stays still.
-    sun.shadow.autoUpdate=d<185||Boolean(solo||focus);
-    if(!clock.paused&&orbit&&now-lastShadowFrame>=Math.min(100,200/Number(clock.speed)))sun.shadow.needsUpdate=true;
-    if(sun.shadow.autoUpdate||sun.shadow.needsUpdate)lastShadowFrame=now;
+    sun.shadow.autoUpdate=(orbit&&!clock.paused)||d<185||Boolean(solo||focus);
     renderer.render(scene,camera);$('status').hidden=true;
     scenePainted();
   }

@@ -15,6 +15,7 @@ test('the local viewer only allows its own browser origin to bind or access task
     assert.equal(r.status,403,path);
   }
   assert.equal((await fetch(base+'bind',{method:'POST'})).status,403);
+  assert.equal((await fetch(base+'assign',{method:'POST',headers:{Origin:new URL(base).origin}})).status,404);
   const reboundStatus=await new Promise((resolve,reject)=>{
     http.get(base+'presence',{headers:{Host:'example.test'}},res=>{
       res.resume();resolve(res.statusCode);

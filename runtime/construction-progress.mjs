@@ -1,17 +1,24 @@
-import {catalogue} from './construction-catalog.mjs';
+import {catalogue, eraPlanVersions, currentConstructionRules, legacyConstructionRules} from './construction-catalog.mjs';
 
 export const eraBudgets = Object.freeze({ancient:15, medieval:30, sailing:45, industrial:60, modern:75});
-const eraKeys = Object.keys(eraBudgets);
+const eraKeys = Object.keys(eraPlanVersions);
+
+function completedLines(tasks) {
+  const ordered = tasks.filter(t => Number.isFinite(t.completedAt))
+    .sort((a,b) => a.completedAt - b.completedAt || a.id.localeCompare(b.id));
+  const seen = new Set();
+  return ordered.filter(task => {
+    if (seen.has(task.id)) return false;
+    seen.add(task.id);
+    return true;
+  });
+}
 
 function timeline(tasks, timeZone) {
   const calendar = new Intl.DateTimeFormat('en-CA', {timeZone, year:'numeric', month:'2-digit', day:'2-digit'});
-  const days = new Map(), unique = new Set();
-  const ordered = tasks.filter(t => Number.isFinite(t.completedAt))
-    .sort((a,b) => a.completedAt - b.completedAt || a.id.localeCompare(b.id));
+  const days = new Map();
   const events = [];
-  for (const task of ordered) {
-    if (unique.has(task.id)) continue;
-    unique.add(task.id);
+  for (const task of tasks) {
     const day = calendar.format(task.completedAt);
     const n = (days.get(day) ?? 0) + 1;
     days.set(day, n);
@@ -35,7 +42,7 @@ function nextSites(lots, progress) {
   return [main,...adjacent.slice(0,2)];
 }
 
-function project(era, seed, manifest, events, start, running) {
+function projectLegacy(era, seed, manifest, events, start, running) {
   const goal = eraBudgets[era], max = manifest.length-1;
   const lots = manifest.map(lot => ({...lot, earned:0, taskIds:[]}));
   let budget=0, progress=0, cursor=start, completedAt=null;
@@ -74,18 +81,61 @@ function project(era, seed, manifest, events, start, running) {
   return {city:{seed,max,progress,budget,goal,completedAt,lots,sites},cursor};
 }
 
-export function projectEra(era, seed, lots, tasks, timeZone='UTC') {
-  return project(era,seed,lots,timeline(tasks,timeZone),0,tasks.some(t=>t.state==='running')).city;
+// Freeze the assignments made by the retired shared-credit scheduler. Only
+// subsequent, unassigned tasks participate in single-site construction.
+export function savedContributions(world) {
+  const baseline={};
+  for (const [era,city] of Object.entries(world?.eras ?? {})) {
+    const lots={};
+    for (const lot of city.lots) {
+      if(lot.taskIds.length || lot.builtAt!=null) lots[lot.id]={taskIds:lot.taskIds,builtAt:lot.builtAt};
+    }
+    baseline[era]={progress:city.progress,completedAt:city.completedAt,lots};
+  }
+  return baseline;
 }
 
-export function constructionWorld({seeds,timeZone,tasks,manifests}) {
-  const events = timeline(tasks,timeZone);
-  const running = tasks.some(t => t.state==='running' && !Number.isFinite(t.completedAt));
+function projectSequential(era, seed, manifest, tasks, start, running, baseline) {
+  const lots = manifest.map(lot => {
+    const prior=baseline?.lots[lot.id];
+    return {...lot,...prior,earned:prior?.taskIds.length ?? 0,taskIds:[...(prior?.taskIds ?? [])]};
+  });
+  const max = lots.length-1;
+  let cursor = start, progress = baseline?.progress ?? 0, completedAt = baseline?.completedAt ?? null;
+  while (cursor < tasks.length && progress < max) {
+    const task = tasks[cursor++], lot = lots[progress+1];
+    lot.taskIds.push(task.id);
+    lot.earned++;
+    if (lot.earned === lot.required) {
+      lot.builtAt = task.completedAt;
+      progress++;
+      if (progress === max) completedAt = lot.builtAt;
+    }
+  }
+  const next = lots[progress+1];
+  const sites = next && (next.earned || running) ? [next] : [];
+  return {city:{seed,max,progress,completedAt,lots,sites},cursor};
+}
+
+const hasPending = tasks => tasks.some(t => t.state==='running' && !Number.isFinite(t.completedAt));
+
+export function projectEra(era, seed, lots, tasks, timeZone='UTC', rules=currentConstructionRules) {
+  const completed = completedLines(tasks);
+  if (rules === legacyConstructionRules) return projectLegacy(era,seed,lots,timeline(completed,timeZone),0,tasks.some(t=>t.state==='running')).city;
+  return projectSequential(era,seed,lots,completed,0,hasPending(tasks)).city;
+}
+
+export function constructionWorld({seeds,timeZone,tasks,manifests,rules=currentConstructionRules,baseline}) {
+  const completed = completedLines(tasks), legacy = rules === legacyConstructionRules;
+  const assigned = new Set(Object.values(baseline ?? {}).flatMap(city=>Object.values(city.lots).flatMap(lot=>lot.taskIds)));
+  const events = legacy ? timeline(completed,timeZone) : completed.filter(task=>!assigned.has(task.id));
+  const project = legacy ? projectLegacy : projectSequential;
+  const running = hasPending(tasks);
   const eras = {};
   let cursor = 0, activeEra = eraKeys.at(-1), reached = true;
   for (const era of eraKeys) {
-    const seed = seeds[era], manifest = manifests?.[era] ?? catalogue(era,seed);
-    const {city,cursor:next} = project(era,seed,manifest,events,cursor,reached && running);
+    const seed = seeds[era], manifest = manifests?.[era] ?? catalogue(era,seed,undefined,rules);
+    const {city,cursor:next} = project(era,seed,manifest,events,cursor,reached && running,baseline?.[era]);
     eras[era] = city;
     cursor = next;
     if (reached && city.progress < city.max) {

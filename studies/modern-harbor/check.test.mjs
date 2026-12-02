@@ -86,7 +86,7 @@ test('city traffic queues, serves the stops and keeps circulating on both bridge
 
 import {railway,highway,airportRoad,gardenRoad,quayRoad,coastDrive,flightCycle,flightPose,intercityCycle,intercityDistance,stationDistance} from './regional-routes.js';
 import {surveyed,surveyFrame} from './survey.js';
-import {Mesh,Raycaster,Vector3} from 'three';
+import {DoubleSide,Mesh,MeshBasicMaterial,Raycaster,Vector3} from 'three';
 import {vehicleModel,bikeModel,ferryModel} from './mobile-models.js';
 import {roadNetwork,lanePosition,laneTurn,surveyBusStops} from './road-network.js';
 import {lanePoints,nearestOnStreet,onBlock,streetTypes,streetSample,surveyLine} from './borough-streets.js';
@@ -250,6 +250,47 @@ test('office and residential windows have recessed back panes and a solid return
 });
 
 import {CityMeshes} from './mesh.js';
+
+test('modern junctions, road markings and sidewalk corners have a single wearing surface at each stage',()=>{
+  const plan=surveyModern(2),streets=constructionStreets(plan),buckets=new Map();
+  const at=step=>{
+    if(!buckets.has(step))buckets.set(step,new CityMeshes());
+    return buckets.get(step);
+  };
+  const {block}=plan.lots[1];
+  paveStreets(streets,at,[block.x-block.w/2+2,block.z]);
+  const material=new MeshBasicMaterial({side:DoubleSide});
+  const regions=[
+    [-80.6,-92.92,4.5], // Junction shared with the first neighbourhood streets.
+    [-84.78,-58.49,3.8], // Roadside corners where two strips reach the same turn.
+    [124.95,181.10,3.6], // A zebra crossing intersects the former centre marking.
+    [17.185,-235.185,5], // An avenue meets the surveyed residential streets.
+  ];
+  const down=new Vector3(0,-1,0),ray=new Raycaster();
+  let exposed=0;
+  for(const [cx,cz,radius] of regions){
+    const nearby=[];
+    for(const [step,bucket] of buckets)for(const geometries of bucket.surfaces.values())for(const g of geometries){
+      g.computeBoundingBox();
+      const {min,max}=g.boundingBox;
+      if(min.x<=cx+radius&&max.x>=cx-radius&&min.z<=cz+radius&&max.z>=cz-radius)nearby.push({mesh:new Mesh(g,material),step});
+    }
+    for(const stage of [85,197,317,plan.lots.length-1]){
+      const surfaces=nearby.filter(p=>p.step<=stage).map(p=>p.mesh);
+      for(let z=cz-radius+.072;z<cz+radius;z+=.217)for(let x=cx-radius+.053;x<cx+radius;x+=.173){
+        ray.set(new Vector3(x,4,z),down);
+        const hits=ray.intersectObjects(surfaces,false).filter(h=>h.face.normal.y>.96);
+        if(!hits.length)continue;
+        exposed++;
+        if(hits.length>=2)assert.ok(hits[0].point.y-hits[1].point.y>.012,`stage ${stage} layered road at ${x}, ${z}`);
+      }
+    }
+  }
+  assert.ok(exposed>1000);
+  for(const bucket of buckets.values())for(const geometries of bucket.surfaces.values())for(const g of geometries)g.dispose();
+  material.dispose();
+});
+
 import {neighborhoods,approachDistrict} from './districts.js';
 import {roadClearance} from './street-clearance.js';
 
@@ -311,7 +352,7 @@ import {landmarkDesigns} from './city-landmark-plan.js';
 import {cityLandmark,landmarkBridge} from './city-landmark-models.js';
 import {towerNames} from './metropolitan-districts.js';
 import {modernFamily,surveyModern} from './modern-plan.js';
-import {constructionStreets} from './construction-streets.js';
+import {constructionStreets,paveStreets} from './construction-streets.js';
 
 test('modern seeds reserve dry parcels and open the road to each facility within its own construction step',()=>{
   const busStops=streetTraffic().busStops,counts=[],families=new Set(),towerKits=new Set(),foundTowers=new Set();

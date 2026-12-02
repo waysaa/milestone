@@ -5,12 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {catalogue,eraPlanVersions} from '../runtime/construction-catalog.mjs';
+import {catalogue,eraPlanVersions,legacyConstructionRules} from '../runtime/construction-catalog.mjs';
 import {constructionWorld} from '../runtime/construction-progress.mjs';
 import {discover} from '../runtime/construction-discovery.mjs';
 import {createConstructionService} from '../runtime/construction-service.mjs';
 import {surveyIndustry,industrialConstruction} from '../studies/ironworks/industrial-plan.js';
-import {taskLines,turnKey} from '../runtime/construction-tasks.mjs';
+import {constructionTasks,turnKey} from '../runtime/construction-tasks.mjs';
 
 const now = 1795751111234;
 const sec = Math.floor(now/1000);
@@ -25,7 +25,7 @@ test('published blueprints keep their addresses and costs apart from surveyed ra
     modern:'a1cc91af25d7bab7a41c688534705f379f6b3698a00b40a4b9ad13b6c1c1969b',
   };
   for(const [era,hash] of Object.entries(expected)){
-    const addresses=catalogue(era,137,1).map(lot=>[lot.id,lot.name,lot.kind,lot.x??null,lot.z??null,lot.required]);
+    const addresses=catalogue(era,137,1,legacyConstructionRules).map(lot=>[lot.id,lot.name,lot.kind,lot.x??null,lot.z??null,lot.required]);
     if(era==='industrial'){
       const plan=surveyIndustry(137,1),lots=new Map(industrialConstruction(plan).lots.map(l=>[l.id,l]));
       for(const entry of addresses){
@@ -44,13 +44,13 @@ test('upgrade keeps the active port and its contributions, and replans only unto
   const dir=mkdtempSync(join(tmpdir(),'town-blueprints-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const seeds=Object.fromEntries(Object.keys(eraPlanVersions).map(era=>[era,137]));
-  const manifests=Object.fromEntries(Object.keys(seeds).map(era=>[era,catalogue(era,137,1)]));
+  const manifests=Object.fromEntries(Object.keys(seeds).map(era=>[era,catalogue(era,137,1,legacyConstructionRules)]));
   const roots=Array.from({length:28},(_,i)=>({
     id:'r'+i,sessionId:'chat'+i,project:'test',requestText:'独立任务 '+i,
     startedAt:Date.UTC(2026,0,1+i,7),completedAt:Date.UTC(2026,0,1+i,9),
   }));
   const assignments=Object.fromEntries(roots.map(row=>[row.id,row.id]));
-  const world=constructionWorld({seeds,timeZone:'UTC',tasks:taskLines(roots,assignments),manifests});
+  const world=constructionWorld({seeds,timeZone:'UTC',tasks:constructionTasks(roots),manifests,rules:legacyConstructionRules});
   assert.equal(world.activeEra,'sailing');
   assert.ok(world.eras.sailing.lots.some(lot=>lot.taskIds.length));
   const db=new DatabaseSync(join(dir,'construction.sqlite'));
@@ -66,7 +66,15 @@ test('upgrade keeps the active port and its contributions, and replans only unto
   try {
     snapshot=await svc.snapshot();
     assert.deepEqual(snapshot.planVersions,{...eraPlanVersions,medieval:1,sailing:1});
-    for(const era of ['ancient','medieval','sailing'])assert.deepEqual(snapshot.world.eras[era],JSON.parse(JSON.stringify(world.eras[era])));
+    for(const era of ['ancient','medieval','sailing']){
+      const prior=world.eras[era],next=snapshot.world.eras[era];
+      assert.equal(next.progress,prior.progress);
+      for(const [i,lot] of next.lots.entries()){
+        assert.deepEqual(lot.taskIds,prior.lots[i].taskIds);
+        assert.equal(lot.builtAt,prior.lots[i].builtAt);
+        assert.equal(lot.required,i<=prior.progress?prior.lots[i].required:Math.max(3,prior.lots[i].required));
+      }
+    }
     for(const era of ['industrial','modern']){
       assert.deepEqual(snapshot.world.eras[era].lots.map(l=>l.id),catalogue(era,137,eraPlanVersions[era]).map(l=>l.id));
     }
@@ -143,7 +151,7 @@ test('confirmed missing or interrupted open requests retire independently, and p
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test('durable settlement without a browser, restart, deduplication, authorised corrections and local API access',async ()=>{
+test('durable settlement without a browser, restart, deduplication, read-only task associations and local API access',async ()=>{
   const dir = mkdtempSync(join(tmpdir(),'era-service-'));
   const events=['实现登录页面','另做订单导出'].map((text,i)=>({id:'root'+i,sessionId:'sid',project:'time',requestText:text,startedAt:now+i,completedAt:now+100+i}));
   let batch=events;
@@ -153,9 +161,9 @@ test('durable settlement without a browser, restart, deduplication, authorised c
     await svc.start(); await svc.scan();
     const db = new DatabaseSync(join(dir,'construction.sqlite'),{readOnly:true});
     const read = key=>JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key).value);
-    assert.equal(read('world').eras.ancient.progress>0,true,'settled on disk before first viewer request');
+    assert.equal(read('world').eras.ancient.sites[0].earned,2,'settled on disk before first viewer request');
     const layouts=read('manifests'),seeds=read('seeds'),revision=read('revision');
-    assert.deepEqual(read('assignments'),{root0:'root0',root1:'root1'});
+    assert.equal(read('taskUnit'),'turn');
     assert.equal(layouts.ancient.length,200); assert.equal(layouts.medieval.length,300);
     await svc.scan();assert.equal(read('revision'),revision);
     const originalWorld=read('world');
@@ -187,10 +195,145 @@ test('durable settlement without a browser, restart, deduplication, authorised c
     assert.deepEqual(snapshot.seeds,seeds);assert.equal(snapshot.boundAt,now);
     assert.equal(snapshot.tasks.length,2);assert.deepEqual(read('manifests'),layouts);
     assert.deepEqual(await (await fetch(base+'state?since='+snapshot.revision,{headers})).json(),{revision:snapshot.revision});
-    const corrected=await (await fetch(base+'assign',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({turnId:'root1',taskId:'root0'})})).json();
-    assert.equal(corrected.tasks.length,1);assert.deepEqual(read('world'),corrected.world);
-    assert.equal(corrected.world.eras.ancient.progress,0,'one verified source alone cannot finish the first home');
+    assert.equal((await fetch(base+'assign',{method:'POST',headers})).status,404);
+    assert.deepEqual(read('world'),originalWorld);
     assert.equal((await fetch(base+'debug/grow',{method:'POST',headers})).status,404);
     db.close();
   }finally{await svc.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('opening a grouped save credits every completed turn once, even without a new scan',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'town-turns-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const rows=Array.from({length:6},(_,i)=>({id:'r'+i,sessionId:'chat',project:'time',
+    requestText:'继续修改',startedAt:now+i,completedAt:i<5 ? now+10+i : null}));
+  const options={dataDir:dir,now:()=>now,discovery:{close(){},async scan(){return rows;}}};
+  let service=createConstructionService(options);
+  await service.scan();
+  const expected=await service.snapshot();
+  await service.close();
+  const db=new DatabaseSync(join(dir,'construction.sqlite'));
+  const write=db.prepare('INSERT OR REPLACE INTO settings VALUES(?,?)');
+  const manifests=JSON.parse(db.prepare("SELECT value FROM settings WHERE key='manifests'").get().value);
+  const grouped=constructionWorld({...expected,manifests,tasks:[expected.tasks[0]]});
+  db.exec("DELETE FROM settings WHERE key='taskUnit'");
+  write.run('assignments',JSON.stringify(Object.fromEntries(rows.map(r=>[r.id,'r0']))));
+  write.run('world',JSON.stringify(grouped));
+  db.close();
+  for(let attempt=0;attempt<2;attempt++) {
+    service=createConstructionService(options);
+    try {
+      const migrated=await service.snapshot();
+      assert.equal(migrated.revision,expected.revision+1);
+      assert.deepEqual(migrated.tasks,expected.tasks);
+      assert.deepEqual(migrated.world,expected.world);
+      assert.deepEqual(migrated.world.eras.ancient.lots[1].taskIds,['r0','r1','r2','r3','r4']);
+    } finally {await service.close();}
+  }
+});
+
+test('explicit restart resets the five eras and rejects results from the old collection pass',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'town-restart-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  let at=now, rows=[{id:'one',sessionId:'sid',project:'town',requestText:'本地启动',startedAt:now,completedAt:now+100}];
+  let pending, release;
+  const discovery={close(){},scan(){return pending??Promise.resolve(rows);}};
+  const options={dataDir:dir,port:0,discovery,now:()=>at,interval:60000};
+  let service=createConstructionService(options);
+  try {
+    await service.start();await service.scan();
+    const before=await service.snapshot();
+    assert.deepEqual(before.world.eras.ancient.sites[0].taskIds,['one']);
+    const url='http://127.0.0.1:'+service.server.address().port+'/api/construction/restart';
+    const send=(expected,extra={})=>fetch(url,{method:'POST',
+      headers:{Authorization:'Bearer '+service.token,'X-Town-Restart':String(expected),...extra}});
+    assert.equal((await send(now,{Origin:'http://localhost:5173'})).status,403);
+    assert.equal((await send(now-1)).status,409);
+    at+=2000;
+    pending=new Promise(resolve=>{release=resolve;});
+    const oldScan=service.scan();
+    try {
+      const response=await send(now);
+      assert.equal(response.status,200);
+      assert.equal((await response.json()).boundAt,at);
+    } finally { release(rows); }
+    await oldScan;pending=null;
+    assert.equal((await send(now)).status,409);
+    const reset=await service.snapshot();
+    assert.equal(reset.rules,2);
+    assert.equal(reset.resetAt,at);
+    assert.equal(reset.world.activeEra,'ancient');
+    assert.deepEqual(reset.tasks,[]);
+    for(const [era,town] of Object.entries(reset.world.eras)){
+      assert.equal(town.progress,0);assert.deepEqual(town.sites,[]);assert.notEqual(town.seed,before.seeds[era]);
+    }
+    await service.close();
+    service=createConstructionService(options);
+    await service.scan();
+    assert.deepEqual((await service.snapshot()).world,reset.world);
+    assert.deepEqual((await service.snapshot()).tasks,[]);
+    rows=[...rows,{...rows[0],id:'two',startedAt:at+1,completedAt:at+2}];
+    await service.scan();
+    const after=await service.snapshot();
+    assert.deepEqual(after.tasks.map(task=>task.id),['two']);
+    assert.deepEqual(after.world.eras.ancient.sites[0].taskIds,['two']);
+  } finally {await service.close();}
+});
+
+test('a calendar survives service restart and rejects stale tabs, superseded seeds and unordered saves',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'calendar-store-'));
+  t.after(()=>rmSync(dataDir,{recursive:true,force:true}));
+  const options={dataDir,port:0,discovery:{close(){},async scan(){return [];}}};
+  let svc=createConstructionService(options);
+  try{
+    await svc.start();await svc.scan();
+    const {boundAt,seeds,revision}=await svc.snapshot();
+    const clock={time:799,env:800,offset:0,dayOffset:120,paused:true,season:'auto',weather:'auto',speed:'2',climateSpeed:'2'};
+    const first={era:'ancient',seed:seeds.ancient,boundAt,base:null,writer:'12345678-1234-4321-abcd-123456789abc',sequence:1,clock};
+    const save=async packet=>{
+      const url='http://127.0.0.1:'+svc.server.address().port+'/api/construction/clock';
+      return fetch(url,{method:'POST',headers:{Authorization:'Bearer '+svc.token},body:JSON.stringify(packet)});
+    };
+    const one=await (await save(first)).json();
+    const latest={...first,sequence:3,clock:{...clock,env:1400}};
+    const three=await (await save(latest)).json();
+    assert.equal(three.record.clock.env,1400);
+    assert.deepEqual(await (await save({...first,sequence:2})).json(),three);
+    const other={...first,base:one.record.version,writer:'12345678-1234-4321-abcd-987654321abc'};
+    assert.equal((await save(other)).status,409);
+    assert.equal((await save({...other,base:three.record.version,seed:first.seed+1})).status,409);
+    assert.equal((await save({...latest,clock:{...clock,env:-1}})).status,400);
+    assert.equal((await svc.snapshot()).revision,revision);
+    await svc.close();svc=createConstructionService(options);
+    assert.deepEqual((await svc.snapshot()).clocks,{ancient:three.record});
+  }finally{await svc.close();}
+});
+
+test('unfinished legacy lots retain their original contribution and require three distinct tasks',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'legacy-three-'));
+  t.after(()=>rmSync(dataDir,{recursive:true,force:true}));
+  const seeds=Object.fromEntries(Object.keys(eraPlanVersions).map(era=>[era,4]));
+  const manifests=Object.fromEntries(Object.entries(seeds).map(([era,seed])=>[era,catalogue(era,seed,1,legacyConstructionRules)]));
+  const rows=Array.from({length:3},(_,i)=>({id:'r'+i,sessionId:'one-chat',requestText:'施工 '+i,startedAt:now+i,completedAt:now+10+i}));
+  const world=constructionWorld({seeds,manifests,timeZone:'UTC',rules:legacyConstructionRules,tasks:rows.slice(0,1)});
+  const db=new DatabaseSync(join(dataDir,'construction.sqlite'));
+  db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE roots(id TEXT PRIMARY KEY,body TEXT NOT NULL)');
+  for(const [k,v] of Object.entries({boundAt:now,timeZone:'UTC',revision:1,taskUnit:'turn',world,seeds,manifests,constructionRules:legacyConstructionRules})){
+    db.prepare('INSERT INTO settings VALUES (?,?)').run(k,JSON.stringify(v));
+  }
+  db.prepare('INSERT INTO roots VALUES (?,?)').run(rows[0].id,JSON.stringify(rows[0]));db.close();
+  let batch=[rows[1]];
+  const options={dataDir,discovery:{close(){},async scan(){return batch;}}};
+  let svc=createConstructionService(options);
+  try{
+    let city=(await svc.snapshot()).world.eras.ancient;
+    assert.equal(city.lots[1].required,3);
+    assert.deepEqual(city.lots[1].taskIds,['r0']);
+    await svc.scan();city=(await svc.snapshot()).world.eras.ancient;
+    assert.equal(city.progress,0);assert.deepEqual(city.lots[1].taskIds,['r0','r1']);
+    await svc.close();svc=createConstructionService(options);
+    batch=rows;await svc.scan();city=(await svc.snapshot()).world.eras.ancient;
+    assert.equal(city.progress,1);assert.deepEqual(city.lots[1].taskIds,['r0','r1','r2']);
+    assert.deepEqual(city.lots.slice(2).map(lot=>lot.taskIds),world.eras.ancient.lots.slice(2).map(lot=>lot.taskIds));
+  }finally{await svc.close();}
 });

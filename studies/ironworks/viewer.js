@@ -128,7 +128,7 @@ async function start() {
   const run=operate(model,running,plan.rail,plan);
   const town=borough(model,world,plan,construction),studio=makeStudio(scene.environment);
   const civilWorks=new T.Group();world.add(civilWorks);
-  const landscape=fitValley(model,plan,construction),terminals=terminalWorks(civilWorks,plan,construction,paints);
+  const landscape=fitValley(model,plan,construction),terminals=terminalWorks(civilWorks,plan,construction,paints,model);
   const dog=(await new GLTFLoader().loadAsync(dogUrl)).scene,founder=town.assets.get('mechanic').template.clone(true);
   const firstHome=Math.min(...[...town.assets.values()].filter(a=>a.item.group==='住宅').flatMap(a=>a.locations.map(p=>p.stage)));
   const [dogX,dogY]=plan.camp??plan.map(-7,-4),founderX=dogX-1.25,founderY=dogY-.4;
@@ -183,7 +183,7 @@ async function start() {
     views.push({key:'transfer',name:'跟随厂际货运电车',note:plan.rail.cargoName+'随专线在三道工序间交接',at:[0,2,0],offset:[12,7,18],span:17});
   }
   let time=0,preset=views.find(v=>v.key==='valley'),clockPrevious,lastShadow=-1,selection=null,solo=false,light=0;
-  let goal=null,followBearing=null,lastSim=-1,lastHour=-1,lastLight=-1;
+  let goal=null,followBearing=null,lastSim=-1,lastHour=-1,lastLight=-1,lastCloud=-1;
   const at=new T.Vector3(),eye=new T.Vector3(),delta=new T.Vector3(),track=new T.Vector3(),prior=new T.Vector3();
   for(const [i,y] of plan.estates.entries())views.push({key:'mill-'+(i+1),name:y.name,note:y.name+' · 临街作业场',
     at:[y.center[0],4,-y.center[1]],offset:[15,22,34],span:66});
@@ -280,7 +280,7 @@ async function start() {
     target(prior);
     controls.update();
   }
-  function describe(p){
+  function describe(p,present=inspectObject){
     const item=p.asset.item,line=region.lines.find(l=>l.key===p.pose?.line);
     const subjects=p.parts.map(part=>({
       node:part.node,
@@ -292,7 +292,7 @@ async function start() {
     }));
     const step=construction.stage.get(item.key+'/'+p.index);
     subjects.push(...terminals.movingParts(step));
-    inspectObject({name:item.name,seed,step,
+    present({name:item.name,seed,step,
       area:line?.name??item.wards?.[p.index]??item.ward,kind:item.group,note:p.activity??item.detail,readActivity:p.routine?()=>p.activity:undefined},subjects,{readFrame:out=>out.multiplyMatrices(world.matrixWorld,p.matrix),nativeFollow:()=>selection===p&&!!item.service});
   }
   function focus(p,isolated,instant=false){
@@ -358,9 +358,9 @@ async function start() {
       span:Math.max(5,span*1.55),radius:bounds?.radius},true);
     if(inspect){if(site)inspectSite(site,seed);else describeCivil(index);}
   }
-  function describeCivil(index){
+  function describeCivil(index,present=inspectObject){
     const lot=construction.lots[index];if(!lot)return;
-    if(index===0){inspectObject({name:lot.name,seed,step:index,kind:'同行动物'},dog);return;}
+    if(index===0){present({name:lot.name,seed,step:index,kind:'同行动物'},dog);return;}
     const parts=[],geometries=[];
     for(const parent of [model,civilWorks])parent.traverseVisible(node=>{
       if(node.userData.civilStep===index){parts.push(node);return;}
@@ -370,15 +370,15 @@ async function start() {
       const mesh=new T.Mesh(geometry,node.material);mesh.matrixAutoUpdate=false;mesh.matrix.copy(node.matrixWorld);
       parts.push(mesh);geometries.push(geometry);
     });
-    inspectObject({name:lot.name,seed,step:index,kind:'基础设施'},parts,{dispose:()=>geometries.forEach(g=>g.dispose())});
+    present({name:lot.name,seed,step:index,kind:'基础设施'},parts,{dispose:()=>geometries.forEach(g=>g.dispose())});
   }
   let manualTarget=false;
   connectInspector({scene,camera,controls,stopTracking(){
     goal=null;selection=null;followBearing=null;manualTarget=true;marker.visible=false;
-  }},()=>{sites.mark(null);marker.visible=false;},index=>{
+  }},()=>{sites.mark(null);marker.visible=false;},(index,present)=>{
     const [key,n]=construction.lots[index].id.split('/'),p=town.assets.get(key)?.locations[n];
-    if(p)describe(p);else describeCivil(index);
-  });
+    if(p)describe(p,present);else describeCivil(index,present);
+  },sites);
   const pickTargets=[...town.targets,dog,founder,model,civilWorks,running];
   function pickObject(caster){
     const hits=caster.intersectObjects(pickTargets,true);
@@ -416,7 +416,8 @@ async function start() {
     clearObject();
   });
   const foliage=['leaf','scrub','grass'].map(name=>paints.get(name)).filter(Boolean).map(mat=>[mat,mat.color.clone()]);
-  let cloudCover=0,rainfall=0,foggy=false;
+  let cloudCover=0,rainfall=0,foggy=false,foliageSeason;
+  const tint=new T.Color(),cloudTint=new T.Color();
   const sunOffset=new T.Vector3(),shadowOffset=new T.Vector3(),previousFocus=new T.Vector3();
   const groves=plan.items.find(item=>item.key==='tree').places.map(([x,y,z])=>{
     const [u,v]=plan.map(x,y);return [u,z,-v];
@@ -424,20 +425,21 @@ async function start() {
   const insects=fireflies(world,groves,seed);
   const climate=outdoorClimate(scene,null,({hour,altitude,season,cloud,dusk,night,rainfall:rain,foggy:mist})=>{
     cloudCover=cloud;rainfall=rain;foggy=mist;light=dusk+night;switches(light);
-    sun.color.set(0xffe0b7).lerp(new T.Color(0xffae76),dusk).lerp(new T.Color(0xb5cbf0),night);
+    sun.color.set(0xffe0b7).lerp(tint.setHex(0xffae76),dusk).lerp(tint.setHex(0xb5cbf0),night);
     sun.intensity=(2.42-.45*dusk-1.28*night)*(1-cloud*.74);
     hemi.intensity=(1.12-.12*dusk-.35*night)*(1-cloud*.15);
-    hemi.color.set(0xd4e3f2).lerp(new T.Color(0x94adc9),night);
-    scene.fog.color.set(0x9dafb4).lerp(new T.Color(0xb89684),dusk).lerp(new T.Color(0x354759),night)
-      .lerp(new T.Color(night>.5?0x404a54:0x9da9ae),cloud*.72);
+    hemi.color.set(0xd4e3f2).lerp(tint.setHex(0x94adc9),night);
+    scene.fog.color.set(0x9dafb4).lerp(tint.setHex(0xb89684),dusk).lerp(tint.setHex(0x354759),night)
+      .lerp(cloudTint.setHex(0x9da9ae).lerp(tint.setHex(0x404a54),night),cloud*.72);
     scene.environmentIntensity=.57-.10*dusk-.24*night;
     if(paints.has('lit'))paints.get('lit').emissiveIntensity=.15+.72*dusk+1.13*night;
     if(paints.has('glass'))paints.get('glass').emissive.set(0x422b11).multiplyScalar(light*.5);
-    const tint=new T.Color(['#fff1cd','#e2f3d8','#f5b276','#eabd85'][season]);
-    for(const [mat,base] of foliage)mat.color.copy(base).multiply(tint);
+    if(foliageSeason!==season){
+      foliageSeason=season;tint.set(['#fff1cd','#e2f3d8','#f5b276','#eabd85'][season]);
+      for(const [mat,base] of foliage)mat.color.copy(base).multiply(tint);
+    }
     sunOffset.set(-74*Math.cos((hour-6)*Math.PI/12),29+70*Math.max(0,altitude),35);
     sun.position.copy(sun.target.position).addScaledVector(sunOffset,4.6);renderer.shadowMap.needsUpdate=true;
-    environment(time,light,cloud,rainfall,foggy);
   },visit?.clock,insects);
   controls.addEventListener('start',()=>{goal=null;followBearing=null;});
   controls.addEventListener('end',()=>{
@@ -456,7 +458,7 @@ async function start() {
   let drag=climate.state.dragMode;setReviewDragMode(controls,drag);
   syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,climate:climate.controls(!solo)}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
-    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,
+    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,jump:climate.jump,
     zoom(closer){magnify(closer?.78:1/.78);}
   });
   new ResizeObserver(layout).observe(canvas);
@@ -487,8 +489,7 @@ async function start() {
     location.assign(url);
   }
   syncMenu=connectSceneMenu(()=>({
-    views:views.map(p=>[p.key,p.name,!viewBuilt(p)]),view:selection?'':preset.key,time:!solo,
-    actions:[['network','河谷线路图'],['guide','城镇图鉴']],
+    views:views.map(p=>[p.key,p.name,!viewBuilt(p)]),view:selection?'':preset.key,
     build:{seed,seeds,step,settledStep:presented,milestones,max:full,progress,land:plan.name+' · '+plan.river.name,event:step?construction.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&params.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='workState'&&Number(value?.seed)===seed){
@@ -501,9 +502,7 @@ async function start() {
       locateWork(presented,false);
     }
     if(action==='view')choose(views.find(p=>p.key===value));
-    if(action==='hour')climate.jump(value);
-    if(action==='network')network.setOpen($('network').hidden);
-    if(action==='guide')catalog.toggle();
+    if(typeof __TOWN_PRODUCTION__ !== 'undefined')return;
     if(action==='step'||action==='stage')showStage(Number(value));
     if(action==='milestone'){
       network.setOpen(false);if(!$('guide').hidden)catalog.toggle();showStage(Number(value));
@@ -540,8 +539,8 @@ async function start() {
     founder.position.y=founderHeight+(resting?.20:0);
     if(time!==lastSim){landscape.animate(time);terminals.animate(time,physical);if(running.visible)run(time,physical>=construction.stage.get('mineral-bridge'),physical>=construction.stage.get('passenger/0'));}
     if(time!==lastSim||hour!==lastHour)town.update(time,hour,climate.state.offset);
-    if(time!==lastSim||light!==lastLight)environment(time,light,cloudCover,rainfall,foggy);
-    lastSim=time;lastHour=hour;lastLight=light;
+    if(time!==lastSim||light!==lastLight||lastCloud!==cloudCover)environment(time,light,cloudCover,rainfall,foggy);
+    lastSim=time;lastHour=hour;lastLight=light;lastCloud=cloudCover;
     if(goal) {
       framing();
       const alpha=1-Math.exp(-dt*7.2);

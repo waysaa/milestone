@@ -29,8 +29,14 @@ function surface(name,claim){
     }
   }
   function quad(a,b,c,d,color,shade=1){
-    if(!claim){triangle(a,b,c,color,shade);triangle(a,c,d,color,shade);return;}
-    for(const poly of claim([a,b,c,d]))for(let i=1;i+1<poly.length;i++)triangle(poly[0],poly[i],poly[i+1],color,shade);
+    triangle(a,b,c,color,shade);triangle(a,c,d,color,shade);
+  }
+  function paving(points,color,shade=1){
+    for(let i=1;i+1<points.length;i++){
+      for(const poly of claim([points[0],points[i],points[i+1]])){
+        for(let j=1;j+1<poly.length;j++)triangle(poly[0],poly[j],poly[j+1],color,shade);
+      }
+    }
   }
   function mesh(){
     const geo=new T.BufferGeometry();
@@ -41,12 +47,12 @@ function surface(name,claim){
     part.name=name;part.receiveShadow=true;part.visible=false;part.userData.groundPaving=true;
     return part;
   }
-  return {quad,triangle,mesh};
+  return {quad,paving,mesh};
 }
 
 const yardColors={shipyard:0xb29c79,exchange:0xc4b299,fleet:0xaeb1a1,supply:0xbda786};
-function buildLanding(edge,side,from,to,t,station,height,claim){
-  const route=surface('港口货运通路',claim),yard=surface(station.name+'岸场');
+function buildLanding(edge,side,from,to,t,station,height,claim,route){
+  const ground=surface(route?'港口货运通路':station.name+'岸场',claim);
   const material=yardColors[station.kind];
   function section(at){
     const [x,z]=edge(at),a=edge(Math.max(0,at-.5)),b=edge(at+.5);
@@ -71,23 +77,18 @@ function buildLanding(edge,side,from,to,t,station,height,claim){
     const lo=knots[i-1],hi=knots[i];
     if(hi-lo<.001)continue;
     const l=section(lo),r=section(hi),inYard=lo>=start-.001&&hi<=end+.001;
-    const strip=(target,da,db,col,shade=1)=>{
-      const face=[l(da),r(da),r(db),l(db)];
-      if(target===route)route.quad(...face,col,shade);
-      else for(const poly of claim(face))for(let j=1;j+1<poly.length;j++)yard.triangle(poly[0],poly[j],poly[j+1],col,shade);
-    };
-    strip(route,2.8,5.6,0xb4a487);
+    const strip=(da,db,col,shade=1)=>ground.paving([l(da),r(da),r(db),l(db)],col,shade);
+    if(route){strip(2.8,5.6,0xb4a487);continue;}
     if(!inYard)continue;
     const shade=.98+.025*Math.sin(i*2.5+station.index);
     const edgeL=l(-.85),edgeR=r(-.85),lowL=[edgeL[0],-.72,edgeL[2]],lowR=[edgeR[0],-.72,edgeR[2]];
-    yard.quad(lowL,lowR,edgeR,edgeL,0x928876,shade*.92);
-    strip(yard,-.85,-.18,0xd0c1a6,shade);
-    strip(yard,-.18,2.8,0xc4b598);
-    strip(yard,5.6,6.5,material);
-    // Horizontal cap over the tidal masonry and individually jointed stone quoins.
-    yard.quad(l(-.9,-.22),r(-.9,-.22),r(-.9,-.11),l(-.9,-.11),0xc1b198,shade);
+    ground.quad(lowL,lowR,edgeR,edgeL,0x928876,shade*.92);
+    strip(-.85,-.18,0xd0c1a6,shade);
+    strip(-.18,2.8,0xc4b598);
+    strip(5.6,6.5,material);
+    ground.quad(l(-.9,-.22),r(-.9,-.22),r(-.9,-.11),l(-.9,-.11),0xc1b198,shade);
   }
-  return {route:route.mesh(),yard:yard.mesh(),deck:station.deck.id};
+  return ground.mesh();
 }
 
 function cartRoad(points,ground,claim){
@@ -102,15 +103,15 @@ function cartRoad(points,ground,claim){
   });
   for(let i=1;i<crossSection.length;i++)for(let j=1;j<crossSection[i].length;j++){
     const a=crossSection[i-1],b=crossSection[i];
-    road.quad(a[j-1],b[j-1],b[j],a[j],j===2||j===4?0xa89576:0xc2b193);
+    road.paving([a[j-1],b[j-1],b[j],a[j]],j===2||j===4?0xa89576:0xc2b193);
   }
   return road.mesh();
 }
 
 // Solid, level pads have masonry sides on the downhill edge. Broad sheets
 // draped across hilly ground left grass poking through the loading courts.
-function foundation(row,ground){
-  const pad=surface(row.name+'基座'),[x,,z]=row.position,[w,,d]=row.size;
+function foundation(row,ground,claim){
+  const pad=surface(row.name+'基座',claim),[x,,z]=row.position,[w,,d]=row.size;
   const a=row.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
   const point=(u,v)=>[x+u*c+v*s,z-u*s+v*c];
   const halfW=w/2+.7,halfD=d/2+.8,cut=Math.min(1.0,halfW*.23,halfD*.23);
@@ -128,7 +129,7 @@ function foundation(row,ground){
     const lowA=[ax,Math.max(-.6,ground(ax,az)-.16),az],lowB=[bx,Math.max(-.6,ground(bx,bz)-.16),bz];
     const a=[ax,top,az],b=[bx,top,bz],center=[x,top,z];
     pad.quad(lowA,lowB,b,a,0x91816c,i%3===0?.94:1);
-    pad.triangle(center,a,b,0xc6b79b);
+    pad.paving([center,a,b],0xc6b79b);
   }
   return {mesh:pad.mesh(),top,id:row.id};
 }
@@ -149,14 +150,32 @@ export function dressWaterfrontLand(model,data,steps=new Map()){
   }
   for(const e of data.terminals.estates??[])for(const p of e.road)patches.push([...p,5]);
   const terrain=groundSurvey(['Mainland','Tidal_foreground'].map(name=>model.getObjectByName(name)?.geometry),patches);
-  const levels=new Map(),pads=grounds.map(row=>{
-    const p=foundation(row,terrain);model.add(p.mesh);levels.set(row.position[0]+','+row.position[2],p.top);
-    return p;
-  });
-  const roads=[],claim=pavingCoverage();
+  const levels=new Map(),pads=[],roads=[],jobs=[],claim=pavingCoverage(.20);
+  const opens=id=>steps.get(id)??Infinity;
   function road(points,serves){
-    roads.push({points,serves,opens:Math.min(...serves.map(id=>steps.get(id)??Infinity))});
+    const lane={serves};roads.push(lane);
+    jobs.push({step:Math.min(...serves.map(opens)),draw(){
+      lane.mesh=cartRoad(points,terrain,claim);model.add(lane.mesh);
+    }});
   }
+  const sites=sides.map((line,side)=>{
+    const segments=new Array(line.length);
+    let routeOpen=Infinity;
+    for(let i=line.length-1;i>=0;i--){
+      const {t,station}=line[i],deck=station.deck.id,step=opens(deck);
+      const start=i?(t+line[i-1].t)/2:0,end=i+1<line.length?(t+line[i+1].t)/2:t+11.5;
+      const segment=segments[i]={deck};
+      routeOpen=Math.min(routeOpen,step);
+      const edge=data.shore.outside[side];
+      for(const [name,stage] of [['route',routeOpen],['yard',step]]){
+        jobs.push({step:stage,draw(){
+          segment[name]=buildLanding(edge,side,start,end,t,station,terrain,claim,name==='route');
+          model.add(segment[name]);
+        }});
+      }
+    }
+    return segments;
+  });
   for(const e of data.terminals.estates??[])road(e.road,e.parcels.map(row=>row.id));
   for(const side of sides)for(const {station} of side){
     const tenants=data.terminals.waterfronts.flatMap(f=>f.stations).filter(s=>s.coastalRoot===station);
@@ -165,18 +184,13 @@ export function dressWaterfrontLand(model,data,steps=new Map()){
     const points=Array.from({length:Math.ceil(maxDepth/1.4)+1},(_,i)=>station.at(0,-station.reach-4.4-i*1.4));
     road(points,warehouses.map(r=>r.id));
   }
-  const sites=sides.map((landings,side)=>landings.map(({t,station},i)=>{
-    const start=i?(t+landings[i-1].t)/2:0;
-    const end=i+1<landings.length?(t+landings[i+1].t)/2:t+11.5;
-    const segment=buildLanding(data.shore.outside[side],side,start,end,t,station,terrain,claim);
-    model.add(segment.route,segment.yard);
-    return segment;
-  }));
-  // Warehouses require their quay. At an overlap the first commissioned
-  // street owns the paving through all later stages and when rewinding.
-  for(const road of roads.sort((a,b)=>a.opens-b.opens)){
-    road.mesh=cartRoad(road.points,terrain,claim);model.add(road.mesh);
-  }
+  for(const row of grounds)jobs.push({step:opens(row.id),draw(){
+    const pad=foundation(row,terrain,claim);
+    pads.push(pad);model.add(pad.mesh);levels.set(row.position[0]+','+row.position[2],pad.top);
+  }});
+  // Assign shared ground to the first visible road, yard or foundation.
+  // Later projects can extend it without laying a second wearing surface.
+  for(const job of jobs.sort((a,b)=>a.step-b.step))job.draw();
   return {
     height:(x,z)=>levels.get(x+','+z)??Math.max(1.38,terrain(x,z)+.105),
     update(visible){

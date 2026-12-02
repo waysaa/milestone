@@ -105,7 +105,7 @@ export function streetlights(mesh,scene,inlet=null,growth=null){
   });
   scene.add(heads,lights);
   heads.computeBoundingSphere();lights.computeBoundingSphere();
-  const setDusk=dusk=>{lensMat.emissiveIntensity=dusk?2.4:0;lights.visible=dusk;glow.uniforms.intensity.value=dusk?.27:0;};
+  const setDusk=dusk=>{lensMat.emissiveIntensity=2.4*dusk;lights.visible=dusk>0;glow.uniforms.intensity.value=.27*dusk;};
   setDusk.stage=value=>{heads.count=lights.count=fixtures.filter(f=>f.step<=value).length;};
   return setDusk;
 }

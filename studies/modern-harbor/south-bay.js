@@ -63,7 +63,7 @@ export function southConnections(mesh,part=()=>mesh){
   // Pier heads face each other across the navigable channel.
   for(const [x,z,end] of bayPiers){
     const m=part("pier",x);
-    m.box(x,.04,(z+end)/2,2.65,.45,Math.abs(z-end),'#c39b70');
+    m.box(x,.069,(z+end)/2,2.65,.45,Math.abs(z-end),'#c39b70');
     m.box(x,.08,end,9.6,.46,2.1,'#ceb18a');
     for(const s of [-1,1]){m.column(x+s*4.3,-.57,end,.18,2.6,'#817969');m.column(x+s*4.3,.84,end,.11,1.23,'#ece1c5');}
   }

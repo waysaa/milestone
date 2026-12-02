@@ -14,8 +14,40 @@ import {livePortrait} from '../studies/creek-hamlet/source/live-portrait.js';
 import {selectionPulse} from '../studies/creek-hamlet/source/selection-pulse.js';
 import * as T from 'three';
 import {dailyRoutine,returnProgress,streetCommute,homeWalk,walkingYaw} from '../studies/creek-hamlet/source/daily-routine.js';
-import {advanceClock,clockCalendar,clockLabel,jumpTo,readClock} from '../studies/creek-hamlet/source/simulation-clock.js';
+import {groundSurvey} from '../studies/creek-hamlet/source/ground-survey.js';
+import {pavingCoverage,subtractPaving} from '../studies/creek-hamlet/source/paved-strip.js';
+import {advanceClock,climateControls,clockCalendar,clockLabel,jumpTo,readClock} from '../studies/creek-hamlet/source/simulation-clock.js';
+import {outdoorClimate} from '../studies/creek-hamlet/source/outdoor-climate.js';
 import {rainIntensity,snowIntensity} from '../studies/creek-hamlet/source/calendar.js';
+
+test('a road triangle clears a bank peak between all its surveyed vertices',()=>{
+  const terrain=new T.BufferGeometry();
+  terrain.setAttribute('position',new T.Float32BufferAttribute([.25,.1,.25, .8,.6,.25, .25,.1,.8],3));
+  const sample=groundSurvey([terrain],[[1,1,2]]);
+  const road=[[0,.15,0],[2,.15,0],[0,.15,2]];
+  assert.ok(road.every(([x,,z])=>sample(x,z)<.15));
+  assert.ok(Math.abs(sample.requiredLift(road,.028)-.478)<1e-7);
+  terrain.dispose();
+});
+
+test('shared paving clips later faces at grade while preserving a crossing at another level',()=>{
+  const polygon=(x,y)=>[[x,y,0],[x+2,y,0],[x+2,y,2],[x,y,2]];
+  const claim=pavingCoverage(.1),area=pieces=>pieces.reduce((sum,points)=>{
+    const doubled=points.reduce((n,[x,,z],i)=>{
+      const next=points[(i+1)%points.length];
+      return n+x*next[2]-z*next[0];
+    },0);
+    return sum+Math.abs(doubled)/2;
+  },0);
+  assert.equal(area(claim(polygon(0,.2))),4);
+  assert.equal(area(claim(polygon(1,.2))),2);
+  assert.equal(area(claim(polygon(0,2))),4);
+  assert.equal(area(claim(polygon(1,2))),2);
+  assert.equal(area(claim.clip(polygon(2,.2))),2);
+  assert.equal(area(claim(polygon(3,.2))),4);
+  const original=polygon(0,.2),withRepeatedCorner=[original[0],...original];
+  assert.equal(area(subtractPaving(polygon(1,.2),withRepeatedCorner)),2);
+});
 
 test('automatic weather is constant between displayed midnights, including time previews and restored visits',()=>{
   const state=readClock(null,{paused:false}),seen=new Map();
@@ -34,11 +66,53 @@ test('automatic weather is constant between displayed midnights, including time 
   }
 });
 
+test('debug date and time can jump forward and back through a paused calendar',()=>{
+  const state=readClock(null,{paused:true,time:25,env:1840});
+  jumpTo(state,23+59/60,93);
+  const winter=clockCalendar(state);
+  assert.deepEqual([winter.day,winter.seasonDay,winter.season,winter.weather],[93,3,3,5]);
+  assert.equal(climateControls(state,clockLabel(winter)).time,'23:59');
+  const restored=readClock(null,state);
+  assert.equal(clockCalendar(restored).day,93);
+  jumpTo(restored,1/60,2);
+  const spring=clockCalendar(restored);
+  assert.deepEqual([spring.day,spring.seasonDay,spring.season,spring.weather],[2,2,0,1]);
+  assert.equal(climateControls(restored,clockLabel(spring)).time,'00:01');
+  assert.deepEqual([restored.time,restored.env,restored.paused],[25,1840,true]);
+});
+
+test('dawn and dusk lighting advance on consecutive frames within one clock minute', t=>{
+  for(const [name,value] of Object.entries({window:{},document:new EventTarget(),addEventListener(){},removeEventListener(){}})){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,name);
+    Object.defineProperty(globalThis,name,{value,configurable:true});
+    t.after(()=>descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name]);
+  }
+  const samples=[];
+  const climate=outdoorClimate(new T.Group(),null,sample=>samples.push(sample));
+  for(const [hour,direction] of [[6,1],[18,-1]]){
+    climate.jump(hour);
+    const label=climate.controls().label;
+    samples.length=0;
+    for(let i=0;i<4;i++)climate.advance(1/60);
+    assert.equal(climate.controls().label,label);
+    assert.equal(samples.length,4);
+    for(let i=1;i<samples.length;i++){
+      assert.ok(direction*(samples[i].altitude-samples[i-1].altitude)>0);
+      assert.ok(direction*(samples[i].dusk-samples[i-1].dusk)<0);
+    }
+  }
+  climate.pause();climate.advance(1);
+  assert.equal(samples.length,4);
+  climate.set('weather','4');
+  assert.equal(samples.at(-1).foggy,true);
+  climate.dispose();
+});
+
 test('seasons turn at midnight after thirty days and winter precipitation is snow',()=>{
   const clock=readClock(null,{paused:false});
-  assert.equal(clock.climateSpeed,'2');
+  assert.equal(clock.climateSpeed,'5');
   advanceClock(clock,.25);
-  assert.equal(clock.env,.5);
+  assert.deepEqual([clock.env,clock.time],[1.25,.5]);
   const winter=new Set();
   for(let day=1;day<=120;day++){
     clock.env=(day-1)*700;
@@ -46,11 +120,12 @@ test('seasons turn at midnight after thirty days and winter precipitation is sno
     jumpTo(clock,23.99);
     const evening=clockCalendar(clock);
     assert.deepEqual([evening.day,evening.season,evening.seasonDay],[day,season,seasonDay]);
-    assert.ok(clockLabel(evening).startsWith('第 '+seasonDay+' 天'));
+    assert.ok(clockLabel(evening).startsWith('第 1 年 · 第 '+seasonDay+' 天'));
     if(season===3){winter.add(evening.weather);assert.equal(rainIntensity(evening.weather),0);}
     advanceClock(clock,.2);
     const morning=clockCalendar(clock);
     assert.deepEqual([morning.day,morning.season,morning.seasonDay],[day+1,Math.floor(day/30)%4,day%30+1]);
+    assert.equal(morning.year,day===120?2:1);
     clock.offset=clock.dayOffset=0;
   }
   assert.deepEqual(winter,new Set([0,1,4,5,6]));

@@ -1,0 +1,12 @@
+{
+  "name": "@visawang/milestone",
+  "version": "0.5.0-rc.0",
+  "description": "让完成的本机 Codex 任务建设五代三维城镇。",
+  "type": "module",
+  "license": "UNLICENSED",
+  "os": ["darwin"],
+  "engines": {"node": ">=22.18.0"},
+  "scripts": {"postinstall": "node runtime/construction-install.mjs"},
+  "bin": {"ms": "./runtime/viewer.mjs"},
+  "files": ["client/", "runtime/", "licenses/"]
+}

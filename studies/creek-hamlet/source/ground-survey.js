@@ -38,18 +38,19 @@ export function groundSurvey(geometries,patches,pitch=8){
       if(x0>x1||z0>z1)continue;
       const det=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);
       if(Math.abs(det)<1e-8)continue;
+      const high=Math.max(p.getY(a),p.getY(b),p.getY(c));
       let triangle;
       for(let u=Math.floor(x0/pitch);u<=Math.floor(x1/pitch);u++){
         for(let v=Math.floor(z0/pitch);v<=Math.floor(z1/pitch);v++){
           const cell=cells.get(u+','+v);
           if(!cell)continue;
-          triangle??={ax,az,bx,bz,cx,cz,ay:p.getY(a),by:p.getY(b),cy:p.getY(c),det};
+          triangle??={ax,az,bx,bz,cx,cz,ay:p.getY(a),by:p.getY(b),cy:p.getY(c),high,det};
           cell.push(triangle);
         }
       }
     }
   }
-  return (x,z)=>{
+  function height(x,z){
     const nearby=cells.get(Math.floor(x/pitch)+','+Math.floor(z/pitch))??[];
     let top=-Infinity;
     for(const {ax,az,bx,bz,cx,cz,ay,by,cy,det} of nearby){
@@ -58,6 +59,41 @@ export function groundSurvey(geometries,patches,pitch=8){
       if(u>=-.0001&&v>=-.0001&&u+v<=1.0001)top=Math.max(top,u*ay+v*by+(1-u-v)*cy);
     }
     return top;
-  };
-}
+  }
 
+  // At a steep bank the terrain can rise between all three vertices of a road
+  // triangle. On each clipped intersection the height difference is linear.
+  height.requiredLift=(points,gap)=>{
+    const xs=points.map(p=>p[0]),zs=points.map(p=>p[2]);
+    const minY=Math.min(...points.map(p=>p[1])),triangles=new Set();
+    for(let u=Math.floor(Math.min(...xs)/pitch);u<=Math.floor(Math.max(...xs)/pitch);u++){
+      for(let v=Math.floor(Math.min(...zs)/pitch);v<=Math.floor(Math.max(...zs)/pitch);v++){
+        for(const face of cells.get(u+','+v)??[])if(face.high+gap>minY)triangles.add(face);
+      }
+    }
+    let lift=0;
+    for(const {ax,az,bx,bz,cx,cz,ay,by,cy,det} of triangles){
+      const footprint=[[ax,az],[bx,bz],[cx,cz]];
+      let overlap=points;
+      for(let i=0;i<3&&overlap.length;i++){
+        const [px,pz]=footprint[i],[qx,qz]=footprint[(i+1)%3],next=[];
+        const side=([x,,z])=>Math.sign(det)*((qx-px)*(z-pz)-(qz-pz)*(x-px));
+        for(let j=0;j<overlap.length;j++){
+          const a=overlap[j],b=overlap[(j+1)%overlap.length],d=side(a),e=side(b);
+          if(d>=0)next.push(a);
+          if((d<0)!==(e<0)){
+            const t=d/(d-e);next.push(a.map((value,k)=>value+(b[k]-value)*t));
+          }
+        }
+        overlap=next;
+      }
+      for(const [x,y,z] of overlap){
+        const u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/det;
+        const v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/det;
+        lift=Math.max(lift,u*ay+v*by+(1-u-v)*cy+gap-y);
+      }
+    }
+    return lift;
+  };
+  return height;
+}

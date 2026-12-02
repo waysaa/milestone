@@ -1,3 +1,4 @@
+import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 import {onBlock,lanePoints,surveyLine,streetSample,streetTypes} from './borough-streets.js';
 import {contains} from './coastal-survey.js';
 import {ribbon} from './survey.js';
@@ -77,9 +78,10 @@ export function planShoreWalk(blocks,shore){
 
 export function drawShoreWalk(m,walk){
   const {line,entries}=walk;
-  for(const e of entries)ribbon(m,e.points,e.fromLane?1.52:1.85,.064,'#c7bca1');
-  ribbon(m,line.points,2.95,.071,'#d5c8ac');
-  ribbon(m,line.points,.22,.076,'#ae9f80',-1.39);
+  const claim=pavingCoverage();
+  ribbon(m,line.points,.22,.071,'#ae9f80',-1.39,claim);
+  ribbon(m,line.points,2.95,.071,'#d5c8ac',0,claim);
+  for(const e of entries)ribbon(m,e.points,e.fromLane?1.52:1.85,.071,'#c7bca1',0,claim);
   for(let d=10,i=0;d<line.length-5;d+=17,i++){
     const [x,z]=streetSample(line,d,1.15),[tx,tz]=streetSample(line,d+.2,1.15),yaw=Math.atan2(tx-x,tz-z);
     m.box(x,.49,z,.45,.16,1.9,'#997b60',yaw);m.box(x,.24,z,.28,.47,1.55,'#797c71',yaw);

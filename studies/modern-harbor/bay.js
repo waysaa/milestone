@@ -6,7 +6,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {generator,vec,weathering} from './mesh.js';
 import {tree,palm} from './planting.js';
 import {islands,coastPoint} from './island-plan.js';
-import {transformedMeshes} from './survey.js';
+import {surveyPad,transformedMeshes} from './survey.js';
+import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 
 export function land(m,outline,color){
   const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
@@ -97,10 +98,12 @@ function beachGuest(m,x,z,y,index){
   if(index%3===0)m.column(x,y+1.57,z,.3,.095,'#e9cb87');
 }
 export function westernStreets(m){
-  for(const x of [-260,-235])for(const z of [-109,-62])m.box(x,.068,z,5.65,.14,5.65,'#687879');
+  const claim=pavingCoverage();
+  const pave=(x,z,w,d)=>surveyPad(m,x,z,w,d,.17,'#687879',0,.16,claim);
+  for(const x of [-260,-235])for(const z of [-109,-62])pave(x,z,5.65,5.65);
   const roads=[[-244,-62,-260,-62],[-260,-62,-260,-109],[-260,-109,-235,-109],[-235,-109,-235,-62]];
   for(const [x,z,xx,zz] of roads){
-    m.box((x+xx)/2,.08,(z+zz)/2,Math.abs(xx-x)||3.85,.16,Math.abs(zz-z)||3.85,'#687879');
+    pave((x+xx)/2,(z+zz)/2,Math.abs(xx-x)||3.85,Math.abs(zz-z)||3.85);
   }
 }
 export function landingHouse(m,i){

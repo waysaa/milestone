@@ -23,7 +23,7 @@ export function calendar(env,settings,startHour){
   const override=seasonalWeather(settings.weather,season);
   const daily=weatherCycle[wrap(day-1,weatherCycle.length)];
   return {
-    day,
+    day, year:1+Math.floor((day-1)/(daysPerSeason*seasons.length)),
     seasonDay:1+wrap(day-1,daysPerSeason),
     hour:hour<0?hour+24:hour,
     season,

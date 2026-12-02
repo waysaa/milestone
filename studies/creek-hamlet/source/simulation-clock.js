@@ -2,14 +2,15 @@ import {calendar,seasons,weathers} from './calendar.js';
 
 export const climateChoices={
   season:['auto','0','1','2','3'],weather:['auto','0','1','2','3','4','5','6'],
-  speed:['1','2','5'],climateSpeed:['1','2','5','10']
+  speed:['1','2','5'],climateSpeed:['1','2','4','5','10']
 };
-export function climateControls(state,label,enabled=true,seasonIndex=clockCalendar(state).season){
+export function climateControls(state,label,enabled=true,seasonIndex){
   const {season,weather,speed,climateSpeed}=state;
-  return {season,weather,speed,climateSpeed,label,enabled,seasonIndex};
+  const {day,hour,season:calendarSeason}=clockCalendar(state);
+  return {season,weather,speed,climateSpeed,label,enabled,seasonIndex:seasonIndex??calendarSeason,day,time:formatTime(hour)};
 }
 export function readClock(storage, initial){
-  const state={time:0,env:0,offset:0,dayOffset:0,dragMode:'rotate',season:'auto',weather:'auto',speed:'2',climateSpeed:'2',
+  const state={time:0,env:0,offset:0,dayOffset:0,dragMode:'rotate',season:'auto',weather:'auto',speed:'2',climateSpeed:'5',
     paused:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false};
   const preferences=globalThis.window?.frameElement?.eraInitialPreferences;
   if(!storage&&!initial&&!preferences)return state;
@@ -24,17 +25,19 @@ export function readClock(storage, initial){
   return state;
 }
 export function saveClock(storage,state){if(!storage)return;try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
-export function jumpTo(state,hour){
-  const day=clockCalendar(state).day;
+export function jumpTo(state,hour,day=clockCalendar(state).day){
   state.offset=((hour-10.3-state.env*24/700)%24+24)%24;
   state.dayOffset=(state.dayOffset??0)+day-clockCalendar(state).day;
 }
 export function clockCalendar(state){
   return calendar(state.env,state,(10.3+state.offset)%24);
 }
-export function clockLabel({seasonDay,hour,season,weather}){
+function formatTime(hour){
   const mins=Math.floor(hour*60+1e-7)%1440;
-  return '第 '+seasonDay+' 天 · '+seasons[season]+' · '+weathers[weather]+' · '+String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
+  return String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
+}
+export function clockLabel({year,seasonDay,hour,season,weather}){
+  return '第 '+year+' 年 · 第 '+seasonDay+' 天 · '+seasons[season]+' · '+weathers[weather]+' · '+formatTime(hour);
 }
 export function advanceClock(state,dt){
   if(!state.paused){state.time+=dt*Number(state.speed);state.env+=dt*Number(state.climateSpeed);}

@@ -27,14 +27,41 @@ test('each era has a separate mature-town budget and an indexed source for each 
   }
 });
 
-test('ancient meadow keeps seven in ten original grass blades with unlit vertex colors',async()=>{
-  const {landscape}=await import('./landscape.js');
-  const meadow=landscape(generateAncient(4)),grass=meadow.root.getObjectByName('野地亮草');
-  // The original seed 4 meadow has 10,717 eligible blades. Three are skipped
-  // from each group of ten, including three from the final partial group.
-  assert.equal(grass.geometry.attributes.position.count/3,7501);
-  assert.equal(grass.geometry.attributes.color.count,grass.geometry.attributes.position.count);
+test('ancient grass thins the existing village meadow and follows the dry terrain beyond it',async()=>{
+  const {landscape}=await import('./landscape.js'),{OrthographicCamera}=await import('three');
+  const plan=generateAncient(4),meadow=landscape(plan),grass=meadow.root.getObjectByName('野地亮草');
+  assert.equal(grass.geometry.attributes.position.count/3,6000); // Previously 7,501 at these same seed positions.
   assert.ok(grass.material.isMeshBasicMaterial&&grass.material.vertexColors);
+  const outer=meadow.root.getObjectByName('村外亮草'),camera=new OrthographicCamera(-30,30,30,-30,.1,500);
+  camera.up.set(0,0,-1);
+  function view(x,z){
+    camera.position.set(x,200,z);camera.lookAt(x,0,z);meadow.updateGrass(camera);
+    return outer.children.flatMap(mesh=>{
+      assert.equal(mesh.material,grass.material);
+      const p=mesh.geometry.attributes.position,roots=[];
+      for(let i=0;i<p.count;i+=3){
+        const px=p.getX(i),pz=p.getZ(i);
+        assert.ok(bankDistance(plan.terrain,px,pz)>.8999);
+        if(Math.abs(x-px)<30&&Math.abs(z-pz)<30)roots.push([px,p.getY(i),pz]);
+      }
+      return roots;
+    }).sort((a,b)=>a[0]-b[0]);
+  }
+  const village=view(plan.island.x,plan.island.z+35);
+  assert.ok(village.length>0);
+  // Even the distant corners of the rendered land can be visited; sea can fill some corners.
+  let dryCorners=0;
+  for(const x of [-960,960])for(const z of [-960,960]){
+    if(bankDistance(plan.terrain,x,z)<100)continue;
+    const blades=view(x,z);
+    assert.ok(blades.length>2000&&blades.length<6500);
+    dryCorners++;
+  }
+  assert.ok(dryCorners>=2);assert.deepEqual(view(plan.island.x,plan.island.z+35),village);
+  meadow.clearRoadGrass(()=>0);
+  assert.ok(outer.children.every(m=>m.geometry.index.count===0));
+  view(0,150);
+  assert.ok(outer.children.every(m=>m.geometry.index.count===0));
 });
 
 test('100 different valleys can grow from a single dog to 200 separate elements with all selected buildable styles',()=>{
@@ -171,37 +198,25 @@ test('the rendered bank mesh stays level under the nearest dry eaves',async()=>{
   }
 });
 
-test('each village has one continuous cut edge shared by meadow, river mouths and soil',async()=>{
-  const {landscape}=await import('./landscape.js');
-  for(const seed of [137,894,2701]){
-    const {root}=landscape(generateAncient(seed));
-    const [land,water]=root.children;
-    const outline=new Map(),top=new Set(),wet=new Set();
-    let length=0,diagonal=0;
-    const key=(p,i)=>p.getX(i)+','+p.getZ(i);
-    const waterPos=water.geometry.attributes.position;
-    for(let i=0;i<waterPos.count;i++)wet.add(key(waterPos,i));
-    const p=land.geometry.attributes.position,idx=land.geometry.index.array,sea=Math.fround(.008);
-    for(let i=0;i<idx.length;i+=3){
-      const a=idx[i],b=idx[i+1],c=idx[i+2],ka=key(p,a),kb=key(p,b),kc=key(p,c);
-      if(ka!==kb&&ka!==kc&&kb!==kc){
-        top.add(ka);top.add(kb);top.add(kc);
-      }else if(p.getY(a)===Math.fround(-1.13)&&p.getY(b)===p.getY(a)){
-        assert.ok(!outline.has(ka),'overlapping soil faces');
-        outline.set(ka,kb);
-        const dx=Math.abs(p.getX(a)-p.getX(b)),dz=Math.abs(p.getZ(a)-p.getZ(b)),segment=Math.hypot(dx,dz);
-        length+=segment;if(Math.min(dx,dz)>.0001)diagonal+=segment;
-      }else if(p.getY(c)===sea){
-        assert.ok(wet.has(kc),'river mouth must end at the same vertex as the soil');
-      }
+test('ancient meadow and water continue beyond the settlement survey on every side',async()=>{
+  const {landscape}=await import('./landscape.js'),{stream}=await import('./valley.js');
+  const {Raycaster,Vector3}=await import('three'),ray=new Raycaster(),down=new Vector3(0,-1,0);
+  for(const seed of [0,894,2701]){
+    const plan=generateAncient(seed),{root,land,water}=landscape(plan);
+    land.geometry.computeBoundingBox();
+    // The riverbed is the lowest surface. A soil skirt would extend below it.
+    assert.ok(land.geometry.boundingBox.min.y>=-.581);
+    for(const point of plan.island.ring.filter((_,i)=>i%4===0)){
+      const x=plan.island.x+1.6*(point.x-plan.island.x),z=plan.island.z+1.6*(point.z-plan.island.z);
+      ray.set(new Vector3(x,30,z),down);
+      assert.ok(ray.intersectObject(land,false).length,'ground beyond the former outline');
     }
-    const [start]=outline.keys();let cursor=start,visited=0;
-    do{
-      assert.ok(top.has(cursor),'the ground must reach the soil edge');
-      cursor=outline.get(cursor);assert.ok(cursor&&++visited<=outline.size,'open or repeated edge');
-    }while(cursor!==start);
-    assert.equal(visited,outline.size,'the rim must form a single loop');
-    assert.ok(diagonal>length*.75,'a square-grid staircase cannot follow the survey outline');
+    for(const direction of [-1,1]){
+      const x=direction*110;
+      ray.set(new Vector3(x,30,stream(plan.terrain,x)),down);
+      assert.ok(ray.intersectObject(water,false).length,'river continues beyond the village');
+    }
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   }
 });
 

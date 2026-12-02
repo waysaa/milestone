@@ -1,5 +1,7 @@
 // Also inlined in the standalone scene exports so file:// bookmarks work offline.
 (()=>{
+  // The production build compiles out the local review controls.
+  const includeDebug = typeof __TOWN_PRODUCTION__ === 'undefined';
   if(window.parent!==window && window.name==='town-era-scene')return;
   window.townEraShell=true;
   const script=document.currentScript;
@@ -24,30 +26,53 @@
   const root=shell.attachShadow({mode:'open'});
   root.innerHTML=`
     <link rel="stylesheet" href="${new URL('source/era-hud.css',home)}">
+    ${includeDebug ? `<link rel="stylesheet" href="${new URL('source/era-debug.css',home)}">` : ''}
     <div class="layout">
-      <button class="glass" id="status-switch" aria-label="小镇信息与场景菜单" aria-expanded="false" aria-controls="scene-menu">
-        <span class="status-line"><span id="town-name" role="heading" aria-level="1"></span><span id="period"></span><i class="caret"></i></span>
-        <span id="world-clock"><span id="season-name" aria-live="polite"></span><span class="weather"><span id="weather-icon" aria-hidden="true"></span><span id="weather-name"></span></span><span id="season-day"></span><time></time></span>
-      </button>
-      <section id="scene-menu" class="scene-menu glass" aria-label="时代场景菜单" hidden>
-        <nav aria-label="切换时代"></nav>
-        <div class="menu-actions"><button type="button" id="task-toggle" aria-expanded="false" aria-controls="town-tasks" hidden>任务与建设</button>
-          <div class="drag" role="group" aria-label="拖动方式"><button data-action="rotate">旋转</button><button data-action="pan">平移</button></div>
-          <button data-action="pause">暂停</button></div>
-        <label>机位 <select id="view" aria-label="机位"></select></label>
-        <label>时刻 <select id="time" aria-label="时刻"><option value="">选择</option><option value="6">日出</option><option value="13">午后</option><option value="18">日落</option><option value="19.5">薄暮</option><option value="23">深夜</option><option value="custom">自定…</option></select></label>
-        <div id="customClock" class="clock-popover" hidden><input type="time" id="chosenTime" aria-label="自定时刻"></div>
-        <button id="upcoming" hidden></button>
-        <details id="construction" hidden><summary><span id="buildLabel">建设</span> <span id="count"></span></summary><div class="popover">
-          <div class="row"><label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" required></label><button id="changeSeed">随机换种</button></div>
-          <label>对照种子 <select id="samples"></select></label>
-          <output id="land"></output><label>建设进程 <input type="range" id="step" min="0" step="1"><span id="compactCount"></span></label>
-          <div><span id="growthState"></span><output id="event" aria-live="off"></output></div>
-          <select id="stage" aria-label="成长阶段"></select><button id="insideUpcoming" hidden></button>
-          <div class="row"><button id="master">满建预览</button><button id="resume">返回建设进度</button><button id="next">建设下一项</button></div>
-        </div></details>
-        <details id="extra" hidden><summary>场景工具</summary><div class="popover"><div class="row" id="scene-actions"></div><label id="tracking">跟随 <select id="follow"></select></label></div></details>
+      <section class="glass town-status" id="town-status" aria-label="小镇信息">
+        <div class="status-line"><h1><button type="button" id="town-name" title="修改镇名"></button></h1><span id="period"></span><select id="era-history" aria-label="查看已解锁时代" hidden></select></div>
+        <form id="rename-form" hidden><input id="name-input" aria-label="城镇名称" required autocomplete="off"><button type="submit">保存</button><button type="button" id="rename-cancel">取消</button></form>
+        <div id="building-progress" hidden><div class="progress-caption"><label id="progress-label" for="prosperity">本世代建设进度</label><span id="progress-percent" aria-hidden="true"></span></div><progress id="prosperity"></progress></div>
+        <div id="world-clock"><span id="town-year"></span><span id="season-day"></span><span id="season-name" aria-live="polite"></span><span class="weather"><span id="weather-icon" aria-hidden="true"></span><span id="weather-name"></span></span><time></time></div>
+        <button type="button" id="task-toggle" aria-expanded="false" aria-controls="town-tasks" hidden>任务与建设</button>
       </section>
+      <div class="scene-options">
+        ${includeDebug ? `<details class="glass" id="debug" hidden><summary>调试</summary><div class="debug-body glass">
+          <label>切换时代 <select id="debug-era"></select></label>
+          <form id="debug-clock">
+            <label>日期 <input id="clock-day" type="number" min="1" step="1" required aria-label="日期（游戏内天数）"><span aria-hidden="true">天</span></label>
+            <label>时间 <input id="clock-time" type="time" required></label>
+            <button type="submit">设置</button>
+          </form>
+          <div class="climate-bar"></div>
+          <details id="construction" hidden><summary>建设预览 <span id="count"></span></summary><div class="popover">
+            <div class="row"><label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" required></label><button id="changeSeed">随机换种</button></div>
+            <label>对照种子 <select id="samples"></select></label>
+            <output id="land"></output><label>建设进程 <input type="range" id="step" min="0" step="1"></label>
+            <div><span id="growthState"></span><output id="event" aria-live="off"></output></div>
+            <select id="stage" aria-label="成长阶段"></select><button id="requested-preview" hidden></button><button id="insideUpcoming" hidden></button>
+            <div class="row"><button id="master">满建预览</button><button id="resume">返回建设进度</button><button id="next">建设下一项</button></div>
+          </div></details>
+        </div></details>` : ''}
+        <div id="camera-view"><button type="button" class="glass" id="view" aria-haspopup="menu" aria-expanded="false" aria-controls="view-menu" disabled>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5h3l1.6-2.2h5.8l1.6 2.2h3v9.3h-15z"/><circle cx="10" cy="10.7" r="2.7"/></svg>
+          <span>机位</span><strong id="view-name">选择机位</strong><i class="caret"></i></button>
+          <div id="view-menu" class="glass" role="menu" aria-label="机位" hidden></div></div>
+      </div>
+      <div class="zoom glass" role="group" aria-label="地图操作">
+        <button data-action="drag" type="button" aria-pressed="false" aria-label="拖动方式：旋转" title="切换为平移">
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 3.2v6.5l-6 3.3-6-3.3V5.2zM6 5.2 12 8.5l6-3.3M12 8.5V15M4 12.6c-1.5.7-2.3 1.6-2.3 2.6 0 2 4.6 3.7 10.3 3.7s10.3-1.7 10.3-3.7c0-1-.8-1.9-2.3-2.6M9.2 16.6l3 2.3-3 2.2"/></svg>
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
+        </button>
+        <button data-action="pause" type="button" aria-pressed="false" aria-label="暂停" title="暂停">
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button data-action="out" aria-label="缩小" title="缩小">−</button><button data-action="in" aria-label="放大" title="放大">＋</button>
+        <button id="immersion" aria-label="沉浸模式" aria-pressed="false" title="沉浸模式">
+          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>
+          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 7m0-6v6h6M3 21l7-7m-6 0h6v6"/></svg>
+        </button>
+      </div>
       <section class="inspect glass" id="object-detail" aria-labelledby="detail-name" hidden>
         <header><h2 id="detail-name"></h2><button id="detail-close" aria-label="关闭实物详情">×</button></header>
         <div class="model-plate" hidden></div>
@@ -56,14 +81,10 @@
           <button id="detail-follow" aria-pressed="false">视野跟随</button><button id="detail-town" hidden>返回正式城镇</button>
         </div>
         <details id="sources" hidden><summary>参与建设的任务<span></span><i class="caret"></i></summary><div id="source-list"></div></details>
-        <div class="provenance" hidden></div><button id="lot-file" hidden>建设记录 ›</button>
+        <div class="provenance" hidden></div>
       </section>
-      <div class="zoom glass" role="group" aria-label="地图显示">
-        <button id="immersion" aria-label="沉浸模式" aria-pressed="false" title="沉浸模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg></button>
-        <button data-action="out" aria-label="缩小" title="缩小">−</button><button data-action="in" aria-label="放大" title="放大">＋</button>
-      </div>
       <section id="town-tasks" role="region" aria-label="任务与建设" hidden></section>
-      <button type="button" class="glass" id="end-rehearsal" hidden>返回原城镇</button>
+      ${includeDebug ? '<button type="button" class="glass" id="end-rehearsal" hidden>返回原城镇</button>' : ''}
       <dialog id="evolution" aria-labelledby="evolution-title">
         <canvas class="evolution-art" aria-hidden="true"></canvas>
         <div class="evolution-content">
@@ -77,24 +98,53 @@
       </dialog>
     </div>`;
   document.body.replaceChildren(shell);
-  const layout=root.querySelector('.layout'),nav=root.querySelector('nav'),buttons=root.querySelectorAll('[data-action]');
+  const layout=root.querySelector('.layout'),buttons=root.querySelectorAll('[data-action]');
   const el=id=>root.getElementById(id);
   const localHost=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-  const dev=localHost&&Boolean(document.querySelector('script[src$="/@vite/client"]'));
-  let townState, taskPanel, sceneBuild, sceneMenuState, previewStage=false, workSignature='', focusLot=null, previewLot=null;
+  const dev=includeDebug&&localHost&&Boolean(document.querySelector('script[src$="/@vite/client"]'));
+  const debug=includeDebug ? el('debug') : null;
+  const debugTitle=debug?.querySelector('summary');
+  if(debug)debug.hidden=!localHost;
+  function closeDebug(){if(debug)debug.open=false;}
+  let townState, taskPanel, sceneBuild, sceneMenuState, previewStage=false, workSignature='', focusLot=null, requestedPreview=null;
   const seenOpeningSites=new Set();
   const opened=new URL(location.href).searchParams;
+  if(!includeDebug)opened.delete('develop');
   let autoTown=!entryEra&&!['era','seed','step','develop','view','camera','town'].some(k=>opened.has(k));
   const official=()=>frame?.townLive&&frame.era===active&&townState?.world.eras[active];
   let detail=null;
+  const townName=el('town-name'),renameForm=el('rename-form'),nameInput=el('name-input');
+  const namePrefix='milestone.townName.';
+  const nameKey=()=>namePrefix+active;
+  let sceneTownName='';
   function nameTown(name){
-    const town=el('town-name');town.textContent=name.split(' · ')[0];town.title=name;
-    document.title=name+' · 三维时代';
+    sceneTownName=name;
+    let alias;
+    try{alias=localStorage.getItem(nameKey());}catch{}
+    townName.textContent=alias||name.split(' · ')[0];
+    document.title=(alias||name)+' · 三维时代';
+    if(frame?.era===active)frame.title=townName.textContent+'场景';
   }
-  function setMenu(open){
-    el('scene-menu').hidden=!open;el('status-switch').setAttribute('aria-expanded',String(open));
+  function finishRename(focus=false){
+    renameForm.hidden=true;root.querySelector('.status-line').hidden=false;
+    if(focus)townName.focus();
   }
-  el('status-switch').onclick=()=>setMenu(el('scene-menu').hidden);
+  townName.onclick=()=>{
+    root.querySelector('.status-line').hidden=true;renameForm.hidden=false;
+    nameInput.value=townName.textContent;nameInput.setCustomValidity('');
+    nameInput.focus();nameInput.select();
+  };
+  nameInput.oninput=()=>nameInput.setCustomValidity('');
+  el('rename-cancel').onclick=()=>finishRename(true);
+  renameForm.onsubmit=event=>{
+    event.preventDefault();
+    const name=nameInput.value.trim();
+    if(!name){nameInput.setCustomValidity('请输入镇名');nameInput.reportValidity();return;}
+    try{localStorage.setItem(nameKey(),name);}
+    catch{nameInput.setCustomValidity('浏览器未能保存镇名，请检查本地存储权限');nameInput.reportValidity();return;}
+    nameTown(sceneTownName);finishRename(true);
+  };
+  addEventListener('storage',event=>{if(active&&(event.key===null||event.key===nameKey()))nameTown(sceneTownName);});
   function clearDetail(notify=false){
     const selection=detail?.selection;
     detail=null;el('object-detail').hidden=true;el('sources').open=false;
@@ -103,7 +153,7 @@
   }
   function showDetail(data){
     if(!data?.name){clearDetail();return;}
-    detail=data;setMenu(false);
+    detail=data;
     if(!el('town-tasks').hidden)taskPanel?.close();
     const plate=root.querySelector('.model-plate');
     el('detail-name').textContent=data.name;
@@ -122,7 +172,6 @@
     el('detail-state').textContent=lot&&lot.step>0?(built?(detail.kind==='施工中'?'施工收尾':'已建成'):city.sites.some(s=>s.step===lot.step)?'施工中':'备料中'):detail.kind||'实物';
     el('detail-note').textContent=[detail.note,lot?.builtAt?'建成于 '+stamp(lot.builtAt):''].filter(Boolean).join(' · ');
     sources.hidden=!tasks.length;sources.querySelector('summary span').textContent=tasks.length+' 条';
-    el('lot-file').hidden=!lot;el('lot-file').onclick=()=>taskPanel?.showLot(active,lot.step);
     empty.hidden=!!tasks.length;
     empty.textContent=local?(lot?.step===0?'随先行居民抵达':lot?'暂无贡献任务':'没有关联的建设任务'):'场景预览 · 无关联任务';
     el('detail-town').hidden=!townState||local&&active===townState.world.activeEra||!(detail.step>0);
@@ -152,34 +201,41 @@
     showFollowing(enabled);
     frame.contentWindow.postMessage({type:'era-detail-follow',selection:detail.selection,enabled},origin);
   };
-  el('detail-close').onclick=()=>{clearDetail(true);el('status-switch').focus({preventScroll:true});};
+  el('detail-close').onclick=()=>{clearDetail(true);el('immersion').focus({preventScroll:true});};
   function immerse(on){
-    if(on){setMenu(false);taskPanel?.close();clearDetail(true);const debug=el('debug');if(debug)debug.open=false;}
+    if(on){closeViews();finishRename();closeDebug();taskPanel?.close();clearDetail(true);}
     layout.classList.toggle('quiet',on);el('immersion').setAttribute('aria-pressed',String(on));
-    el('immersion').setAttribute('aria-label',on?'退出沉浸模式':'沉浸模式');
+    el('immersion').title=on?'退出沉浸模式':'沉浸模式';
+    el('immersion').setAttribute('aria-label',el('immersion').title);
     try{frame?.contentDocument?.documentElement.toggleAttribute('data-immersed',on);}catch{}
   }
   el('immersion').onclick=()=>immerse(!layout.classList.contains('quiet'));
   function escape(){
     if(el('evolution').open)return;
+    if(!viewMenu.hidden){closeViews(true);return;}
+    if(!renameForm.hidden){finishRename(true);return;}
     if(rehearsal){endRehearsal();return;}
     if(layout.classList.contains('quiet'))immerse(false);
     else if(!el('town-tasks').hidden)taskPanel?.close();
-    else if(!el('scene-menu').hidden){setMenu(false);el('status-switch').focus();}
-    else if(el('debug')?.open)el('debug').open=false;
+    else if(debug?.open){closeDebug();debugTitle.focus({preventScroll:true});}
     else if(detail)clearDetail(true);
   }
-  root.addEventListener('keydown',event=>{if(event.key==='Escape')escape();});
+  root.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing)escape();});
   root.addEventListener('pointerdown',event=>{
-    if(!event.target.closest('#scene-menu,#status-switch'))setMenu(false);
+    if(!event.target.closest('#camera-view'))closeViews();
+    if(includeDebug&&!event.target.closest('#debug'))closeDebug();
   });
   function send(action,value){frame?.contentWindow.postMessage({type:'era-menu-command',action,value},origin);}
   function command(action,value){
     let city=official();
-    if(!['hour','workState'].includes(action)){clearDetail(true);setMenu(false);}
+    if(action!=='workState')clearDetail(true);
+    if(includeDebug&&requestedPreview&&(action==='seed'||action==='changeSeed')){
+      requestedPreview=null;el('requested-preview').hidden=true;
+    }
     if(['milestone','step','stage','master','seed','changeSeed','next'].includes(action)){
       autoTown=false;
       if(city){
+        if(!previewStage)saveTownClock();
         previewStage=true;workSignature='';focusLot=null;taskPanel?.render();
         send('workState',{live:false,seed:city.seed});
         if(action==='seed'||action==='changeSeed'){
@@ -194,16 +250,13 @@
       }
     }
     if(action==='resume'&&city){
-      previewStage=false;workSignature='';syncWork();taskPanel?.render();return;
+      openTown(active);return;
     }
     send(action,value);
   }
   function syncWork(){
     const city=official();
     if(!sceneBuild||sceneBuild.busy||city&&sceneBuild.seed!==city.seed)return;
-    if(previewLot!=null){
-      const step=previewLot;previewLot=null;command('milestone',step);return;
-    }
     if(!city||previewStage){
       const seed=sceneBuild.seed,signature='preview/'+active+'/'+seed;
       if(workSignature!==signature){
@@ -233,15 +286,17 @@
     if(rehearsal)endRehearsal();
     autoTown=false;
     const city=official();
-    if(city&&active===era&&frame?.townLive&&(!sceneBuild||sceneBuild.seed===city.seed)){
+    if(city&&!previewStage&&active===era&&frame?.townLive&&(!sceneBuild||sceneBuild.seed===city.seed)){
       focusLot=step==null?null:{step};previewStage=false;workSignature='';syncWork();taskPanel?.render();return;
     }
     const url=eraUrl(era);url.searchParams.delete('develop');url.searchParams.set('town','live');
-    history.pushState(null,'',url);show({resumeTown:true});focusLot=step==null?null:{step};
+    if(url.href!==location.href)history.pushState(null,'',url);
+    show({resumeTown:true});focusLot=step==null?null:{step};
   }
   const evolution=el('evolution'),enterButton=el('evolution-enter');
   const returnButton=el('evolution-return'),evolutionMessage=el('evolution-message');
   const formalVisitKey='milestone.formalVisit';
+  const townResetKey='milestone.townReset';
   let ceremony,rehearsal,enteredEra,dismissedEra,scenePaused=false,paintToken=0,lastControls;
   let evolutionArt;
   function savedEntry(){
@@ -264,14 +319,15 @@
       city.progress===city.max&&!previewStage;
   }
   function parkScene(){
-    const saved={frame,active,ready,detail,sceneBuild,sceneMenuState,previewStage,workSignature,focusLot,previewLot,scenePaused,
-      controls:lastControls,town:el('town-name').title,following:el('detail-follow').getAttribute('aria-pressed')==='true',preferences};
+    saveTownClock();
+    const saved={frame,active,ready,detail,sceneBuild,sceneMenuState,previewStage,workSignature,focusLot,scenePaused,
+      controls:lastControls,town:sceneTownName,following:el('detail-follow').getAttribute('aria-pressed')==='true',preferences};
     frame.dataset.parked='true';frame.inert=true;frame=null;
     return saved;
   }
   function restoreScene(saved){
     frame?.remove();
-    ({frame,active,ready,sceneBuild,sceneMenuState,previewStage,workSignature,focusLot,previewLot,scenePaused,preferences}=saved);
+    ({frame,active,ready,sceneBuild,sceneMenuState,previewStage,workSignature,focusLot,scenePaused,preferences}=saved);
     delete frame.dataset.parked;delete frame.dataset.ceremony;frame.inert=false;
     showEraIdentity(saved.town);
     root.querySelector('.model-plate').replaceChildren(frame.detailCanvas);
@@ -281,10 +337,11 @@
     if(sceneMenuState)menu(sceneMenuState);
   }
   function endRehearsal(){
-    if(!rehearsal)return;
-    const original=rehearsal;
-    rehearsal=null;el('end-rehearsal').hidden=true;restoreScene(original);
-    if(!ceremony)el('debug')?.querySelector('summary').focus({preventScroll:true});
+    if(includeDebug&&rehearsal){
+      const original=rehearsal;
+      rehearsal=null;el('end-rehearsal').hidden=true;restoreScene(original);
+      if(!ceremony)debugTitle.focus({preventScroll:true});
+    }
   }
   function closeEvolution(played,cancel=false){
     if(ceremony!==played)return;
@@ -298,8 +355,7 @@
     }
     if(frame)delete frame.dataset.ceremony;
     ceremony=null;layout.classList.remove('celebrating');evolution.close();
-    (cancel&&played.debug?el('debug')?.querySelector('summary')
-      :played.debug?el('end-rehearsal'):el('status-switch'))?.focus({preventScroll:true});
+    (includeDebug&&played.debug ? (cancel?debugTitle:el('end-rehearsal')) : el('task-toggle'))?.focus({preventScroll:true});
     if(sceneMenuState)menu(sceneMenuState);
   }
   function waitForScene(played,arrival){
@@ -380,11 +436,11 @@
     // A newer construction snapshot can arrive while the first frame is drawing.
     if(sceneBuild?.settledStep!==(official()?.progress??0)){checkEvolution();return;}
     clearTimeout(played.fallback);
-    if(played.debug)el('end-rehearsal').hidden=false;
+    if(includeDebug&&played.debug)el('end-rehearsal').hidden=false;
     else {
       const url=eraUrl(played.to);url.searchParams.delete('develop');url.searchParams.set('town','live');
       history.pushState(null,'',url);frame.transient=false;
-      rememberEntry(played.to);dismissedEra=null;
+      rememberEntry(played.to);updateEraHistory();dismissedEra=null;
       try{localStorage.setItem(key,active);}catch{}
       saveVisit(played.source.frame,played.source.active,played.source.previewStage);
       played.source.frame.remove();played.source=null;
@@ -393,20 +449,20 @@
     evolutionMessage.textContent='';
     played.timer=setTimeout(()=>closeEvolution(played),played.reduced?35:730);
   }
-  function playEvolution(from,debug=false){
+  function playEvolution(from,debugPreview=false){
     const to=nextEra(from);
     if(ceremony||rehearsal||!to)return;
-    const played=ceremony={from,to,debug,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
+    const played=ceremony={from,to,debug:includeDebug&&debugPreview,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches};
     played.illustration=new Image();
     played.illustration.src=new URL('source/evolution-art/'+from+'.webp',home).href;
-    if(debug){
+    if(includeDebug&&debugPreview){
       played.seed=from===active&&sceneBuild?sceneBuild.seed:reviewSeeds[from];
       played.planVersion=from===active?frame.planVersion:currentPlans[from];
       rehearsal=parkScene();
       preferences={...preferences};
     }
-    setMenu(false);taskPanel?.close();
-    if(!debug)clearDetail(true);
+    closeDebug();taskPanel?.close();
+    if(!debugPreview)clearDetail(true);
     evolution.dataset.era=to;
     for(const name of ['accent','bright','color','dark'])evolution.style.removeProperty('--celebration-'+name);
     evolution.toggleAttribute('data-reduced',played.reduced);
@@ -422,7 +478,7 @@
     if(ceremony&&ceremony.phase!=='reveal')closeEvolution(ceremony,true);
   };
   returnButton.onclick=()=>{if(ceremony)closeEvolution(ceremony,true);};
-  el('end-rehearsal').onclick=endRehearsal;
+  if(includeDebug)el('end-rehearsal').onclick=endRehearsal;
   function maybeCelebrate(){
     if(!ready||ceremony||rehearsal||dismissedEra===active||document.hidden||!pendingPromotion())return;
     if(sceneBuild&&sceneBuild.step===sceneBuild.max&&!sceneBuild.busy&&(scenePaused||sceneBuild.settledStep===sceneBuild.max))
@@ -437,30 +493,81 @@
     }
     control.value=value;
   }
+  const viewButton=el('view'),viewMenu=el('view-menu');
+  function closeViews(focus=false){
+    viewMenu.hidden=true;viewButton.setAttribute('aria-expanded','false');
+    if(focus)viewButton.focus();
+  }
+  function openViews(){
+    closeDebug();viewMenu.hidden=false;viewButton.setAttribute('aria-expanded','true');
+    (viewMenu.querySelector('[aria-checked=true]')||viewMenu.firstElementChild)?.focus();
+  }
+  viewButton.onclick=()=>viewMenu.hidden?openViews():closeViews(true);
+  viewButton.onkeydown=event=>{
+    if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();openViews();}
+  };
+  viewMenu.onkeydown=event=>{
+    const rows=[...viewMenu.children],index=rows.indexOf(root.activeElement);
+    const next={ArrowDown:(index+1)%rows.length,ArrowUp:(index+rows.length-1)%rows.length,Home:0,End:rows.length-1}[event.key];
+    if(next!==undefined){event.preventDefault();rows[next].focus();}
+  };
+  el('camera-view').addEventListener('focusout',event=>{
+    if(!el('camera-view').contains(event.relatedTarget))closeViews();
+  });
+  function updateViews(views,current,busy){
+    const signature=JSON.stringify(views),selected=views.find(([id])=>id===current);
+    viewButton.disabled=!views.length||Boolean(busy);
+    el('view-name').textContent=selected?.[1]||(views.length?'当前视角':'选择机位');
+    if(viewButton.disabled)closeViews();
+    if(viewMenu.dataset.choices!==signature){
+      closeViews();
+      viewMenu.replaceChildren(...views.map(([id,label])=>{
+        const row=document.createElement('button');
+        row.type='button';row.tabIndex=-1;row.setAttribute('role','menuitemradio');row.textContent=label;
+        row.onclick=()=>{closeViews(true);command('view',id);};return row;
+      }));
+      viewMenu.dataset.choices=signature;
+    }
+    views.forEach(([id],i)=>viewMenu.children[i].setAttribute('aria-checked',String(id===current)));
+  }
   let upcomingAction=null;
   function menu(state={}){
     sceneMenuState=state;
-    const {build,actions=[],follow}=state;
+    const {build}=state;
     const views=(state.views??[]).filter(([,,unbuilt])=>!unbuilt);
     const previous=sceneBuild;
     sceneBuild=build;
     if(detail&&(previous?.step!==build?.step||previous?.seed!==build?.seed||previous?.busy!==build?.busy))refreshDetail();
-    options(el('view'),[['',views.length?'当前视角':'选择机位'],...views],views.some(([id])=>id===state.view)?state.view:'');
-    el('view').disabled=!views.length;el('time').disabled=!views.length||state.time===false;
+    updateViews(views,state.view,build?.busy);
+    const prosperity=el('prosperity');
+    el('building-progress').hidden=!build;
+    if(build){
+      const percent=Math.floor(1000*build.step/Math.max(1,build.max))/10;
+      prosperity.max=100;prosperity.value=percent;
+      const percentText=percent+'%';
+      el('progress-percent').textContent=percentText;
+      prosperity.setAttribute('aria-valuetext',percentText);
+      const previewing=build.step!==build.progress;
+      el('progress-label').textContent=previewing||previewStage?'本世代建设进度 · 预览':'本世代建设进度';
+    }
+    if(includeDebug)updateConstructionDebug(build);
+    syncWork();checkEvolution();maybeCelebrate();
+  }
+  const updateConstructionDebug = includeDebug ? function(build){
     el('construction').hidden=!build;
-    el('upcoming').hidden=el('insideUpcoming').hidden=!build;
+    el('insideUpcoming').hidden=true;
+    el('requested-preview').disabled=!build||!!build.busy;
     upcomingAction=null;
     if(build){
+      const previewing=build.step!==build.progress;
+      el('count').textContent=el('progress-percent').textContent;
       updatePreview(build.seed);
       const samples=build.seeds??[];
       options(el('samples'),[['','选择样本'],...samples.map(([seed,name])=>[seed,name+' · '+seed])],
         samples.some(([seed])=>seed===build.seed)?build.seed:'');
-      el('compactCount').textContent=el('count').textContent=(build.step+1)+' / '+(build.max+1);
       if(root.activeElement!==el('seed'))el('seed').value=build.seed;
       el('step').max=build.max;el('step').value=build.step;
       el('land').textContent=build.land;
-      const previewing=build.step!==build.progress;
-      el('buildLabel').textContent=previewing?'预览':'建设';
       el('growthState').textContent=previewing?'预览中 · ':'';
       el('event').textContent=build.event;
       el('step').setAttribute('aria-valuetext','第 '+(build.step+1)+' 项 · '+build.event);
@@ -480,7 +587,7 @@
         const site=city.sites[0],project=site||city.lots[city.progress+1];
         if(project){
           const label=site?'施工 · '+site.name+' '+site.earned+'/'+site.required:'下一项 · '+project.name;
-          upcomingAction={work:project.step,locate:!!site,label,title:project.name+' · 需要 '+project.required+' 条任务线'};
+          upcomingAction={work:project.step,locate:!!site,label,title:project.name+' · 需要 '+project.required+' 个任务'};
         }else if(pendingPromotion()){
           upcomingAction={celebrate:true,label:'观看落成庆祝',title:'观看庆祝并确认进入下一时代'};
         }else if(following&&eraOrder.indexOf(following)<=eraOrder.indexOf(enteredEra)){
@@ -488,62 +595,43 @@
           upcomingAction={town:onward,label:finale+'已落成 · 前往'+eras[onward][0],title:'前往正在建设的城镇'};
         }
       }
-      for(const id of ['upcoming','insideUpcoming']){
-        const b=el(id);b.hidden=!upcomingAction;b.disabled=!!build.busy;
-        if(upcomingAction){b.textContent=upcomingAction.label+' →';b.title=upcomingAction.title;}
-      }
+      const upcoming=el('insideUpcoming');
+      upcoming.hidden=!upcomingAction;
+      if(upcomingAction){upcoming.textContent=upcomingAction.label+' →';upcoming.title=upcomingAction.title;}
       for(const c of el('construction').querySelectorAll('input,select,button:not(#next)'))c.disabled=!!build.busy;
     }
-    const actionsBar=el('scene-actions'),key=JSON.stringify(actions);
-    if(actionsBar.dataset.choices!==key){
-      actionsBar.replaceChildren(...actions.map(([id,label])=>{
-        const b=document.createElement('button');b.textContent=label;
-        b.onclick=()=>{command(id);el('extra').open=false;};return b;
-      }));actionsBar.dataset.choices=key;
-    }
-    el('tracking').hidden=!follow;
-    if(follow)options(el('follow'),follow.choices,follow.value);
-    el('extra').hidden=!actions.length&&!follow;
-    syncWork();checkEvolution();maybeCelebrate();
-  }
+  } : null;
   function previewStop(step){
     command('milestone',step);
-    el('construction').open=false;
-    if(root.activeElement?.closest('#construction'))el('construction').querySelector('summary').focus();
+    closeDebug();
+    debugTitle.focus({preventScroll:true});
   }
-  for(const id of ['upcoming','insideUpcoming'])el(id).onclick=()=>{
-    if(upcomingAction?.work!=null){
-      el('construction').open=false;
-      if(upcomingAction.locate)openTown(active,upcomingAction.work);
-      taskPanel?.showLot(active,upcomingAction.work);
-    }else if(upcomingAction?.celebrate){dismissedEra=null;playEvolution(active);}
-    else if(upcomingAction?.town)openTown(upcomingAction.town);
-    else if(upcomingAction?.era)nav.querySelector('[data-era="'+upcomingAction.era+'"]').click();
-    else if(upcomingAction)previewStop(upcomingAction.step);
-  };
-  el('stage').onchange=()=>{if(el('stage').value!=='')previewStop(Number(el('stage').value));};
-  for(const id of ['changeSeed','master','resume','next'])el(id).onclick=()=>command(id);
-  for(const id of ['view','follow','step'])el(id).onchange=()=>{
-    if(el(id).value!=='')command(id,el(id).value);else if(id==='follow')command(id,'');
-  };
-  el('samples').onchange=()=>{if(el('samples').value!=='')command('seed',Number(el('samples').value));};
-  el('seed').onchange=()=>{if(el('seed').reportValidity()){command('seed',el('seed').value);el('seed').blur();}};
-  el('time').onchange=()=>{
-    const custom=el('time').value==='custom';el('customClock').hidden=!custom;
-    if(custom){el('chosenTime').focus();return;}
-    if(el('time').value)command('hour',Number(el('time').value));el('time').value='';
-  };
-  el('chosenTime').onchange=()=>{
-    const value=el('chosenTime').valueAsNumber;if(!Number.isFinite(value))return;
-    command('hour',value/3600000);el('time').value='';el('customClock').hidden=true;
-  };
-  const panels=[el('construction'),el('extra')];
-  for(const panel of panels)panel.addEventListener('toggle',()=>{if(panel.open)for(const other of panels)if(other!==panel)other.open=false;});
-  root.addEventListener('pointerdown',e=>{for(const p of panels)if(!p.contains(e.target))p.open=false;});
-  window.addEventListener('blur',()=>{if(root.activeElement===frame){setMenu(false);for(const p of panels)p.open=false;}});
-  root.addEventListener('keydown',e=>{if(e.key==='Escape')for(const p of panels)if(p.open){p.open=false;p.querySelector('summary').focus();}});
+  if(includeDebug){
+    el('insideUpcoming').onclick=()=>{
+      if(upcomingAction?.work!=null){
+        el('construction').open=false;
+        if(upcomingAction.locate)openTown(active,upcomingAction.work);
+        taskPanel?.showLot(active,upcomingAction.work);
+      }else if(upcomingAction?.celebrate){dismissedEra=null;playEvolution(active);}
+      else if(upcomingAction?.town)openTown(upcomingAction.town);
+      else if(upcomingAction?.era)browseEra(upcomingAction.era);
+      else if(upcomingAction)previewStop(upcomingAction.step);
+    };
+    el('stage').onchange=()=>{if(el('stage').value!=='')previewStop(Number(el('stage').value));};
+    for(const id of ['changeSeed','master','resume','next'])el(id).onclick=()=>command(id);
+    el('step').onchange=()=>command('step',el('step').value);
+    el('samples').onchange=()=>{if(el('samples').value!=='')command('seed',Number(el('samples').value));};
+    el('seed').onchange=()=>{if(el('seed').reportValidity()){command('seed',el('seed').value);el('seed').blur();}};
+    el('requested-preview').onclick=()=>{
+      if(!requestedPreview)return;
+      const {step}=requestedPreview;
+      requestedPreview=null;el('requested-preview').hidden=true;
+      previewStop(step);
+    };
+  }
+  window.addEventListener('blur',()=>{if(root.activeElement===frame){closeDebug();closeViews();}});
   const preview=dev?document.createElement('a'):null;
-  if(preview){preview.textContent='开发预览';el('construction').querySelector('.popover').append(preview);}
+  if(includeDebug&&preview){preview.textContent='开发预览';el('construction').querySelector('.popover').append(preview);}
   function updatePreview(seed){
     if(!preview)return;
     const url=new URL(location.href);preview.hidden=url.searchParams.get('develop')==='1';
@@ -551,49 +639,82 @@
     url.searchParams.set('develop','1');preview.href=url.href;
   }
   let preferences={};
-  const fields={season:['季节','自动','春','夏','秋','冬'],weather:['天气'],
-    speed:['生活','1×','2×','5×'],climateSpeed:['天时','1×','2×','5×','10×']};
-  const mildChoices=[['auto','自动'],['0','晴天'],['1','多云'],['2','小雨'],['3','大雨'],['4','雾天']];
-  const winterChoices=mildChoices.map(choice=>{
-    if(choice[0]==='2')return ['5','小雪'];
-    if(choice[0]==='3')return ['6','大雪'];
-    return choice;
-  });
-  const climate=document.createElement('div');climate.className='climate-bar';
-  let debugEra,debugRoute,debugPlay,debugSeason;
-  if(localHost){
-    const debug=document.createElement('details');debug.id='debug';debug.className='glass';
-    const title=document.createElement('summary');title.textContent='调试';debug.append(title,climate);layout.append(debug);
-    debugSeason=document.createElement('fieldset');debugSeason.id='debug-season';
-    const legend=document.createElement('legend');legend.textContent='演示季节更替';debugSeason.append(legend);
-    for(const [season,label] of ['入春 · 花开','入夏 · 艳阳','入秋 · 落叶','入冬 · 降雪'].entries()){
-      const button=document.createElement('button');button.type='button';button.textContent=label;
-      button.onclick=()=>{
-        debug.open=false;title.focus({preventScroll:true});
-        frame?.contentWindow.postMessage({type:'era-command',action:'season-preview',value:season},origin);
-      };
-      debugSeason.append(button);
+  let clockDraft=false, updateDebugClock;
+  if(includeDebug){
+    const fields={season:['季节','自动','春','夏','秋','冬'],weather:['天气'],
+      speed:['生活','1×','2×','5×'],climateSpeed:['天时','1×','2×','4×','5×','10×']};
+    const mildChoices=[['auto','自动'],['0','晴天'],['1','多云'],['2','小雨'],['3','大雨'],['4','雾天']];
+    const winterChoices=mildChoices.map(choice=>{
+      if(choice[0]==='2')return ['5','小雪'];
+      if(choice[0]==='3')return ['6','大雪'];
+      return choice;
+    });
+    const climate=root.querySelector('.climate-bar'),clockForm=el('debug-clock');
+    const clockDay=el('clock-day'),clockTime=el('clock-time');
+    clockForm.oninput=()=>{clockDraft=true;};
+    clockForm.onsubmit=event=>{
+      event.preventDefault();
+      const day=clockDay.valueAsNumber,hour=clockTime.valueAsNumber/3600000;
+      if(!Number.isSafeInteger(day)||!Number.isFinite(hour))return;
+      clockDraft=false;
+      frame?.contentWindow.postMessage({type:'era-command',action:'clock',value:{day,hour}},origin);
+    };
+    debug.addEventListener('toggle',()=>{if(!debug.open){clockDraft=false;update(lastControls);}});
+    const debugEra=el('debug-era');
+    let debugRoute,debugPlay,debugSeason;
+    if(localHost){
+      debugSeason=document.createElement('fieldset');debugSeason.id='debug-season';
+      const legend=document.createElement('legend');legend.textContent='演示季节更替';debugSeason.append(legend);
+      for(const [season,label] of ['入春 · 花开','入夏 · 艳阳','入秋 · 落叶','入冬 · 降雪'].entries()){
+        const button=document.createElement('button');button.type='button';button.textContent=label;
+        button.onclick=()=>{
+          closeDebug();debugTitle.focus({preventScroll:true});
+          frame?.contentWindow.postMessage({type:'era-command',action:'season-preview',value:season},origin);
+        };
+        debugSeason.append(button);
+      }
+      const player=document.createElement('div');player.className='evolution-player';
+      for(const era of eraOrder)debugEra.add(new Option(eras[era][0],era));
+      debugEra.onchange=()=>browseEra(debugEra.value);
+      debugRoute=document.createElement('select');debugRoute.setAttribute('aria-label','预演升代路线');
+      for(const from of eraOrder.slice(0,-1))debugRoute.add(new Option(eras[from][0]+' → '+eras[nextEra(from)][0],from));
+      debugPlay=document.createElement('button');debugPlay.type='button';debugPlay.textContent='预演进化';
+      debugPlay.onclick=()=>{closeDebug();playEvolution(debugRoute.value,true);};
+      player.append(debugRoute,debugPlay);el('construction').after(player);
     }
-    const player=document.createElement('div');player.className='evolution-player';
-    const viewLabel=document.createElement('label');viewLabel.textContent='查看时代';
-    debugEra=document.createElement('select');debugEra.setAttribute('aria-label','查看时代');
-    for(const era of eraOrder)debugEra.add(new Option(eras[era][0],era));
-    debugEra.onchange=()=>{debug.open=false;browseEra(debugEra.value);};
-    viewLabel.append(debugEra);
-    debugRoute=document.createElement('select');debugRoute.setAttribute('aria-label','预演升代路线');
-    for(const from of eraOrder.slice(0,-1))debugRoute.add(new Option(eras[from][0]+' → '+eras[nextEra(from)][0],from));
-    debugPlay=document.createElement('button');debugPlay.type='button';debugPlay.textContent='预演进化';
-    debugPlay.onclick=()=>{debug.open=false;playEvolution(debugRoute.value,true);};
-    player.append(viewLabel,debugRoute,debugPlay);debug.append(player);
+    for(const [key,[title,...items]] of Object.entries(localHost?fields:{})){
+      const label=document.createElement('label'),select=document.createElement('select');
+      label.append(title,select);climate.append(label);select.id=key;
+      select.setAttribute('aria-label',title);
+      items.forEach((item,i)=>select.add(new Option(item,item.endsWith('×')?item.slice(0,-1):i===0?'auto':String(i-1))));
+      select.onchange=()=>{preferences[key]=select.value;applyPreferences();};
+    }
+    if(debugSeason)climate.append(debugSeason);
+    updateDebugClock=state=>{
+      const values=state.climate;
+      if(localHost){
+        const disabled=!ready||!values?.enabled||state.live===false;
+        for(const input of clockForm.elements)input.disabled=disabled;
+        if(!clockDraft){
+          clockDay.value=values?.day??'';
+          clockTime.value=values?.time??'';
+        }
+      }
+      for(const select of climate.querySelectorAll('select')){
+        select.disabled=!ready||!values?.enabled||state.live===false;
+        if(select.id==='weather'){
+          const winter=values?.seasonIndex===3,choices=winter?winterChoices:mildChoices;
+          const value=winter?({'2':'5','3':'6'}[values.weather]??values.weather):values?.weather;
+          options(select,choices,choices.some(([id])=>id===value)?value:'auto');
+        }else if(values)select.value=values[select.id];
+      }
+      if(debugPlay){
+        debugEra.value=active;
+        debugRoute.disabled=debugPlay.disabled=!ready||!!rehearsal;
+        debugSeason.disabled=!ready||!values?.enabled||state.live===false;
+      }
+    };
   }
-  for(const [key,[title,...items]] of Object.entries(localHost?fields:{})){
-    const label=document.createElement('label'),select=document.createElement('select');
-    label.append(title,select);climate.append(label);select.id=key;
-    select.setAttribute('aria-label',title);
-    items.forEach((item,i)=>select.add(new Option(item,item.endsWith('×')?item.slice(0,-1):i===0?'auto':String(i-1))));
-    select.onchange=()=>{preferences[key]=select.value;applyPreferences();};
-  }
-  if(debugSeason)climate.append(debugSeason);
   let active,frame,ready=false;
   function selected(){
     const choice=new URL(location.href).searchParams.get('era');
@@ -609,20 +730,12 @@
   }
   function browseEra(era){
     if(rehearsal)endRehearsal();
-    setMenu(false);if(era===active)return;
+    closeDebug();if(era===active)return;
     autoTown=false;
     const url=eraUrl(era);
     if(townState?.world.eras[era]&&eraOrder.indexOf(era)<=eraOrder.indexOf(enteredEra)&&
       (official()||visits.has('live:'+era)))url.searchParams.set('town','live');
     history.pushState(null,'',url);show();
-  }
-  for(const [era,[label]] of Object.entries(eras)){
-    const a=document.createElement('a');a.textContent=label;a.href=eraUrl(era);a.dataset.era=era;
-    a.onclick=e=>{
-      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
-      e.preventDefault();browseEra(era);
-    };
-    nav.append(a);
   }
   // Weather symbols from the installed Phosphor regular icon set.
   const weatherPaths=[
@@ -633,12 +746,14 @@
 ];
   function update(state={}){
     const values=state.climate;
-    const label=values?.label||'',clock=el('world-clock');
+    // Round only the HUD's HH:MM suffix. The debug controls use the exact minute.
+    const label=(values?.label||'').replace(/(:[0-5])\d$/,(_,tens)=>tens+'0');
+    const clock=el('world-clock');
     if(clock.title!==label){
       clock.title=label;
-      const [day,season,weather,time]=label.split(/\s*·\s*/);
+      const [year,day,season,weather,time]=label.split(/\s*·\s*/);
       el('season-name').textContent=season||'';el('weather-name').textContent=weather||'';
-      el('season-day').textContent=day||'';
+      el('town-year').textContent=year||'';el('season-day').textContent=day||'';
       const symbol={'晴天':0,'多云':1,'小雨':2,'大雨':2,'雾天':3}[weather],icon=el('weather-icon');
       if(icon.dataset.weather!==weather){
         icon.dataset.weather=weather||'';
@@ -648,47 +763,74 @@
       }
       clock.querySelector('time').textContent=time||'';
     }
-    for(const select of climate.querySelectorAll('select')){
-      select.disabled=!ready||!values?.enabled||state.live===false;
-      if(select.id==='weather'){
-        const winter=values?.seasonIndex===3,choices=winter?winterChoices:mildChoices;
-        const value=winter?({'2':'5','3':'6'}[values.weather]??values.weather):values?.weather;
-        options(select,choices,choices.some(([id])=>id===value)?value:'auto');
-      }else if(values)select.value=values[select.id];
-    }
-    if(debugPlay){
-      debugEra.value=active;
-      debugRoute.disabled=debugPlay.disabled=!ready||!!rehearsal;
-      debugSeason.disabled=!ready||!values?.enabled||state.live===false;
-    }
+    updateDebugClock?.(state);
     for(const b of buttons){
       const action=b.dataset.action;
       b.disabled=!ready||state.live===false||action==='in'&&state.atNear||action==='out'&&state.atFar;
-      if(action==='rotate'||action==='pan')b.setAttribute('aria-pressed',String(action===state.drag));
+      if(action==='drag'){
+        const panning=state.drag==='pan';
+        b.setAttribute('aria-pressed',String(panning));
+        b.setAttribute('aria-label',panning?'拖动方式：平移':'拖动方式：旋转');
+        b.title=panning?'切换为旋转':'切换为平移';
+      }
       if(action==='pause'){
-        b.setAttribute('aria-pressed',String(!!state.paused));b.textContent=state.paused?'继续':'暂停';
+        b.setAttribute('aria-pressed',String(!!state.paused));
+        b.title=state.paused?'继续':'暂停';
+        b.setAttribute('aria-label',b.title);
       }
     }
   }
   const visits=new Map();
+  function saveTownClock(){
+    if(!frame?.townClock||frame.transient||previewStage||frame.binding!==townState?.boundAt)return;
+    const clock=frame.sceneClock?.();
+    if(clock)frame.townClock.save(clock);
+  }
+  addEventListener('pagehide',saveTownClock);
+  document.addEventListener('visibilitychange',async ()=>{
+    if(document.hidden){saveTownClock();return;}
+    const source=frame;
+    if(!source?.townClock||source.transient||previewStage||ceremony)return;
+    await taskPanel.refresh(true);
+    if(source===frame&&!document.hidden&&source.townClock.stale(townState.clocks?.[active]))show({resumeTown:true});
+  });
+  setInterval(()=>{if(!document.hidden)saveTownClock();},5000);
   function saveVisit(source,era,preview){
-    if(!source||source.transient)return;
+    if(!source||source.transient||source.townLive&&source.binding!==townState?.boundAt)return;
     const visit=source.captureVisit?.();
     if(visit)visits.set((source.townLive?'live:':'')+era,{...visit,planVersion:source.planVersion,previewStage:preview});
   }
-  function showEraIdentity(town){
-    nameTown(town);el('period').textContent=eras[active][0];
-    for(const a of nav.children){
-      if(a.dataset.era===active)a.setAttribute('aria-current','page');
-      else a.removeAttribute('aria-current');
+  const eraHistory=el('era-history');
+  function updateEraHistory(){
+    const unlocked=eraOrder.slice(0,eraOrder.indexOf(enteredEra)+1).filter(era=>{
+      const city=townState?.world.eras[era];
+      return city&&(era===enteredEra||city.progress===city.max);
+    });
+    const available=unlocked.length>1&&unlocked.includes(active)&&!rehearsal;
+    eraHistory.hidden=!available;el('period').hidden=available;
+    if(!available)return;
+    if(eraHistory.dataset.eras!==unlocked.join()){
+      eraHistory.replaceChildren(...unlocked.map(era=>new Option(eras[era][0],era)));
+      eraHistory.dataset.eras=unlocked.join();
     }
+    eraHistory.value=active;
+  }
+  eraHistory.onchange=()=>{
+    taskPanel?.close();
+    openTown(eraHistory.value);
+  };
+  function showEraIdentity(town){
+    finishRename();nameTown(town);el('period').textContent=eras[active][0];updateEraHistory();
   }
   function show({resumeTown=false,staged}={}){
+    saveTownClock();
     saveVisit(frame,active,previewStage);
-    active=staged?.era??selected();setMenu(false);clearDetail();
-    sceneBuild=sceneMenuState=null;workSignature='';previewStage=false;focusLot=null;previewLot=null;scenePaused=false;
+    active=staged?.era??selected();clearDetail();closeDebug();
+    sceneBuild=sceneMenuState=null;workSignature='';previewStage=false;focusLot=null;scenePaused=false;
+    if(includeDebug){requestedPreview=null;el('requested-preview').hidden=true;}
     const canonical=staged?eraUrl(active):new URL(location.href);
     const params=canonical.searchParams;
+    if(!includeDebug)params.delete('develop');
     if(staged){
       params.delete('develop');
       if(staged.live)params.set('town','live');
@@ -721,8 +863,10 @@
     if(city){url.searchParams.set('seed',city.seed);url.searchParams.delete('step');url.searchParams.delete('develop');}
     if(!staged)try{localStorage.setItem(key,active);}catch{}
     showEraIdentity(town);
-    ready=false;lastControls=undefined;updatePreview();update();menu();for(const p of panels)p.open=false;el('customClock').hidden=true;el('time').value='';
-    const next=document.createElement('iframe');next.name='town-era-scene';next.title=town+'场景';next.src=url.href;
+    ready=false;lastControls=undefined;
+    if(includeDebug){clockDraft=false;updatePreview();el('construction').open=false;}
+    update();menu();
+    const next=document.createElement('iframe');next.name='town-era-scene';next.title=el('town-name').textContent+'场景';next.src=url.href;
     next.detailCanvas=document.createElement('canvas');
     next.detailCanvas.setAttribute('aria-label','实物预览，可拖动旋转');
     next.detailCanvas.title='拖动旋转';
@@ -736,7 +880,18 @@
     const explicitView=['step','view','camera','item','line','map'].some(k=>params.has(k));
     if(city){
       previewStage=!!(!resumeTown&&remembered?.previewStage&&remembered.seed===city.seed);
-      next.eraVisit={...(previewStage?remembered:{}),seed:city.seed,progress:city.progress,step:previewStage?remembered.step:city.progress,clock:remembered?.clock};
+      next.binding=townState.boundAt;
+      next.townClock=taskPanel.clock(active);
+      const clock=next.townClock.initial ?? (remembered?.seed===city.seed&&!remembered.previewStage?remembered.clock:undefined);
+      if(clock&&!previewStage){
+        preferences={...preferences};
+        for(const field of ['paused','speed','climateSpeed','season','weather']){
+          if(clock[field]!=null)preferences[field]=clock[field];
+        }
+        next.eraInitialPreferences=preferences;
+      }
+      next.eraVisit={...(previewStage?remembered:{}),seed:city.seed,progress:city.progress,
+        step:previewStage?remembered.step:city.progress,clock:previewStage?remembered.clock:clock};
     }else if(remembered&&(seed==null||Number(seed)===remembered.seed)){
       // A seed alone identifies a city, including on browser Back. Keep its
       // construction progress. An explicitly requested scene supplies its own
@@ -750,7 +905,7 @@
   for(const b of buttons)b.onclick=()=>{
     const action=b.dataset.action;
     if(action==='pause'){preferences.paused=b.getAttribute('aria-pressed')!=='true';applyPreferences();}
-    else if(action==='rotate'||action==='pan'){preferences.drag=action;applyPreferences();}
+    else if(action==='drag'){preferences.drag=b.getAttribute('aria-pressed')==='true'?'rotate':'pan';applyPreferences();}
     else frame.contentWindow.postMessage({type:'era-command',action},origin);
   };
   addEventListener('message',e=>{
@@ -798,14 +953,50 @@
   if(localHost){
     // Shared by the external script in source/ and the inlined era exports one level below home.
     import('../source/construction-panel.js').then(({mountConstructionPanel})=>{
-      taskPanel=mountConstructionPanel({root,home,onReturn:()=>openTown(enteredEra),onLocate:openTown,getEnteredEra:()=>enteredEra,
-        onOpen(){setMenu(false);el('object-detail').hidden=true;},
+      taskPanel=mountConstructionPanel({root,home,onReturn:()=>openTown(enteredEra),onLocate:openTown,
+        isPreview:()=>!official()||previewStage,
+        viewedEra:()=>active,
+        sceneUrl:era=>new URL(eras[era][2],home),
+        getPreviewScene(era,city){
+          if(active!==era||!official()||previewStage)return null;
+          if(!sceneBuild||sceneBuild.busy||sceneBuild.seed!==city.seed||sceneBuild.step!==city.progress)return;
+          return sceneBuild.settledStep < city.progress ? null : frame;
+        },
+        onOpen(){closeDebug();el('object-detail').hidden=true;},
         onClose(){el('object-detail').hidden=!detail;},
-        onPreview(era,step){openTown(era);previewLot=step;syncWork();},onState(next){
+        onPreview:includeDebug ? (era,lot)=>{
+          openTown(era);requestedPreview=lot;
+          const button=el('requested-preview');
+          button.textContent='预览 · '+lot.name;button.hidden=false;button.disabled=!sceneBuild||!!sceneBuild.busy;
+          el('construction').open=true;debug.open=true;debugTitle.focus({preventScroll:true});
+        } : undefined,onState(next){
         const first=townState?.boundAt!==next.boundAt;
         if(first&&townState&&ceremony&&!ceremony.debug&&ceremony.phase!=='reveal')closeEvolution(ceremony,true);
+          let reset=first&&!!townState&&next.resetAt===next.boundAt;
+          if(first&&next.resetAt){
+            try{
+              if(localStorage.getItem(townResetKey)!==String(next.resetAt)){
+                for(const era of eraOrder)localStorage.removeItem(namePrefix+era);
+                localStorage.removeItem(formalVisitKey);localStorage.removeItem(key);
+                localStorage.setItem(townResetKey,String(next.resetAt));reset=true;
+              }
+            }catch{}
+          }
+          if(reset&&rehearsal){
+            if(ceremony)closeEvolution(ceremony,true);
+            else endRehearsal();
+          }
         townState=next;refreshDetail();
         if(first){dismissedEra=null;rememberEntry(savedEntry()??next.world.activeEra);}
+          if(reset){
+            visits.clear();seenOpeningSites.clear();
+            if(autoTown||new URL(location.href).searchParams.get('town')==='live'){
+              const url=eraUrl(enteredEra);url.searchParams.set('town','live');
+              history.replaceState(null,'',url);autoTown=false;show({resumeTown:true});return;
+            }
+            if(frame)nameTown(sceneTownName);
+          }
+        updateEraHistory();
         if(rehearsal)return;
         if(first&&(autoTown||new URL(location.href).searchParams.get('town')==='live')){
           const era=autoTown?enteredEra:active;

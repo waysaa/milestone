@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {livePortrait,portraitStudio} from './live-portrait.js';
+import {lotPortraits} from './lot-portraits.js';
 import {selectionPulse} from './selection-pulse.js';
 
 const send=(type,fields={})=>parent.postMessage({type,...fields},location.origin);
@@ -38,7 +39,7 @@ export function clearObject(){reset(true);send('era-object-detail',{detail:null}
 export function inspectSite(site,seed){
   if(!site)return;
   inspectObject({name:site.entry.name,step:site.entry.step,seed,kind:'施工中',
-    note:'已获 '+site.entry.earned+' / '+site.entry.required+' 条任务线'},site.root);
+    note:'已获 '+site.entry.earned+' / '+site.entry.required+' 个任务'},site.root);
   selectedSite={seed,step:site.entry.step};
 }
 export function updateSitePortrait(site,seed){
@@ -65,8 +66,10 @@ export function updateInspector(){
   studio?.draw(bounds,portrait);
 }
 
-export function connectInspector(view,onClear,inspectBuilt){
+export function connectInspector(view,onClear,inspectBuilt,sites){
   sceneView=view;onBuilt=inspectBuilt;
+  const frame=window.frameElement;
+  if(frame)frame.createLotPortraits=()=>lotPortraits(view.camera,sites,inspectBuilt);
   reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const style=document.createElement('style');
   style.textContent=`

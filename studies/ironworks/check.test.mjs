@@ -526,6 +526,33 @@ test('overlapping terrain folds keep one interpolated ground sheet',async()=>{
   assert.deepEqual([...g.index.array],[0,1,2]);
 });
 
+test('authored flat paving keeps its upper finish and a bank is cut around the surveyed carriageway',async()=>{
+  const T=await import('three'),{trimPaving,trimRailBank}=await import('./terrain-folds.js');
+  const {pavingCoverage}=await import('../creek-hamlet/source/paved-strip.js');
+  const mesh=(triangles)=>{
+    const g=new T.BufferGeometry(),vertices=triangles.flat(2);
+    g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    g.setIndex(Array.from({length:vertices.length/3},(_,i)=>i));
+    g.computeVertexNormals();
+    return g;
+  };
+  const triangle=y=>[[0,y,0],[0,y,2],[2,y,0]],matrix=new T.Matrix4();
+  const yard=mesh([triangle(.065),triangle(.069)]);
+  trimPaving(yard,matrix);
+  assert.deepEqual([...yard.index.array],[3,4,5]);
+
+  const bank=mesh([[[0,0,0],[0,3,2],[2,0,0]]]);
+  const road=pavingCoverage();
+  road([[.35,0,-1],[.65,0,-1],[.65,0,3],[.35,0,3]]);
+  const origins=trimRailBank(bank,matrix,road),pos=bank.attributes.position;
+  assert.ok(origins.length>1&&origins.every(i=>i===0));
+  for(let i=0;i<bank.index.count;i+=3){
+    const xs=[0,1,2].map(j=>pos.getX(bank.index.getX(i+j)));
+    assert.ok(Math.max(...xs)<.35001||Math.min(...xs)>.64999);
+  }
+  yard.dispose();bank.dispose();
+});
+
 test('the worker terrace coping and the freight depot chimney keep their cross sections on a sheared seed',async()=>{
   const {surveyIndustry}=await import('./industrial-plan.js'),{backlotSurvey}=await import('./industrial-ground.js');
   for(const seed of [1,63,45,2,2979798718]){

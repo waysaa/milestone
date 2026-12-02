@@ -114,7 +114,7 @@ function makeSite(era,entry,position){
   marker.position.copy(workFace);marker.position.y=.13*unit;marker.rotation.x=-Math.PI/2;
   marker.scale.setScalar(unit*1.16);marker.visible=false;
 
-  const phase=constructionPhase(entry);
+  const phase=constructionPhase(entry,era);
   skeleton.visible=phase>=1;finish.visible=phase>=2;
   root.userData.phase=phase;
   return {root,animate,crew,marker,workArea:job==='building'?[w*.45,d*.45]:null,height:h,entry,
@@ -126,7 +126,8 @@ function makeSite(era,entry,position){
       survey.visible=ratio<.88;
     }};
 }
-export function constructionPhase({earned,cost,required}){
+export function constructionPhase({earned,cost,required,step},era){
+  if(era==='ancient'&&step===1&&(cost??required)===5)return earned>=3?2:earned>=1?1:0;
   return Math.min(2,Math.floor(Math.max(0,Number(earned)||0)*3/Math.max(1,Number(cost??required)||1)));
 }
 export function constructionBounds(site){
@@ -172,7 +173,7 @@ export function constructionSites(parent,era,resolve,reveal){
     for(const entry of live?value.sites??[]:[]){
       if(!Number.isInteger(entry.step)||entry.step<=progress)continue;
       keep.add(entry.step);
-      const previous=sites.get(entry.step),key=[seed,entry.id,constructionPhase(entry)].join('/');
+      const previous=sites.get(entry.step),key=[seed,entry.id,constructionPhase(entry,era)].join('/');
       if(previous?.key===key){
         const changed=previous.entry.earned!==entry.earned||previous.entry.required!==entry.required;
         previous.entry=entry;if(changed)updateSitePortrait(previous,seed);

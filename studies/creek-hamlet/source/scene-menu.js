@@ -10,6 +10,10 @@ export function sceneParked() {
 
 export function scenePainted() {
   const frame = window.frameElement;
+  if (frame?.previewWork && frame.dataset.parked !== 'true') {
+    frame.dataset.parked = 'true';
+    frame.previewReady = true;
+  }
   const token = frame?.eraPaintToken;
   if (token == null) return;
   frame.eraPaintToken = null;
@@ -37,6 +41,7 @@ export function connectSceneMenu(read, act, clockState) {
     // Leaving while a replacement asset is loading keeps the last displayed
     // settlement. Its seed, preview and construction progress belong together.
     frame.captureVisit = () => remember(read());
+    frame.sceneClock = clockState;
     const visit = sceneVisit(read().build?.seed);
     if (visit?.focusedStep != null && visit.focusedStep === visit.step) {
       queueMicrotask(async () => {
@@ -47,6 +52,12 @@ export function connectSceneMenu(read, act, clockState) {
     }
   }
   let actionQueue = Promise.resolve();
+  if (frame?.previewWork) {
+    actionQueue = actionQueue.then(async () => {
+      await act('workState',frame.previewWork);
+      frame.dataset.parked = 'false';
+    });
+  }
   addEventListener('message', event => {
     if (event.source !== parent || event.origin !== origin || event.data?.type !== 'era-menu-command') return;
     const {action, value} = event.data;
@@ -57,7 +68,7 @@ export function connectSceneMenu(read, act, clockState) {
         return;
       }
       if (action === 'view' && !read().views?.some(([id,,disabled]) => id === value && !disabled)) return;
-      if (action !== 'hour' && action !== 'workState') focusedStep = action === 'milestone' ? Number(value) : null;
+      if (action !== 'workState') focusedStep = action === 'milestone' ? Number(value) : null;
       await act(action, value);
       sync();
     }).catch(error => console.error('场景操作失败', error));

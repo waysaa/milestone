@@ -14,13 +14,17 @@ import {Vector3} from 'three';
 
 export const catalogueVersion = 5;
 export const eraPlanVersions = Object.freeze({ancient:1, medieval:3, sailing:2, industrial:3, modern:3});
-const costs = {
+export const legacyConstructionRules = 1;
+export const currentConstructionRules = 2;
+const legacyCosts = {
   ancient:    {animal:1, goods:1, equipment:1, garden:2, home:3, building:3, dock:3, bridge:3, vehicle:2, vessel:3, landmark:4},
   medieval:   {animal:1, goods:1, equipment:2, garden:2, home:3, building:4, dock:4, bridge:5, vehicle:3, vessel:4, landmark:6},
   sailing:    {animal:1, goods:1, equipment:2, garden:2, home:3, building:4, dock:5, bridge:4, vehicle:3, vessel:5, landmark:7},
   industrial: {animal:1, goods:1, equipment:3, garden:2, home:3, building:5, dock:5, bridge:6, vehicle:4, vessel:5, landmark:8},
   modern:     {animal:1, goods:1, equipment:2, garden:2, home:3, building:5, dock:5, bridge:7, vehicle:5, vessel:5, landmark:9},
 };
+const costs = {animal:3, goods:3, equipment:3, garden:5, home:5, vehicle:5,
+  building:10, dock:10, bridge:10, vessel:10, landmark:20};
 const villageDocks = new Set(['canoeLanding','stake-jetty','reed-pontoon','haul-ramp','mooring-piles']);
 const settlementTypes = {furniture:'equipment', civic:'building', industry:'building', trade:'building', access:'equipment'};
 function villageKind(lot) {
@@ -129,20 +133,22 @@ function cityLots(seed,version) {
 }
 
 const cache = new Map();
-export function catalogue(era,seed,version=eraPlanVersions[era]) {
-  if (!Object.hasOwn(costs,era)) throw new RangeError('Unknown construction era: '+era);
+export function catalogue(era,seed,version=eraPlanVersions[era],rules=currentConstructionRules) {
+  if (!Object.hasOwn(eraPlanVersions,era)) throw new RangeError('Unknown construction era: '+era);
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('Invalid construction seed');
-  if (cache.get(era)?.seed === seed && cache.get(era).version === version) return cache.get(era).lots;
+  const prior = cache.get(era);
+  if (prior?.seed === seed && prior.version === version && prior.rules === rules) return prior.lots;
   const source = towns[era] ? villageLots(era,seed,version) : ({sailing:portLots,industrial:worksLots,modern:cityLots})[era](seed,version);
   const lots = Object.freeze(source.map((lot,step)=>{
     const {id,name,kind} = lot;
-    let required = costs[era][kind];
+    const legacy = rules === legacyConstructionRules;
+    let required = (legacy ? legacyCosts[era] : costs)[kind];
     if (!step) required = 0;
-    else if (era === 'ancient' && step === 1) required = 2;
-    else if (era === 'sailing' && step === source.length-1) required = 7;
+    else if (legacy && era === 'ancient' && step === 1) required = 2;
+    else if (era === 'sailing' && step === source.length-1) required = legacy ? 7 : 20;
     if (!name || !Number.isInteger(required)) throw new Error('Missing construction type for '+era+'/'+id);
     return Object.freeze({...lot,step,required});
   }));
-  cache.set(era,{seed,version,lots});
+  cache.set(era,{seed,version,rules,lots});
   return lots;
 }

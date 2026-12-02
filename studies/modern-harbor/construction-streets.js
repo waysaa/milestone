@@ -1,4 +1,5 @@
 import {drawShoreWalk} from './shore-walk.js';
+import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 import {streetKey} from './borough-streets.js';
 import {drawBoroughStreets} from './borough-paving.js';
 import {grids} from './modern-plan.js';
@@ -89,48 +90,52 @@ export function constructionStreets(plan){
   }
   const firstLink=[...links.values()].find(e=>e.step===1);
   const paveFirstStreet=Math.min(...[...firstLink.a.links,...firstLink.b.links].filter(e=>e!==firstLink).map(e=>e.step));
-  return {links,nodes,regional,edgeStep,footways,paveFirstStreet,shoreWalk:plan.shoreWalk};
+  return {links,nodes,regional,edgeStep,footways,paveFirstStreet,shoreWalk:plan.shoreWalk,
+    sharedLanes:plan.blocks.filter(b=>b.field&&b.lane)};
 }
 
 export function paveStreets(roads,at,founderGate){
-  drawBoroughStreets(roads,at);
+  const asphalt='#546267',curb='#d8cdb7',carriageways=pavingCoverage(),sidewalks=pavingCoverage(),surfaces=[];
+  drawBoroughStreets(roads,at,carriageways,surfaces);
   if(roads.shoreWalk)drawShoreWalk(at(roads.shoreWalk.step),roads.shoreWalk);
-  const asphalt='#546267',curb='#d8cdb7';
-  for(const node of roads.nodes.values()){
+  for(const node of [...roads.nodes.values()].sort((a,b)=>a.step-b.step)){
     if(!Number.isFinite(node.step)||node.links.every(e=>e.street))continue;
     const width=node.z===boulevard?6.08:4.4;
     const step=node.step===1?roads.paveFirstStreet:node.step;
-    surveyPad(at(step),node.x,node.z,4.4,width,.17,asphalt,.3,.13);
+    surfaces.push([step,()=>surveyPad(at(step),node.x,node.z,4.4,width,.17,asphalt,.3,.13,carriageways)]);
   }
-  for(const {a,b,step,street} of roads.links.values()){
+  for(const {a,b,step,street} of [...roads.links.values()].sort((a,b)=>a.step-b.step)){
     if(!Number.isFinite(step)||street)continue;
     const m=at(step===1?roads.paveFirstStreet:step),horizontal=a.z===b.z,pedestrian=promenade(a.x,a.z,b.x,b.z);
     if(step===1){
       const gateZ=founderGate[1],nextEnd=a.links.some(e=>e.step===roads.paveFirstStreet)?a.z:b.z;
       const farEnd=gateZ+Math.sign(gateZ-nextEnd)*1.42,reach=Math.abs(farEnd-nextEnd),center=(nextEnd+farEnd)/2;
       const lane=at(step);
-      surveyPad(lane,a.x,center,2.38,reach,.11,'#b8b18f',1.12,.07);
-      for(const side of [-1,1])surveyPad(lane,a.x+side*.57,center,.42,reach-1.15,.123,'#c9bfa1',.19,.025);
+      const grooves=pavingCoverage();
+      for(const side of [-1,1])surveyPad(lane,a.x+side*.57,center,.42,reach-1.15,.11,'#c9bfa1',.19,0,grooves);
+      surveyPad(lane,a.x,center,2.38,reach,.11,'#b8b18f',1.12,.07,grooves);
     }
     const width=horizontal&&a.z===boulevard?6.08:3.92;
     const trimA=!horizontal&&a.z===boulevard?3.04:2.2,trimB=!horizontal&&b.z===boulevard?3.04:2.2;
     const length=Math.hypot(b.x-a.x,b.z-a.z)-trimA-trimB;
     const x=(a.x+b.x+(horizontal?trimA-trimB:0))/2,z=(a.z+b.z+(horizontal?0:trimA-trimB))/2;
-    const strip=(offset,width,y,color)=>surveyPad(m,x+(horizontal?0:offset),z+(horizontal?offset:0),
-      horizontal?length:width,horizontal?width:length,y,color,0,.10);
-    strip(0,width,.17,pedestrian?'#d8c7a7':asphalt);
-    for(const side of [-1,1])strip(side*(width/2+.41),.82,.26,curb);
+    const strip=(offset,width,y,color,claim)=>surveyPad(m,x+(horizontal?0:offset),z+(horizontal?offset:0),
+      horizontal?length:width,horizontal?width:length,y,color,0,.10,claim);
+    surfaces.push([step===1?roads.paveFirstStreet:step,()=>strip(0,width,.17,pedestrian?'#d8c7a7':asphalt,carriageways)]);
+    for(const side of [-1,1])strip(side*(width/2+.41),.82,.26,curb,sidewalks);
     if(pedestrian){
       for(let d=5;d<length-2;d+=7){
         const [px,pz]=surveyed(x+1.22,a.z+trimA+d);tree(m,px,pz,.56,.19);
       }
       continue;
     }
+    const crosswalks=[];
     if(a.z!==boulevard&&b.z!==boulevard){
       for(const [end,node] of [[2,a],[length-2,b]]){
         const openings=node.links.map(e=>e.step).sort((a,b)=>a-b);
         const crossing=Math.max(step,openings[2]??Infinity);
         if(!Number.isFinite(crossing))continue;
+        crosswalks.push(end);
         const markings=at(crossing);
         for(let i=-2;i<=2;i++){
           const across=i*.61,px=horizontal?a.x+trimA+end:x+across,pz=horizontal?z+across:a.z+trimA+end;
@@ -139,8 +144,11 @@ export function paveStreets(roads,at,founderGate){
       }
     }
     for(let d=4;d<length-1;d+=5.2){
+      if(crosswalks.some(end=>Math.abs(d-end)<1.095))continue;
       const px=horizontal?a.x+trimA+d:x,pz=horizontal?z:a.z+trimA+d;
       surveyPad(m,px,pz,horizontal?1.45:.11,horizontal?.11:1.45,.188,'#eadfbc',0,.01);
     }
   }
+  // Later roads extend the existing junction even when a stage is rewound.
+  for(const [,draw] of surfaces.sort((a,b)=>a[0]-b[0]))draw();
 }

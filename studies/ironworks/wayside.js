@@ -42,5 +42,5 @@ export function wayside(scene,town,plan){
   }
   const ground=new T.PlaneGeometry(7.8,7.8);ground.rotateX(-Math.PI/2);
   const pools=repeat(ground,glow,lights);pools.renderOrder=2;
-  return light=>{pools.visible=light>.30;glow.opacity=.345*light;};
+  return light=>{pools.visible=light>0;glow.opacity=.345*light;};
 }

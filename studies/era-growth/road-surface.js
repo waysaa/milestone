@@ -127,6 +127,15 @@ export function roadSurface(plan,lots,landHeight){
     const a=vertex(i,j),b=vertex(i+1,j),c=vertex(i,j+1),d=vertex(i+1,j+1);
     indices.push(a,c,b,b,c,d);
   }
+  if(!city&&landHeight?.requiredLift){
+    const lifts=new Float32Array(pos.length/3);
+    for(let i=0;i<indices.length;i+=3){
+      const corners=[indices[i],indices[i+1],indices[i+2]];
+      const lift=landHeight.requiredLift(corners.map(n=>pos.slice(n*3,n*3+3)),.028);
+      for(const n of corners)lifts[n]=Math.max(lifts[n],lift);
+    }
+    for(let n=0;n<lifts.length;n++)pos[n*3+1]+=lifts[n];
+  }
   const geo=new T.BufferGeometry();geo.setIndex(indices);
   for(const [name,values,size] of [['position',pos,3],['color',colors,3],['uv',uv,2],['finish',details,3],['grains',grains,4]])
     geo.setAttribute(name,new T.Float32BufferAttribute(values,size));

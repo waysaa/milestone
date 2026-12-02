@@ -3,10 +3,10 @@ import {stripSections,pavingCoverage} from '../creek-hamlet/source/paved-strip.j
 
 // Build in surveyed metres. Both running rails and the sleepers use the same
 // cross-section, even where the town plan has stretched the original alignment.
-export function railwayGeometry(lines){
+export function railwayGeometry(lines,coverage=()=>pavingCoverage()){
   const surfaces=new Map(),ties=[],nearby=new Map();
   function surface(name){
-    if(!surfaces.has(name))surfaces.set(name,{vertices:[],indices:[],cover:pavingCoverage()});
+    if(!surfaces.has(name))surfaces.set(name,{vertices:[],indices:[],cover:coverage(name)});
     return surfaces.get(name);
   }
   function face(part,points){

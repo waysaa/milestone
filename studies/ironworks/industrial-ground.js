@@ -1,10 +1,10 @@
 import {animateJoint} from './joints.js';
 import * as T from 'three';
 import {roadAlignment} from './road-alignment.js';
-import {unfoldGround} from './terrain-folds.js';
+import {trimPaving,trimRailBank,unfoldGround} from './terrain-folds.js';
 import {boroughPaving,pavedFaces} from './borough-streets.js';
 import {railwayGeometry} from './rail-track.js';
-import {stripSections} from '../creek-hamlet/source/paved-strip.js';
+import {pavingCoverage,stripSections} from '../creek-hamlet/source/paved-strip.js';
 import {worksClearance,surveyedGround} from './process-districts.js';
 
 // Survey bounds of the two authored rail bridges inside the larger track meshes.
@@ -150,7 +150,9 @@ export function fitValley(model,plan,construction){
         pos.setXYZ(i,v.x,v.y,v.z);
       }
       if(survey){g.setAttribute('valleySurvey',new T.BufferAttribute(survey,2));unfoldGround(g,node.matrixWorld);}
-      pos.needsUpdate=true;if(landscape)g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+      if(root.name==='Works_paving_and_terrace'&&material==='pave'||
+        root.name==='Borough_carriageways_and_tram_reservation'&&['ballast','pave'].includes(material))trimPaving(g,node.matrixWorld);
+      g.attributes.position.needsUpdate=true;if(landscape)g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
     });
   }
   for(const [i,[x,y,heading]] of [[34,11,0],[63,4,Math.PI]].entries()){
@@ -176,9 +178,49 @@ export function fitValley(model,plan,construction){
   return stage;
 }
 
-export function terminalWorks(scene,plan,construction,paint){
+function clearRoadCrossings(model,sections){
+  const bank=model?.getObjectByName('Interdistrict_mineral_railway');
+  if(!bank)return;
+  const roads=pavingCoverage();
+  for(const {quad,height} of sections){
+    const [a,b,c,d]=quad.map(([x,y])=>[x,height,-y]);
+    roads([a,b,c]);roads([a,c,d]);
+  }
+  const oldPaving=new Map([
+    ['District_roads_and_intersections',['pave']],
+    ['Outlying_streets_yards_and_foundations',['ballast','pave']],
+  ]);
+  for(const [name,materials] of oldPaving)model.getObjectByName(name)?.traverse(node=>{
+    if(!node.isMesh||!materials.includes(node.material.name))return;
+    const {index,attributes:{position}}=node.geometry,p=new T.Vector3();
+    for(let i=0;i<index.count;i+=3){
+      const face=[0,1,2].map(j=>p.fromBufferAttribute(position,index.getX(i+j)).applyMatrix4(node.matrixWorld).toArray());
+      const [a,b,c]=face,ys=face.map(v=>v[1]);
+      const area=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+      if(area>1e-7&&Math.max(...ys)<.32&&Math.max(...ys)-Math.min(...ys)<.025)roads(face);
+    }
+  });
+  bank.traverse(node=>{
+    if(!node.isMesh||node.material.name!=='ballast')return;
+    // A regional variant can put a real carriageway beneath the original
+    // sloping bank. Preserve its rail deck and clear the ground-level span.
+    const g=node.geometry,stepAtFace=node.userData.stepAtFace;
+    const origins=trimRailBank(g,node.matrixWorld,roads);
+    if(!stepAtFace)return;
+    const index=g.index,faces=new Map();
+    for(let i=0;i<origins.length;i++){
+      const step=stepAtFace(origins[i]);if(step===undefined)continue;
+      if(!faces.has(step))faces.set(step,[]);
+      faces.get(step).push(index.getX(i*3),index.getX(i*3+1),index.getX(i*3+2));
+    }
+    node.userData.civilFaces=faces;
+    node.userData.stepAtFace=i=>stepAtFace(origins[i]);
+  });
+}
+
+export function terminalWorks(scene,plan,construction,paint,model){
   const gantries=[],lockGates=[];
-  const blocks=[],piers=[],paving=[];
+  const blocks=[],piers=[];
   const transforms=new T.Object3D(),forward=new T.Vector3(),side=new T.Vector3(),normal=new T.Vector3(),basis=new T.Matrix4();
   function beam(parts,a,b,width,depth){
     forward.set(b[0]-a[0],b[2]-a[2],a[1]-b[1]);const length=forward.length();
@@ -197,8 +239,13 @@ export function terminalWorks(scene,plan,construction,paint){
     if(selectable)mesh.userData.civilStep=level;
     blocks.push([mesh,level]);return mesh;
   }
-  function railway(lines,key,level){
-    for(const [name,g] of railwayGeometry(lines)){
+  const railways=[],railCoverage=new Map();
+  function railFaces(name){
+    if(!railCoverage.has(name))railCoverage.set(name,pavingCoverage(.06));
+    return railCoverage.get(name);
+  }
+  function drawRailway({lines,key,level}){
+    for(const [name,g] of railwayGeometry(lines,railFaces)){
       const mesh=new T.Mesh(g,paint.get(name));mesh.receiveShadow=mesh.castShadow=true;
       const bounds=railBridgeSpans[key];
       if(bounds){
@@ -222,9 +269,9 @@ export function terminalWorks(scene,plan,construction,paint){
       next-=length;
     }
   }
-  railway(plan.trains.lines,'rail-bridge',construction.stage.get('rail-bridge'));
+  railways.push({lines:plan.trains.lines,key:'rail-bridge',level:construction.stage.get('rail-bridge')});
   const railStage=construction.stage.get('mineral-bridge'),extensions=[...plan.rail.extensions,...plan.rail.turns];
-  railway([{points:plan.rail.trunk,bedWidth:3.4},...extensions.map(points=>({points}))],'mineral-bridge',railStage);
+  railways.push({lines:[{points:plan.rail.trunk,bedWidth:3.4},...extensions.map(points=>({points}))],key:'mineral-bridge',level:railStage});
   for(const points of extensions)supports(points);
   batch(piers,paint.get('stone'),railStage);
   const gravel=paint.get('ballast');
@@ -262,7 +309,7 @@ export function terminalWorks(scene,plan,construction,paint){
       batch(walls,paint.get('stone'),when,true);batch(frames,paint.get('iron'),when,true);
     }
     const paths=[...d.edges.map(e=>e.points),...d.sidings];
-    railway(paths.map(points=>({points})),null,railStart);
+    railways.push({lines:paths.map(points=>({points})),level:railStart});
     piers.length=0;
     for(const points of paths)supports(points);
     batch(piers,paint.get('stone'),railStart);
@@ -283,8 +330,13 @@ export function terminalWorks(scene,plan,construction,paint){
       batch(truss,paint.get('teal'),construction.stage.get('process-bridge'),true);
     }
   }
-  function strip(a,b,w,z,mat,when){
-    paving.length=0;beam(paving,[...a,z],[...b,z],w,.07);return batch(paving,mat,when);
+  for(const rail of railways.sort((a,b)=>a.level-b.level))drawRailway(rail);
+  const districtPaving=boroughPaving(plan,construction),yardPaving=[];
+  function strip(a,b,width,height,material,step){
+    const cuts=stripSections([a,b],width/2);
+    if(cuts.length<2)return;
+    const [start,end]=cuts,sections=material===gravel?yardPaving:districtPaving;
+    sections.push({step,height:height+.035,material,quad:[start.left,start.right,end.right,end.left]});
   }
   for(const yard of plan.yards){
     const when=Math.min(...yard.parts.map(id=>construction.stage.get(id)));
@@ -293,7 +345,6 @@ export function terminalWorks(scene,plan,construction,paint){
     for(const [v,w] of [[12,17],[34,24],[54,15]])strip(p(-yard.width/2,v),p(yard.width/2,v),w,.025,gravel,when);
   }
   const streets=[];
-  const districtPaving=boroughPaving(plan,construction);
   function street(points,width,top,paint,when){
     streets.push({points,width,top,paint,when});
   }
@@ -333,17 +384,21 @@ export function terminalWorks(scene,plan,construction,paint){
     const mesh=new T.Mesh(g,material);mesh.receiveShadow=true;scene.add(mesh);blocks.push([mesh,when]);
   }
   const stepPaint=new Map();
-  for(const s of districtPaving){s.material=paint.get(s.surface);}
+  for(const s of districtPaving)if(s.surface)s.material=paint.get(s.surface);
   for(const {points,width,top,paint:material,when} of streets){
     const cuts=stripSections(points,width/2);
     for(let i=1;i<cuts.length;i++){
       const a=cuts[i-1],b=cuts[i];districtPaving.push({step:when,height:top,material,quad:[a.left,a.right,b.right,b.left]});
     }
   }
-  for(const [packet,vertices] of pavedFaces(districtPaving,section=>{
+  clearRoadCrossings(model,districtPaving);
+  const packetKey=section=>{
     const key=section.step+'/'+section.material.uuid;stepPaint.set(key,section);return key;
-  })){
-    const {step,material}=stepPaint.get(packet);addPaving(vertices,material,step);
+  };
+  for(const sections of [districtPaving,yardPaving]){
+    for(const [packet,vertices] of pavedFaces(sections,packetKey)){
+      const {step,material}=stepPaint.get(packet);addPaving(vertices,material,step);
+    }
   }
   const stage=step=>{
     blocks.forEach(([o,when])=>{o.visible=step>=when;});

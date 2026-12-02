@@ -5,6 +5,7 @@ import * as T from 'three';
 import {vec,generator,ring,cap,weathering} from './mesh.js';
 import {tree} from './planting.js';
 import {ribbon} from './survey.js';
+import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 import {roadClearance} from './street-clearance.js';
 import {roadHeight,corridor,railway,highway,highwayHeight,airportRoad,gardenRoad,stationRoad,westRamp,eastRamp,coastDrive,quayRoad} from './regional-routes.js';
 
@@ -234,12 +235,15 @@ function roadFinish(divided){
 export function roads(mesh,roadMesh=()=>mesh,highwayMesh=()=>roadMesh(highway),limit=Infinity){
   const highwayWidth=x=>9.3+2.2*(1-T.MathUtils.smoothstep(Math.abs(x+181),4,18));
   const pavement=roadFinish(true);
+  // At-grade joins share a wearing surface. Roadways under the bridge remain
+  // visible because their elevation is outside the grade tolerance.
+  const wearing=pavingCoverage(.10),sidewalks=pavingCoverage();
   const route=highway.points.filter(([x])=>Math.abs(x)<=limit);
   let start=0;
   for(let i=1;i<route.length;i++){
     const batch=highwayMesh(route[start][0]);
     if(i===route.length-1||highwayMesh(route[i][0])!==batch){
-      ribbon(batch,route.slice(start,i+1),highwayWidth,highwayHeight,pavement);
+      ribbon(batch,route,highwayWidth,highwayHeight,pavement,0,wearing,{start,end:i});
       start=i;
     }
   }
@@ -258,11 +262,11 @@ export function roads(mesh,roadMesh=()=>mesh,highwayMesh=()=>roadMesh(highway),l
   const surface=roadFinish(false);
   for(const path of [quayRoad,coastDrive,airportRoad,gardenRoad,stationRoad,eastRamp,westRamp]){
     const m=roadMesh(path);
-    ribbon(m,path.points,4.30,(x,z)=>roadHeight(path,x,z),surface);
+    ribbon(m,path.points,4.30,(x,z)=>roadHeight(path,x,z),surface,0,wearing);
     if(path===eastRamp||path===westRamp)continue;
     for(const side of [-1,1]){
       let border=[];
-      const flush=()=>{if(border.length>1)ribbon(m,border,1.13,.29,'#d4c9b2');border=[];};
+      const flush=()=>{if(border.length>1)ribbon(m,border,1.13,.29,'#d4c9b2',0,sidewalks);border=[];};
       for(let i=2;i<path.points.length-2;i++){
         const p=path.sample(path.length*i/(path.points.length-1),side*2.72);
         if(roadClearance(p.x,p.z,path)<1.45){flush();continue;}

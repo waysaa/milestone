@@ -1,0 +1,46 @@
+import {execFileSync} from 'node:child_process';
+import {chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {buildEraSite} from './build-era-site.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const destination = join(root, 'dist/production');
+const release = join(root, 'packages/milestone');
+const esbuild = createRequire(import.meta.resolve('vite'))('esbuild');
+mkdirSync(destination, {recursive:true});
+const stage = mkdtempSync(join(destination, '.stage-'));
+try {
+  const client = join(stage, 'client');
+  await buildEraSite(pathToFileURL(client + '/'), {production:true});
+  const runtime = join(stage, 'runtime');
+  mkdirSync(runtime);
+  copyFileSync(join(root,'runtime/construction-install.mjs'),join(runtime,'construction-install.mjs'));
+  copyFileSync(join(release, 'viewer.mjs'), join(runtime, 'viewer.mjs'));
+  chmodSync(join(runtime, 'viewer.mjs'), 0o755);
+  copyFileSync(join(root, 'scripts/construction-viewer-api.mjs'), join(runtime, 'construction-viewer-api.mjs'));
+  await esbuild.build({
+    entryPoints:[join(root, 'runtime/construction-cli.mjs')], outfile:join(runtime, 'construction-cli.mjs'),
+    platform:'node', target:'node22.18', format:'esm', bundle:true, external:['./construction-install.mjs'],
+  });
+  for (const file of ['package.json','README.md']) copyFileSync(join(release,file), join(stage,file));
+  mkdirSync(join(stage, 'licenses'));
+  for (const [module, file] of [['three','three'], ['@phosphor-icons/react','phosphor-icons']]) {
+    copyFileSync(join(root, 'node_modules',module,'LICENSE'), join(stage, 'licenses',file + '.txt'));
+  }
+  const shell = readFileSync(join(client, 'studies/creek-hamlet/source/era-shell.js'), 'utf8');
+  if (['id="debug"', '调试', '预演升代路线', '演示季节更替', '满建预览', '随机换种'].some(label => shell.includes(label))) {
+    throw new Error('生产查看器包含调试面板');
+  }
+  const [archive] = JSON.parse(execFileSync('npm', ['pack','--ignore-scripts','--json','--pack-destination',stage], {
+    cwd:stage, encoding:'utf8', maxBuffer:8 * 1024 * 1024,
+  }));
+  rmSync(join(destination, 'client'), {recursive:true, force:true});
+  renameSync(client, join(destination, 'client'));
+  renameSync(join(stage, archive.filename), join(destination, archive.filename));
+  console.log('生产网页：' + join(destination,'client'));
+  console.log('npm 安装包：' + join(destination,archive.filename));
+} finally {
+  rmSync(stage, {recursive:true, force:true});
+}

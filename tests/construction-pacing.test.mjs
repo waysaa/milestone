@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {catalogue} from '../runtime/construction-catalog.mjs';
+import {catalogue,legacyConstructionRules} from '../runtime/construction-catalog.mjs';
 import {eraBudgets,projectEra} from '../runtime/construction-progress.mjs';
 
 // Run the full seed audit with FORMAL_TOWN_SEEDS=100 node --test tests/construction-pacing.test.mjs.
@@ -17,7 +17,7 @@ for (const [era,goal] of Object.entries(eraBudgets)) {
     const count = Number(process.env.FORMAL_TOWN_SEEDS ?? 2);
     for (let i=0;i<count;i++) {
       const seed = Math.imul(i,2654435761)>>>0;
-      const lots = catalogue(era,seed);
+      const lots = catalogue(era,seed,undefined,legacyConstructionRules);
       assert.equal(lots[0].required,0);
       assert.equal(new Set(lots.map(l=>l.id)).size,lots.length);
       assert.equal(lots[0].kind,'animal');
@@ -30,9 +30,9 @@ for (const [era,goal] of Object.entries(eraBudgets)) {
       for (const perDay of [1,3,10]) {
         const days = Math.ceil(goal/(4*perDay/(perDay+1)));
         const tasks = sampleTasks(perDay,days);
-        const before = projectEra(era,seed,lots,tasks.slice(0,-perDay));
+        const before = projectEra(era,seed,lots,tasks.slice(0,-perDay),'UTC',legacyConstructionRules);
         assert.ok(before.progress < lots.length-1);
-        const city = projectEra(era,seed,lots,tasks);
+        const city = projectEra(era,seed,lots,tasks,'UTC',legacyConstructionRules);
         assert.equal(city.progress,city.max,era+'/'+seed+'/'+perDay);
         assert.equal(city.lots[city.progress].id,lots.at(-1).id);
         assert.ok(city.completedAt >= tasks.at(-perDay).completedAt);

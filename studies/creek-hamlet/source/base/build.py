@@ -293,46 +293,159 @@ class Sculpture:
                             q=[0,0,0];q[axis]=coord+s*.5;q[u]=a-.5;q[v]=b-.5;q[2]+=.5
                             points.append(tuple(k*scale for k in q))
                         face(points if s>0 else points[::-1],c)
-def person():
+def person(style=None):
     # Closed sculpted pieces can bend at the shoulder and hip without pulling on the hem.
+    st = style or {}
     legs={s:Sculpture() for s in (-1,1)}
     arms={s:Sculpture() for s in (-1,1)}
     torso=Sculpture();head=Sculpture()
-    skin='ce8f5d';skinlight='dba06d';hair='50301f';fabric='85813e';belt='f4dbab';leather='754526'
+    skin=st.get('skin','ce8f5d')
+    skinlight=st.get('skinlight','dba06d')
+    hair=st.get('hair','50301f')
+    hair_hi=st.get('hair_hi','694228')
+    fabric=st.get('fabric','85813e')
+    fabric2=st.get('fabric2','a3984d')
+    hem=st.get('hem','b75636')
+    belt=st.get('belt','f4dbab')
+    leather=st.get('leather','754526')
+    outfit=st.get('outfit','tunic')         # tunic | long_dress | pelt_vest | apron_wrap | poncho | sleeveless
+    hair_style=st.get('hair_style','ponytail')  # ponytail | twin_braids | topknot | short_crop | shaggy | elder_bun | headscarf
+    sleeves=st.get('sleeves','left')        # none | left | both_short | both_long
+    footwear=st.get('footwear','sandals')   # sandals | fur_boots | wraps | barefoot
+    beard=st.get('beard',None)              # None | short | full
+    scarf=st.get('scarf',hem)
+    necklace=st.get('necklace',False)
+    broad=st.get('broad',1.0)
+
     for s in (-1,1):
         g=legs[s];x=2.65*s
-        g.shape([(1,x,.1,1.44,1.40),(5,x,.35,1.20,1.19),(10,x,.55,1.61,1.47),(13,x,.15,1.40,1.56),(18,x,.15,1.83,1.63)],skin,3.3)
-        g.ell((x,-.7,1.4),(1.50,2.55,1.5),skinlight,4)
-        g.ell((x,-.77,.42),(1.78,2.85,.79),leather,5)
-        g.block((x-1.54,-1.9,1),(x+1.54,-1.0,2),'865532')
-        g.ell((x,.15,4.0),(1.54,1.55,.70),belt,5)
+        if footwear=='fur_boots':
+            g.shape([(1,x,.1,1.64,1.62),(6,x,.30,1.52,1.52),(10,x,.55,1.64,1.50),(13,x,.15,1.42,1.56),(18,x,.15,1.83,1.63)],
+                    lambda px,py,pz: belt if 8<=pz<=9 else (leather if pz<=9 else skin),3.3)
+            g.ell((x,-.7,1.35),(1.76,2.80,1.55),leather,4)
+        elif footwear=='wraps':
+            g.shape([(1,x,.1,1.50,1.48),(5,x,.35,1.35,1.34),(10,x,.55,1.61,1.47),(13,x,.15,1.40,1.56),(18,x,.15,1.83,1.63)],
+                    lambda px,py,pz: (belt if pz%3==0 else leather) if pz<=8 else skin,3.3)
+            g.ell((x,-.7,1.4),(1.58,2.62,1.45),leather,4)
+        elif footwear=='barefoot':
+            g.shape([(1,x,.1,1.44,1.40),(5,x,.35,1.20,1.19),(10,x,.55,1.61,1.47),(13,x,.15,1.40,1.56),(18,x,.15,1.83,1.63)],skin,3.3)
+            g.ell((x,-.7,1.2),(1.48,2.50,1.35),skinlight,4)
+        else:
+            g.shape([(1,x,.1,1.44,1.40),(5,x,.35,1.20,1.19),(10,x,.55,1.61,1.47),(13,x,.15,1.40,1.56),(18,x,.15,1.83,1.63)],skin,3.3)
+            g.ell((x,-.7,1.4),(1.50,2.55,1.5),skinlight,4)
+            g.ell((x,-.77,.42),(1.78,2.85,.79),leather,5)
+            g.block((x-1.54,-1.9,1),(x+1.54,-1.0,2),'865532')
+            g.ell((x,.15,4.0),(1.54,1.55,.70),belt,5)
+            g.ell((x,-1.6,2.0),(1.28,.82,.64),'ae7646',3)
+
     g=torso
-    g.shape([(15,0,0,5.85,3.25),(18,0,0,5.72,3.10),(23,0,0,4.84,2.88),(27,0,0,3.68,2.52)],lambda x,y,z:'b75636' if z<=16 else ('a3984d' if ((x+z*.58+(1 if y>0 else 0))%14<3.4 and z<25) else fabric),3.8)
-    g.shape([(26,0,0,3.74,2.6),(29,0,0,3.88,2.75),(33,0,-.22,4.65,2.88),(35,0,0,4.22,2.34)],lambda x,y,z:'9b9149' if z>=34 and x<-.9 else '817d38',3.5)
-    g.shape([(26,0,0,4.12,2.86),(27,0,0,4.12,2.86)],belt,4)
+    if outfit=='long_dress':
+        g.shape([(10,0,0,6.35*broad,3.65),(14,0,0,5.95*broad,3.45),(19,0,0,5.30*broad,3.15),(24,0,0,4.45*broad,2.75),(27,0,0,3.75*broad,2.55)],
+                lambda x,y,z: hem if z<=12 else (fabric2 if z in (13,18,19) else fabric),3.8)
+        g.shape([(26,0,0,3.80*broad,2.60),(30,0,0,4.05*broad,2.80),(33,0,-.20,4.65*broad,2.88),(35,0,0,4.20*broad,2.35)],
+                lambda x,y,z: fabric2 if z>=33 else fabric,3.5)
+        g.shape([(25,0,0,4.28*broad,2.96),(27,0,0,4.28*broad,2.96)],belt,4)
+        # Draped side sash
+        g.block((2.2*broad,-2.9,17),(3.8*broad,-2.2,26),hem)
+    elif outfit=='pelt_vest':
+        g.shape([(16,0,0,5.65*broad,3.20),(20,0,0,5.20*broad,3.00),(24,0,0,4.45*broad,2.75),(27,0,0,3.80*broad,2.58)],
+                lambda x,y,z: hem if z<=17 else fabric2,3.8)
+        g.shape([(26,0,0,3.95*broad,2.72),(30,0,0,4.25*broad,2.90),(33,0,-.22,4.95*broad,3.06),(35,0,0,4.45*broad,2.48)],
+                lambda x,y,z: fabric if (x + (z-27)*0.55 < 2.2) else skin,3.6)
+        # Shaggy diagonal fur shoulder strap & trim
+        g.ell((-2.8*broad,0.2,34.4),(2.55*broad,2.95,1.85),leather,3.4)
+        g.shape([(26,0,0,4.22*broad,2.92),(27,0,0,4.22*broad,2.92)],belt,4)
+    elif outfit=='apron_wrap':
+        g.shape([(15,0,0,5.80*broad,3.25),(19,0,0,5.50*broad,3.08),(24,0,0,4.60*broad,2.82),(27,0,0,3.78*broad,2.58)],
+                lambda x,y,z: (leather if (y<-0.6 and abs(x)<3.8) else (hem if z<=16 else fabric)),3.8)
+        g.shape([(26,0,0,3.86*broad,2.68),(30,0,0,4.10*broad,2.84),(33,0,-.22,4.78*broad,2.94),(35,0,0,4.30*broad,2.40)],
+                lambda x,y,z: leather if (y<-1.0 and abs(x)<2.5 and z<33) else fabric2,3.5)
+        g.shape([(26,0,0,4.22*broad,2.94),(27,0,0,4.22*broad,2.94)],belt,4)
+    elif outfit=='poncho':
+        g.shape([(15,0,0,5.75*broad,3.25),(19,0,0,5.45*broad,3.05),(24,0,0,4.65*broad,2.80),(27,0,0,3.80*broad,2.56)],
+                lambda x,y,z: hem if z<=16 else fabric2,3.8)
+        # Wide flaring woven poncho cape over chest & shoulders
+        g.shape([(24,0,0,5.60*broad,3.45),(28,0,0,5.55*broad,3.40),(32,0,-.15,5.35*broad,3.25),(35,0,0,4.45*broad,2.60)],
+                lambda x,y,z: belt if z in (25,26) else (hem if ((abs(x)+z)%5<1.5) else fabric),3.6)
+    elif outfit=='sleeveless':
+        g.shape([(16,0,0,5.65*broad,3.18),(20,0,0,5.25*broad,2.98),(24,0,0,4.50*broad,2.76),(27,0,0,3.74*broad,2.54)],
+                lambda x,y,z: hem if z<=17 else (fabric2 if (z%4==0) else fabric),3.8)
+        g.shape([(26,0,0,3.80*broad,2.62),(30,0,0,4.05*broad,2.80),(33,0,-.22,4.62*broad,2.88),(35,0,0,4.10*broad,2.34)],
+                lambda x,y,z: skin if (z>=33 and abs(x)<1.6 and y<0) else fabric,3.5)
+        g.shape([(26,0,0,4.16*broad,2.88),(27,0,0,4.16*broad,2.88)],belt,4)
+    else:
+        g.shape([(15,0,0,5.85*broad,3.25),(18,0,0,5.72*broad,3.10),(23,0,0,4.84*broad,2.88),(27,0,0,3.68*broad,2.52)],
+                lambda x,y,z: hem if z<=16 else (fabric2 if ((x+z*.58+(1 if y>0 else 0))%14<3.4 and z<25) else fabric),3.8)
+        g.shape([(26,0,0,3.74*broad,2.6),(29,0,0,3.88*broad,2.75),(33,0,-.22,4.65*broad,2.88),(35,0,0,4.22*broad,2.34)],
+                lambda x,y,z: fabric2 if z>=34 and x<-.9 else fabric,3.5)
+        g.shape([(26,0,0,4.12*broad,2.86),(27,0,0,4.12*broad,2.86)],belt,4)
+
+    if necklace:
+        for k in range(-2,3):
+            g.ell((k*1.15,-2.55,34.4-abs(k)*0.32),(.58,.58,.58),belt if k%2==0 else hem,3)
     g.ell((0,.0,36),(2.0,1.94,2.72),skin,3.6)
+
     for s in (-1,1):
         g=arms[s]
         g.shape([(19,s*6.60,-.62,1.04,1.18),(22,s*6.43,-.50,.91,1.04),(26,s*6.22,-.08,1.17,1.27),(29,s*5.97,.09,1.14,1.17),(33,s*5.34,.06,1.48,1.52),(34,s*4.67,0,1.45,1.5)],skinlight)
         g.ell((s*6.59,-.86,19.7),(1.46,1.47,1.74),skinlight,3.5)
         g.ell((s*5.72,-1.73,20.15),(.78,.86,1.02),skin)
-    g=arms[-1]
-    g.shape([(30,-5.56,0,1.76,1.91),(31,-5.45,0,1.73,1.81),(34,-4.8,0,1.64,1.9),(35,-4.15,0,1.35,1.71)],lambda x,y,z:'ab9b53' if z==30 else fabric,3)
-    # Hair is a fitted cap with a curved hairline, low nape and separate tied ponytail.
+        add_sleeve=(sleeves=='left' and s==-1) or sleeves in ('both_short','both_long')
+        if add_sleeve:
+            sl_col = fabric2 if outfit=='apron_wrap' else fabric
+            if sleeves=='both_long':
+                g.shape([(24,s*6.30,-.22,1.52,1.62),(28,s*6.05,.04,1.66,1.75),(32,s*5.48,.05,1.72,1.88),(35,s*4.15,0,1.38,1.72)],
+                        lambda px,py,pz: hem if pz==24 else sl_col,3)
+            else:
+                g.shape([(30,s*5.56,0,1.76,1.91),(31,s*5.45,0,1.73,1.81),(34,s*4.8,0,1.64,1.9),(35,s*4.15,0,1.35,1.71)],
+                        lambda px,py,pz: hem if pz==30 else sl_col,3)
+
+    # Distinct sculpted hairstyles & headwear
     g=head
-    g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.78)**3+abs((y-.32)/4.0)**3+abs((z-44.5)/6.10)**3<=1 and z>=(44.75-.88*y-.19*abs(x)+(.35 if x>0 and y<0 else 0))),lambda x,y,z:'694228' if z>=49 or (x<-2 and y>2) else hair)
-    for x,z in [(-3,45),(-2,46),(-1,46),(0,47),(1,47),(2,46),(3,45)]:
-        g.block((x,-4,z),(x,-2,47),hair)
-    g.ell((0,4.28,43.1),(2.58,1.65,2.19),belt,3)
-    g.ell((0,6.93,42.2),(3.44,2.65,3.28),lambda x,y,z:'61402b' if z>43 else hair,3.1)
-    for s in (-1,1):
-        legs[s].ell((s*2.65,-1.6,2.0),(1.28,.82,.64),'ae7646',3)
+    if hair_style=='headscarf':
+        g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.95)**3+abs((y-.30)/4.25)**3+abs((z-44.7)/6.25)**3<=1 and z>=(44.4-.78*y-.16*abs(x))),
+                lambda x,y,z: belt if z in (45,46) and y<0 else scarf)
+        g.ell((0,5.2,40.8),(2.8,2.2,3.4),scarf,3.1)
+    elif hair_style=='short_crop':
+        g.solid([(-5,5),(-4,5),(40,51)],lambda x,y,z:(abs(x/4.72)**3+abs((y-.25)/3.95)**3+abs((z-44.6)/5.95)**3<=1 and z>=(45.2-.82*y-.15*abs(x))),
+                lambda x,y,z: hair_hi if z>=49 else hair)
+    elif hair_style=='topknot':
+        g.solid([(-5,5),(-4,5),(39,51)],lambda x,y,z:(abs(x/4.75)**3+abs((y-.30)/4.0)**3+abs((z-44.5)/6.05)**3<=1 and z>=(44.9-.86*y-.18*abs(x))),
+                lambda x,y,z: hair_hi if z>=49 else hair)
+        g.ell((0,0.9,50.8),(2.25,2.25,1.35),belt,3)
+        g.ell((0,1.0,53.2),(2.65,2.55,2.55),hair,3.1)
+    elif hair_style=='twin_braids':
+        g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.80)**3+abs((y-.32)/4.0)**3+abs((z-44.5)/6.10)**3<=1 and z>=(44.75-.88*y-.19*abs(x))),
+                lambda x,y,z: hair_hi if z>=49 else hair)
+        for bs in (-1,1):
+            g.shape([(34,bs*4.5,1.6,1.35,1.35),(38,bs*4.6,1.8,1.55,1.50),(42,bs*4.5,1.5,1.55,1.55)],
+                    lambda px,py,pz: belt if pz in (35,36) else hair,3)
+    elif hair_style=='shaggy':
+        g.solid([(-5,5),(-4,5),(35,51)],lambda x,y,z:(abs(x/5.10)**3+abs((y-.45)/4.45)**3+abs((z-43.8)/6.95)**3<=1 and (y>-0.6 or z>=45.2-.3*abs(x))),
+                lambda x,y,z: hair_hi if z>=49 or (abs(x)>3 and y>1) else hair)
+    elif hair_style=='elder_bun':
+        g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.75)**3+abs((y-.32)/4.0)**3+abs((z-44.5)/6.05)**3<=1 and z>=(45.1-.85*y-.16*abs(x))),
+                lambda x,y,z: hair_hi if z>=48 else hair)
+        g.ell((0,5.1,44.2),(2.5,2.0,2.3),hair,3)
+    else:
+        g.solid([(-5,5),(-4,5),(38,51)],lambda x,y,z:(abs(x/4.78)**3+abs((y-.32)/4.0)**3+abs((z-44.5)/6.10)**3<=1 and z>=(44.75-.88*y-.19*abs(x)+(.35 if x>0 and y<0 else 0))),
+                lambda x,y,z: hair_hi if z>=49 or (x<-2 and y>2) else hair)
+        for x,z in [(-3,45),(-2,46),(-1,46),(0,47),(1,47),(2,46),(3,45)]:
+            g.block((x,-4,z),(x,-2,47),hair)
+        g.ell((0,4.28,43.1),(2.58,1.65,2.19),belt,3)
+        g.ell((0,6.93,42.2),(3.44,2.65,3.28),lambda x,y,z:hair_hi if z>43 else hair,3.1)
+
+    if beard=='full':
+        g.ell((0,-3.2,38.4),(3.65,2.05,2.65),hair,3.2)
+        g.ell((0,-3.5,36.2),(2.35,1.55,1.85),hair_hi,3.1)
+    elif beard=='short':
+        g.ell((0,-3.1,38.6),(3.25,1.65,1.55),hair,3.2)
+
     for label,piece in [('torso',torso),('left arm',arms[-1]),('right arm',arms[1]),
                         ('left leg',legs[-1]),('right leg',legs[1]),('head',head)]:
         section('Villager • '+label)
         piece.bake(.035,max_span=3)
     section('Villager • head')
-    # Broad, flat cheeks keep the tiny inset eyes and mouth readable at town scale.
     f=.035
     rings=[]
     for z,w,d,cy,c in [(37.25,4.8,4.1,-.25,1.0),(38.1,6.4,5.4,-.24,1.13),(40.3,7.8,6.5,-.25,1.05),(44.6,8.05,6.8,-.25,1.08),(46.8,7.75,6.6,-.16,1.0),(48.2,6.30,5.8,0,1.02)]:
@@ -340,8 +453,8 @@ def person():
     loft(rings,skinlight,.012)
     for side in (-1,1):
         box(side*4.02*f,-.03*f,42.15*f,1.15*f,1.68*f,2.35*f,skin,.010)
-        box(side*1.88*f,-3.724*f,43.07*f,.88*f,.18*f,1.28*f,'493021',.0018)
-    box(0,-3.95*f,41.35*f,.94*f,.80*f,.86*f,'d09361',.0018)
+        box(side*1.88*f,-3.724*f,43.07*f,.88*f,.18*f,1.28*f,'3a261a',.0018)
+    box(0,-3.95*f,41.35*f,.94*f,.80*f,.86*f,skin,.0018)
     box(.1*f,-3.51*f,39.79*f,1.32*f,.165*f,.37*f,'a7593c')
 def dog():
     section('Village dog • tan coat, saddle, mask, blaze and curled tail')

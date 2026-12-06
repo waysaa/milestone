@@ -31,8 +31,10 @@ paneMaterial.onBeforeCompile = shader => {
     vec2 back = paneUV+slope*depth;
     float roomShade = depth>.397 ? .71 : (hit.x<hit.y ? .43 : (slope.y>0. ? .84 : .35));
     float jamb = smoothstep(.0,.13,min(min(back.x,1.-back.x),min(back.y,1.-back.y)));
-    float roomDivider = smoothstep(.04,.07,abs(back.x-fract(roomId*.63)));
-    float blind = step(1.-.52*step(.66,roomId)*roomId,paneUV.y);
+    float uvScale = max(fwidth(paneUV.x),fwidth(paneUV.y));
+    float roomDivider = smoothstep(.04,.07+uvScale*1.5,abs(back.x-fract(roomId*.63)));
+    float blindEdge = 1.-.52*step(.66,roomId)*roomId;
+    float blind = smoothstep(blindEdge-uvScale*.75-.005,blindEdge+uvScale*.75+.005,paneUV.y);
     float interior = mix(roomShade*(.79+.21*jamb)*(.76+.24*roomDivider),1.27,blind);
     float reveal = (1.-smoothstep(.06,.50,abs(back.x-.52)))*smoothstep(.60,.76,back.y);
     diffuseColor.rgb *= .78+.58*interior+.15*reveal;

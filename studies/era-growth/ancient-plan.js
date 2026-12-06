@@ -1,3 +1,4 @@
+import {courtyardGrowth,occupyExistingCourtyards} from './courtyard-growth.js';
 import {connectEntrances} from './automatic-roads.js';
 import {onPlain} from './plain-survey.js';
 import {hash,random,shuffled} from '../../src/random.ts';
@@ -347,7 +348,7 @@ export function validateTown(plan){
     builtAssets.add(e.asset);seen.add(id);
   }
 }
-export function generateAncient(seed){
+export function generateAncient(seed,version=3){
   const t=valley(seed),kit=selectKit(seed,t);
   // An exceptionally tight yard may need a different street survey. Try it here, before
   // saving anything, with the same river, town type, house styles and original seed.
@@ -363,6 +364,8 @@ export function generateAncient(seed){
     plan.order=scheduleConstruction(plan);
     connectEntrances(plan);
     validateTown(plan);
-    return onPlain(plan,byId);
+    const fitted=onPlain(plan,byId);
+    if(version===2)return courtyardGrowth(fitted,byId,100);
+    return version>2?occupyExistingCourtyards(fitted,byId):fitted;
   }
 }

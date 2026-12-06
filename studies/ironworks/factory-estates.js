@@ -1,7 +1,8 @@
 import {originalChannel as channel} from './river-survey.js';
+import {infillWorks} from './works-infill.js';
 import originalBounds from './footprints.json' with {type:'json'};
 import processBounds from './process-footprints.json' with {type:'json'};
-const footprints={...originalBounds,...processBounds,process_lighter:originalBounds.river_lighter,process_shipment:[-1.38,-.825,1.38,.825]};
+const footprints={...Object.fromEntries(infillWorks.map(([key,,,w,d])=>[key,[-w/2,-d/2,w/2,d/2]])),...originalBounds,...processBounds,process_lighter:originalBounds.river_lighter,process_shipment:[-1.38,-.825,1.38,.825]};
 import region from './region.json' with {type:'json'};
 
 export function parcel(key,[x,y,,degrees=0,scale=1]){
@@ -285,26 +286,56 @@ export function fitStreetFrontages(plan,railPaths){
 }
 
 // Keep the wooded verges outside the clearance envelope of roads, freight and buildings.
-export function plantValley(items,map,pose,railPaths,connections,estates,rnd){
+export function plantValley(items,map,pose,railPaths,connections,estates,rnd,hillside=null){
   const trees=items.find(i=>i.key==='tree');
   const occupied=items.flatMap(item=>item.key==='tree'||item.service?[]:item.places.map(p=>mappedParcel(item.key,p,pose)));
   const transport=[...bands(railPaths,4.7),...bands(region.edges.map(e=>e.points.map(p=>map(...p))),5.4),
     ...bands(connections.map(r=>r.points),3),...bands(estates.map(e=>e.road.map(p=>map(...p))),3)];
   const groves=[];
-  for(let i=0;i<52;i++){
+  const groveCount=hillside?148:52;
+  for(let i=0;i<groveCount;i++){
+    if(hillside&&i>=52){
+      // Lush outer hillside woodlands, canal verges & valley rim groves
+      const mode=i%4;
+      let x,y,spread;
+      if(mode===0){
+        y=-330+rnd()*660;
+        x=channel(y)+(i%2?-1:1)*(15+rnd()*18);
+        spread=6+rnd()*10;
+      }else if(mode===1){
+        y=(i%2?1:-1)*(195+rnd()*150);
+        x=-420+rnd()*840;
+        spread=10+rnd()*14;
+      }else{
+        y=-265+rnd()*530;
+        x=-440+rnd()*880;
+        spread=8+rnd()*13;
+      }
+      if(Math.abs(x)<148&&Math.abs(y)<98)continue;
+      groves.push([x,y,spread]);
+      continue;
+    }
     const y=-219+rnd()*438;
     const x=i%3===0?channel(y)+(i%2?-1:1)*(14+rnd()*8):-378+rnd()*730;
     if(Math.abs(x)<155&&Math.abs(y)<107)continue;
     groves.push([x,y,4+rnd()*9]);
   }
   const space=[];
+  const maxY=hillside?345:216;
+  const maxX=hillside?460:400;
   for(const [cx,cy,spread] of groves){
-    for(let j=0;j<15;j++){
+    const perGrove=hillside?11:15;
+    for(let j=0;j<perGrove;j++){
       const a=rnd()*Math.PI*2,r=Math.sqrt(rnd())*spread;
       const x=cx+Math.cos(a)*r*1.6,y=cy+Math.sin(a)*r;
-      if(Math.abs(y)>216||Math.abs(x-channel(y))<11.6||Math.abs(x)<155&&Math.abs(y)<98)continue;
-      const p=[x,y,0,rnd()*360,.74+rnd()*.70],b=mappedParcel('tree',p,pose);
-      if(occupied.some(q=>overlaps(b,q,2))||transport.some(q=>overlaps(b,q,.8))||space.some(q=>overlaps(b,q,-.15)))continue;
+      if(Math.abs(y)>maxY||Math.abs(x)>maxX||Math.abs(x-channel(y))<12.4||Math.abs(x)<150&&Math.abs(y)<96)continue;
+      let z=0;
+      if(hillside){
+        const cl=hillside.clearance(x,y);
+        z=Math.max(0,(hillside.baseGround(x,y)+hillside.river.relief(x,y))*(1-cl)-.06);
+      }
+      const p=[x,y,z,rnd()*360,.74+rnd()*.72],b=mappedParcel('tree',p,pose);
+      if(occupied.some(q=>overlaps(b,q,2))||transport.some(q=>overlaps(b,q,.85))||space.some(q=>overlaps(b,q,-.15)))continue;
       trees.wards[trees.places.length]='河谷林地';trees.places.push(p);space.push(b);
     }
   }

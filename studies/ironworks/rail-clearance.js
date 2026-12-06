@@ -45,13 +45,13 @@ export function tracksideBuilding(item){
     ['central_station','freight_canopy','trackhut','greenhouse','sheds','coal_cellar'].includes(item.key));
 }
 export function buildingVolume(item,place,pose){
-  const box=mappedParcel(item.key,place,pose),[low,high]=heights[item.key],scale=place[4]??1;
+  const box=mappedParcel(item.key,place,pose),[low,high]=item.infill?[0,8]:heights[item.key],scale=place[4]??1;
   box.bottom=place[2]+low*scale;box.top=place[2]+high*scale;return box;
 }
 
 // Preserve the commissioned lots and their original ordering, including older
 // ledgers. Fit their physical footprints against the final track in survey metres.
-export function fitTracksideBuildings(plan){
+export function fitTracksideBuildings(plan,extend){
   const rails=railwayClearance(plan),occupied=grid(),buildings=grid(),streets=[],moved=[];
   function street(points,width){
     for(let i=1;i<points.length;i++){
@@ -144,5 +144,6 @@ export function fitTracksideBuildings(plan){
     if(apron){apron.raw=best.lot.slice(0,2);apron.box=best.b;}
     for(const stop of Object.values(plan.process?.stops??{}))if(stop.factory===id)stop.site=best.lot.slice(0,2);
   }
+  extend?.({occupied,rails,streets});
   return new Set(moved.map(({item,i})=>item.key+'/'+i));
 }

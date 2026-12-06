@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {bindActor} from './residents.js';
+import {constructionCommute} from './construction-commute.js';
 
 const cube=new T.BoxGeometry(1,1,1);
 const round=new T.SphereGeometry(.5,9,7);
@@ -34,10 +35,11 @@ function figure(parent,era,source){
   const pelvis=joint(parent,0,.58,0),torso=joint(pelvis,0,.30,0),head=joint(torso,0,.40,0);
   const b={pelvis,torso,head};
   for(const s of [-1,1]){
-    const boot=joint(parent,s*.105,.08,s*.065);
+    const leg=b['leg'+s]=joint(parent,s*.105,.58,s*.065);
+    const boot=joint(leg,0,-.50,0);
     mesh(boot,round,0,0,.03,.17,.17,.29,'#493d35');
     mesh(boot,taper,0,.25,-.025,.165,.45,.17,trousers);
-    mesh(pelvis,taper,s*.10,-.09,s*.045,.21,.34,.23,trousers);
+    mesh(leg,taper,-s*.005,-.09,-s*.020,.21,.34,.23,trousers);
     const shoulder=b['arm'+s]=joint(torso,s*.185,.275,0);
     mesh(shoulder,round,s*.012,-.065,0,.165,.23,.19,shirt);
     mesh(shoulder,taper,0,-.17,0,.125,.18,.14,skin);
@@ -74,7 +76,7 @@ function figure(parent,era,source){
   return {body:b};
 }
 
-export function constructionWorker(site,era,unit,width,depth,job,resident){
+export function constructionWorker(site,era,unit,width,depth,job,resident,routeHome){
   const worker=joint(site,width*.21,.04*unit,depth*.44);
   worker.rotation.y=-1.05;worker.scale.setScalar(unit);
   const {body:b,dispose}=figure(worker,era,resident);
@@ -117,11 +119,26 @@ export function constructionWorker(site,era,unit,width,depth,job,resident){
     mesh(bench,cube,0,deck,0,.94*unit,.096*unit,.33*unit,'#a47b50');
     mesh(bench,taper,0,top-.09*unit,0,.31*unit,.18*unit,.27*unit,era==='industrial'?'#626969':'#b29462');
   }
-  return time=>{
+  const commute=routeHome && constructionCommute(site.parent,site,worker,unit,routeHome,(distance,moving)=>{
+    const swing=moving?Math.sin(distance*Math.PI*2/.98):0;
+    b.pelvis.rotation.z=0;b.torso.rotation.set(.03,0,0);b.head.rotation.set(0,0,0);
+    for(const s of [-1,1]){
+      b['leg'+s].rotation.x=-s*.40*swing;
+      b['arm'+s].rotation.set(s*.39*swing,0,0);
+      b['elbow'+s].rotation.x=-.16;b['wrist'+s].rotation.x=0;
+    }
+  });
+  function animate(time,onDuty,elapsed){
+    if(commute && onDuty!==undefined){
+      tool.visible=commute(time,onDuty,elapsed);
+      if(!tool.visible)return;
+      b['leg-1'].rotation.x=b.leg1.rotation.x=0;
+    }
     const cycle=(time+.23)%3.45;
     // Two blows of different lengths, then a short inspection before the next pair.
     const beat=cycle<1.31?cycle/1.31:cycle<2.37?(cycle-1.31)/1.06:1;
     const lift=T.MathUtils.smoothstep(beat,0,.52)*(1-T.MathUtils.smoothstep(beat,.62,.83));
     pose(lift,Math.sin(time*2.1));
-  };
+  }
+  return Object.assign(animate,{worker});
 }

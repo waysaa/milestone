@@ -12,6 +12,22 @@ export function groundFigure(figure,terrain,fallback){
   return figure.position.y;
 }
 
+// Sample a short camp trail against the same terrain that grounds the founder.
+// A gap in the land mesh (e.g. across a basin) is not a walking route.
+export function campTrail(parent,terrain,start,end){
+  const count=Math.max(1,Math.ceil(Math.hypot(end.x-start.x,end.z-start.z)));
+  const ray=new Raycaster(),down=new Vector3(0,-1,0),sample=new Vector3(),points=[];
+  for(let i=1;i<=count;i++){
+    sample.lerpVectors(start,end,i/count);
+    parent.localToWorld(sample);sample.y+=32;
+    ray.set(sample,down);
+    const hit=ray.intersectObjects(terrain,false)[0];
+    if(!hit)return null;
+    points.push(parent.worldToLocal(hit.point));
+  }
+  return {points};
+}
+
 // Index the actual mainland triangles once. Roads and foundations sample the
 // same triangulated surface as the renderer, including clipped riverbanks.
 export function groundSurvey(geometries,patches,pitch=8){

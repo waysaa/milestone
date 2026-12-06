@@ -2,6 +2,7 @@ import {LIVING_RECIPES,recipeInputs} from '../../src/livingRecipes.ts';
 import {STALL_DESIGNS} from '../../src/marketCatalog.ts';
 
 const products={
+  'basket-loft':'grain','potters-pair':'pottery',
   'lentil-bed':'vegetables','pea-fan':'vegetables',broomcorn:'grain',buckwheat:'grain',
   'onion-bed':'vegetables',perilla:'herbs','fodder-clover':'fiber','indigo-bed':'fiber',
   sesame:'nuts','ramie-row':'fiber','yam-mound':'vegetables',grape:'fruit',waternut:'nuts',

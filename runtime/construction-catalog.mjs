@@ -8,12 +8,13 @@ import {surveyIndustry,industrialConstruction} from '../studies/ironworks/indust
 import {surveyModern} from '../studies/modern-harbor/modern-plan.js';
 import {surveyBusStops} from '../studies/modern-harbor/road-network.js';
 import {gardens,residentialDesigns} from '../studies/modern-harbor/residential-plan.js';
+import {signatureTowers,regionalTowers} from '../studies/modern-harbor/skyline-district.js';
 import {towerNames} from '../studies/modern-harbor/metropolitan-districts.js';
 import {surveyFrame} from '../studies/modern-harbor/survey.js';
 import {Vector3} from 'three';
 
-export const catalogueVersion = 5;
-export const eraPlanVersions = Object.freeze({ancient:1, medieval:3, sailing:2, industrial:3, modern:3});
+export const catalogueVersion = 11;
+export const eraPlanVersions = Object.freeze({ancient:3, medieval:5, sailing:4, industrial:6, modern:6});
 export const legacyConstructionRules = 1;
 export const currentConstructionRules = 2;
 const legacyCosts = {
@@ -103,7 +104,7 @@ function worksLots(seed,version) {
 
 const cityGardens = new Set([...gardens,'park','musicLawn','waterGarden','court']);
 const cityHomes = new Set([...residentialDesigns,'midrise','oceanFlats','brickCourt']);
-const cityLandmarks = new Set([...Object.keys(towerNames),'broadcast','tidal','concert','wheel']);
+const cityLandmarks = new Set([...Object.keys(towerNames),...Object.keys(signatureTowers),...Object.keys(regionalTowers),'broadcast','tidal','concert','wheel']);
 function cityKind(lot) {
   const {id} = lot, design = lot.design ?? lot.kind;
   if (id === 'dog') return 'animal';

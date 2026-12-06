@@ -20,7 +20,7 @@ export async function ensureConstructionService() {
   if (launching) return launching;
   launching = (async () => {
     let info = await health();
-    if (info && !(info.clockStore>=2)) {
+    if (info && !info.desktopCodexLookup) {
       // Older detached collectors have no upgrade endpoint. Identify the local
       // database owner and listening process before handing over its port.
       const pid=String(info.pid), db=join(constructionDataDir(),'construction.sqlite');
@@ -34,7 +34,7 @@ export async function ensureConstructionService() {
         await new Promise(resolve=>setTimeout(resolve,100));
         info=await health();
       }
-      if(info && !(info.clockStore>=2)) throw Error('旧版采集器仍在退出');
+      if(info && !info.desktopCodexLookup) throw Error('旧版采集器仍在退出');
     }
     if (info) return {url:origin(),...info};
     const data = constructionDataDir();

@@ -38,7 +38,18 @@ function surface(name,claim){
       }
     }
   }
-  function mesh(){
+  function mesh(terrain){
+    if(terrain?.requiredLift){
+      for(let i=0;i<vertices.length;i+=9){
+        const tri=[
+          [vertices[i],vertices[i+1],vertices[i+2]],
+          [vertices[i+3],vertices[i+4],vertices[i+5]],
+          [vertices[i+6],vertices[i+7],vertices[i+8]],
+        ];
+        const lift=terrain.requiredLift(tri,.055);
+        if(lift>0){vertices[i+1]+=lift;vertices[i+4]+=lift;vertices[i+7]+=lift;}
+      }
+    }
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -88,7 +99,7 @@ function buildLanding(edge,side,from,to,t,station,height,claim,route){
     strip(5.6,6.5,material);
     ground.quad(l(-.9,-.22),r(-.9,-.22),r(-.9,-.11),l(-.9,-.11),0xc1b198,shade);
   }
-  return ground.mesh();
+  return ground.mesh(height);
 }
 
 function cartRoad(points,ground,claim){
@@ -105,7 +116,7 @@ function cartRoad(points,ground,claim){
     const a=crossSection[i-1],b=crossSection[i];
     road.paving([a[j-1],b[j-1],b[j],a[j]],j===2||j===4?0xa89576:0xc2b193);
   }
-  return road.mesh();
+  return road.mesh(ground);
 }
 
 // Solid, level pads have masonry sides on the downhill edge. Broad sheets
@@ -148,7 +159,7 @@ export function dressWaterfrontLand(model,data,steps=new Map()){
       for(let d=0;d<=38;d+=4)patches.push([...station.at(0,-station.reach-d),5]);
     }
   }
-  for(const e of data.terminals.estates??[])for(const p of e.road)patches.push([...p,5]);
+  for(const e of [...data.terminals.estates??[],...data.terminals.workshopStreets??[]])for(const p of e.road)patches.push([...p,5]);
   const terrain=groundSurvey(['Mainland','Tidal_foreground'].map(name=>model.getObjectByName(name)?.geometry),patches);
   const levels=new Map(),pads=[],roads=[],jobs=[],claim=pavingCoverage(.20);
   const opens=id=>steps.get(id)??Infinity;
@@ -176,7 +187,7 @@ export function dressWaterfrontLand(model,data,steps=new Map()){
     }
     return segments;
   });
-  for(const e of data.terminals.estates??[])road(e.road,e.parcels.map(row=>row.id));
+  for(const e of [...data.terminals.estates??[],...data.terminals.workshopStreets??[]])road(e.road,e.parcels.map(row=>row.id));
   for(const side of sides)for(const {station} of side){
     const tenants=data.terminals.waterfronts.flatMap(f=>f.stations).filter(s=>s.coastalRoot===station);
     const warehouses=tenants.map(s=>s.main);

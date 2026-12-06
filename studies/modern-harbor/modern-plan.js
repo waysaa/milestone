@@ -1,9 +1,10 @@
+import {enrichDistricts,diversifySkyline} from './skyline-district.js';
 import {farmSites} from './island-plan.js';
 import {addCityLandmarks} from './city-landmark-plan.js';
 import {planShoreWalk} from './shore-walk.js';
 import {surveySeaboard,coastNames,islandPassage} from './coastal-survey.js';
 import {metroDistricts,towerNames} from './metropolitan-districts.js';
-import {homeStyles,urbanAlternatives} from './residential-plan.js';
+import {homeStyles,urbanAlternatives,regionalHouseStyles,coastalThemes} from './residential-plan.js';
 import {generator} from './mesh.js';
 import {avenues,streets,southStreets,portAvenues,portStreets,lakeBlock} from './island-plan.js';
 import {civicSites} from './civic.js';
@@ -31,7 +32,7 @@ function streetHomes(block){
 const courtyardBuildings=['brickCourt','oceanFlats','workshopLofts','pavilionHotel','boulevardArcade','warehouseWedge'];
 let approaches;
 
-export function surveyModern(seed,busStops=[],version=3){
+export function surveyModern(seed,busStops=[],version=6){
   const random=generator(mix(seed^0xcab5)),pick=a=>a[Math.floor(random()*a.length)];
   const family=modernFamily(seed),geography=surveySeaboard(family,random),shores=geography.shores;
   const lots=[],blocks=[],district=pick([[0,3],[4,3],[3,0],[5,4]]);
@@ -152,20 +153,56 @@ export function surveyModern(seed,busStops=[],version=3){
     facility('islet-terminal','岛际客运栈桥',110,'port',1,1);
     add('islet-ferry','岛际'+names.get(ferries[2]),145,{design:ferries[2]});
   }
-  const target=779+Math.floor(random()*46);
+  const target=version>=6?965+Math.floor(random()*55):779+Math.floor(random()*46);
   const label=(kind,v)=>names.get(kind==='retail'?'retail.'+v%9:kind)??({park:'街心公园',court:'社区球场',postHall:'邮政钟楼'}[kind])??kind;
-  const metro=metroDistricts({blocks,lots,geography,home,family,label},random,target);
+  const metro=metroDistricts({blocks,lots,geography,home,family,label},random,target,version);
   for(const l of lots.filter(l=>l.kind==='cityTower')){
     l.kind=pick(metro.towers);l.name=towerNames[l.kind];
   }
   let parkIndex=mix(seed^0xa77)%3;
+  const coastalTheme=coastalThemes[mix(seed^0x4b1d)%coastalThemes.length];
+  const regionalSet=regionalHouseStyles[coastalTheme];
+  const allRegional={
+    village:coastalThemes.flatMap(t=>regionalHouseStyles[t].village),
+    villas:coastalThemes.flatMap(t=>regionalHouseStyles[t].villas),
+    town:coastalThemes.flatMap(t=>regionalHouseStyles[t].town),
+  };
+  const keptUrban=new Set();
+  let lotSeq=0;
   for(const lot of lots){
+    lotSeq++;
+    let preserveUrban=false;
     if(lot.block?.ward==='town'&&Object.hasOwn(urbanAlternatives,lot.kind)){
-      // Neighboring streets share a mix of local architecture. Keep the
-      // surveyed density, street-facing entrance and timing of each address.
       const {i,j}=lot.block;
       const district=mix(seed^Math.imul(i>>1,67)^Math.imul(j>>1,103));
-      if(lot.variant%8<2+district%5)lot.design=urbanAlternatives[lot.kind];
+      if(lot.variant%8<2+district%5){
+        lot.design=urbanAlternatives[lot.kind];
+        if(!keptUrban.has(lot.design)){keptUrban.add(lot.design);preserveUrban=true;}
+      }
+    }
+    if(version===5&&!preserveUrban&&lot.block?.ward&&homeStyles[lot.block.ward]?.includes(lot.kind)){
+      const pool=regionalSet[lot.block.ward];
+      const {i,j}=lot.block;
+      const cell=mix(seed^Math.imul(i+11,97)^Math.imul(j+17,131)^lot.variant);
+      if(cell%10<9&&!(lot.block.towerSides&&!lot.towerFrontage&&lot.block.ward==='town')){
+        lot.design=pool[cell%pool.length];
+      }
+    }else if(version>=6&&!preserveUrban&&lot.block&&lot.rank>0){
+      const ward=lot.block.ward??(lot.block.region==='south'?(lot.block.i<3?'village':'town'):lot.block.region==='island'?(lot.block.j<2||lot.block.i>4?'villas':'town'):null);
+      if(ward&&homeStyles[ward]?.includes(lot.kind)&&!(lot.block.towerSides&&!lot.towerFrontage&&lot.block.ward==='town')){
+        const {i,j}=lot.block;
+        const cell=mix(seed^Math.imul(i+11,97)^Math.imul(j+17,131)^Math.imul(lotSeq+5,41)^lot.variant);
+        const roll=cell%100;
+        // Mix all coastal architectural families + classic styles with subtle seed character
+        // so roofs and facades read richly varied rather than monochrome per seed.
+        if(roll<20){
+          const local=regionalSet[ward];
+          lot.design=local[(cell>>>4)%local.length];
+        }else if(roll<78){
+          const mixed=allRegional[ward];
+          lot.design=mixed[(cell>>>4)%mixed.length];
+        }
+      }
     }
     if(lot.kind==='park')lot.design=['park','musicLawn','waterGarden'][parkIndex++%3];
     if(lot.design&&lot.block)lot.name=names.get(lot.design);
@@ -177,9 +214,11 @@ export function surveyModern(seed,busStops=[],version=3){
   const waterfront=version>=2?landmarks.filter(l=>l.block):lots.filter(l=>Object.hasOwn(specialNames,l.id));
   const finale=waterfront[mix(seed^0x21ad)%waterfront.length];
   lots.splice(lots.indexOf(finale),1);lots.push(finale);
+  if(version===4)enrichDistricts(lots,generator(mix(seed^0x5713)),label,towerNames);
+  if(version>=5)diversifySkyline(lots,generator(mix(seed^0x5713)),towerNames,coastalTheme,version);
   const stage=new Map(lots.map((lot,index)=>[lot.id,index]));
   for(const block of blocks)block.step=Math.min(...lots.filter(l=>l.block===block).map(l=>stage.get(l.id)));
   const shoreWalk=planShoreWalk(blocks,shores[0]);
   if(version>=3&&stage.has('wheel'))lots[stage.get('wheel')].name='海滨游乐园与摩天轮';
-  return {seed,version,family,landmarks,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,marina,ferries,routeLimit:family===2?491:Infinity};
+  return {seed,version,family,coastalTheme,landmarks,shoreWalk,name:'海岬市',land:coastNames[family],shores,lots,stage,blocks,home,approaches,district,geography,metro,passages,marina,ferries,routeLimit:family===2?491:Infinity};
 }

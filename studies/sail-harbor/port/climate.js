@@ -37,9 +37,10 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
   tidal.material.onBeforeCompile=greenMat.onBeforeCompile;
   for(const name of ['Mainland','Tidal_foreground']){
     const mesh=model.getObjectByName(name);mesh.material=winterPaint(mesh.material,'land','smoothstep(.3,1.35,snowPosition.y)');
+    if(name==='Mainland')mesh.material.shadowSide=T.FrontSide;
   }
   const roofedFittings=['watchPost','chainstore','timberHall','clothLoft','victualVault','customs','provisioning'];
-  for(const r of items)if(r.plan||['building','home'].includes(r.constructionKind)||roofedFittings.includes(r.dockModel)||r.id===185){
+  for(const r of items)if(r.plan||r.portStyle||['building','home'].includes(r.constructionKind)||roofedFittings.includes(r.dockModel)||r.id===185){
     dressRoof(model.getObjectByName('port_'+String(r.id).padStart(3,'0')));
   }
   const rain=rainField(world,-1),snow=snowField(world,-1);

@@ -1,0 +1,752 @@
+{
+  "hanse_house_narrow": {
+    "region": "hanse",
+    "role": "house_narrow",
+    "size": [
+      5.0,
+      6.368,
+      5.575
+    ],
+    "tris": 1356
+  },
+  "hanse_house_tall": {
+    "region": "hanse",
+    "role": "house_tall",
+    "size": [
+      5.2,
+      7.608,
+      5.575
+    ],
+    "tris": 1764
+  },
+  "hanse_arcade": {
+    "region": "hanse",
+    "role": "arcade",
+    "size": [
+      5.57,
+      6.761,
+      5.307
+    ],
+    "tris": 1480
+  },
+  "hanse_warehouse": {
+    "region": "hanse",
+    "role": "warehouse",
+    "size": [
+      5.304,
+      7.72,
+      6.195
+    ],
+    "tris": 1812
+  },
+  "hanse_court": {
+    "region": "hanse",
+    "role": "court",
+    "size": [
+      5.61,
+      5.216,
+      4.843
+    ],
+    "tris": 888
+  },
+  "hanse_hall": {
+    "region": "hanse",
+    "role": "hall",
+    "size": [
+      5.77,
+      8.476,
+      5.738
+    ],
+    "tris": 1436
+  },
+  "hanse_shed": {
+    "region": "hanse",
+    "role": "shed",
+    "size": [
+      5.77,
+      4.448,
+      4.967
+    ],
+    "tris": 388
+  },
+  "hanse_chimney_works": {
+    "region": "hanse",
+    "role": "chimney_works",
+    "size": [
+      5.41,
+      5.86,
+      5.225
+    ],
+    "tris": 836
+  },
+  "hanse_kiln_bake": {
+    "region": "hanse",
+    "role": "kiln_bake",
+    "size": [
+      4.97,
+      5.15,
+      4.935
+    ],
+    "tris": 384
+  },
+  "hanse_cellar_flat": {
+    "region": "hanse",
+    "role": "cellar_flat",
+    "size": [
+      5.2,
+      4.982,
+      5.12
+    ],
+    "tris": 708
+  },
+  "hanse_dome_academy": {
+    "region": "hanse",
+    "role": "dome_academy",
+    "size": [
+      5.0,
+      10.562,
+      5.0
+    ],
+    "tris": 1448
+  },
+  "hanse_tower_clock": {
+    "region": "hanse",
+    "role": "tower_clock",
+    "size": [
+      4.81,
+      10.81,
+      5.09
+    ],
+    "tris": 404
+  },
+  "hanse_chapel": {
+    "region": "hanse",
+    "role": "chapel",
+    "size": [
+      5.204,
+      8.08,
+      5.315
+    ],
+    "tris": 768
+  },
+  "hanse_beacon": {
+    "region": "hanse",
+    "role": "beacon",
+    "size": [
+      4.2,
+      20.608,
+      4.0
+    ],
+    "tris": 300
+  },
+  "hanse_gate": {
+    "region": "hanse",
+    "role": "gate",
+    "size": [
+      5.34,
+      5.8,
+      3.951
+    ],
+    "tris": 376
+  },
+  "med_house_narrow": {
+    "region": "med",
+    "role": "house_narrow",
+    "size": [
+      5.16,
+      5.712,
+      5.17
+    ],
+    "tris": 1116
+  },
+  "med_house_tall": {
+    "region": "med",
+    "role": "house_tall",
+    "size": [
+      5.4,
+      6.952,
+      5.17
+    ],
+    "tris": 1800
+  },
+  "med_arcade": {
+    "region": "med",
+    "role": "arcade",
+    "size": [
+      5.6,
+      6.012,
+      5.234
+    ],
+    "tris": 1596
+  },
+  "med_warehouse": {
+    "region": "med",
+    "role": "warehouse",
+    "size": [
+      5.46,
+      7.052,
+      6.23
+    ],
+    "tris": 1540
+  },
+  "med_court": {
+    "region": "med",
+    "role": "court",
+    "size": [
+      5.56,
+      5.064,
+      4.86
+    ],
+    "tris": 796
+  },
+  "med_hall": {
+    "region": "med",
+    "role": "hall",
+    "size": [
+      5.8,
+      7.88,
+      5.8
+    ],
+    "tris": 1332
+  },
+  "med_shed": {
+    "region": "med",
+    "role": "shed",
+    "size": [
+      5.74,
+      4.214,
+      5.04
+    ],
+    "tris": 272
+  },
+  "med_chimney_works": {
+    "region": "med",
+    "role": "chimney_works",
+    "size": [
+      5.36,
+      5.86,
+      5.25
+    ],
+    "tris": 720
+  },
+  "med_kiln_bake": {
+    "region": "med",
+    "role": "kiln_bake",
+    "size": [
+      4.97,
+      5.15,
+      4.935
+    ],
+    "tris": 384
+  },
+  "med_cellar_flat": {
+    "region": "med",
+    "role": "cellar_flat",
+    "size": [
+      5.1,
+      4.1,
+      5.07
+    ],
+    "tris": 672
+  },
+  "med_dome_academy": {
+    "region": "med",
+    "role": "dome_academy",
+    "size": [
+      5.0,
+      10.562,
+      5.0
+    ],
+    "tris": 1448
+  },
+  "med_tower_clock": {
+    "region": "med",
+    "role": "tower_clock",
+    "size": [
+      4.845,
+      10.08,
+      5.09
+    ],
+    "tris": 300
+  },
+  "med_chapel": {
+    "region": "med",
+    "role": "chapel",
+    "size": [
+      5.429,
+      8.91,
+      5.435
+    ],
+    "tris": 736
+  },
+  "med_beacon": {
+    "region": "med",
+    "role": "beacon",
+    "size": [
+      4.2,
+      20.608,
+      4.0
+    ],
+    "tris": 300
+  },
+  "med_gate": {
+    "region": "med",
+    "role": "gate",
+    "size": [
+      5.52,
+      5.654,
+      4.12
+    ],
+    "tris": 228
+  },
+  "georgian_house_narrow": {
+    "region": "georgian",
+    "role": "house_narrow",
+    "size": [
+      5.08,
+      6.6,
+      5.11
+    ],
+    "tris": 1416
+  },
+  "georgian_house_tall": {
+    "region": "georgian",
+    "role": "house_tall",
+    "size": [
+      5.2,
+      7.502,
+      5.07
+    ],
+    "tris": 1864
+  },
+  "georgian_arcade": {
+    "region": "georgian",
+    "role": "arcade",
+    "size": [
+      5.52,
+      6.162,
+      5.194
+    ],
+    "tris": 1188
+  },
+  "georgian_warehouse": {
+    "region": "georgian",
+    "role": "warehouse",
+    "size": [
+      5.55,
+      7.404,
+      6.725
+    ],
+    "tris": 1820
+  },
+  "georgian_court": {
+    "region": "georgian",
+    "role": "court",
+    "size": [
+      5.61,
+      5.216,
+      4.843
+    ],
+    "tris": 888
+  },
+  "georgian_hall": {
+    "region": "georgian",
+    "role": "hall",
+    "size": [
+      5.76,
+      8.078,
+      5.78
+    ],
+    "tris": 1332
+  },
+  "georgian_shed": {
+    "region": "georgian",
+    "role": "shed",
+    "size": [
+      5.77,
+      4.448,
+      4.967
+    ],
+    "tris": 388
+  },
+  "georgian_chimney_works": {
+    "region": "georgian",
+    "role": "chimney_works",
+    "size": [
+      5.41,
+      5.86,
+      5.225
+    ],
+    "tris": 836
+  },
+  "georgian_kiln_bake": {
+    "region": "georgian",
+    "role": "kiln_bake",
+    "size": [
+      4.97,
+      5.15,
+      4.935
+    ],
+    "tris": 384
+  },
+  "georgian_cellar_flat": {
+    "region": "georgian",
+    "role": "cellar_flat",
+    "size": [
+      5.2,
+      4.982,
+      5.12
+    ],
+    "tris": 708
+  },
+  "georgian_dome_academy": {
+    "region": "georgian",
+    "role": "dome_academy",
+    "size": [
+      5.0,
+      10.562,
+      5.0
+    ],
+    "tris": 1448
+  },
+  "georgian_tower_clock": {
+    "region": "georgian",
+    "role": "tower_clock",
+    "size": [
+      4.81,
+      10.81,
+      5.09
+    ],
+    "tris": 404
+  },
+  "georgian_chapel": {
+    "region": "georgian",
+    "role": "chapel",
+    "size": [
+      5.353,
+      9.206,
+      5.395
+    ],
+    "tris": 736
+  },
+  "georgian_beacon": {
+    "region": "georgian",
+    "role": "beacon",
+    "size": [
+      4.2,
+      20.608,
+      4.0
+    ],
+    "tris": 388
+  },
+  "georgian_gate": {
+    "region": "georgian",
+    "role": "gate",
+    "size": [
+      5.52,
+      5.654,
+      4.12
+    ],
+    "tris": 228
+  },
+  "spanish_house_narrow": {
+    "region": "spanish",
+    "role": "house_narrow",
+    "size": [
+      5.24,
+      5.604,
+      5.55
+    ],
+    "tris": 1168
+  },
+  "spanish_house_tall": {
+    "region": "spanish",
+    "role": "house_tall",
+    "size": [
+      5.44,
+      6.944,
+      5.51
+    ],
+    "tris": 1512
+  },
+  "spanish_arcade": {
+    "region": "spanish",
+    "role": "arcade",
+    "size": [
+      5.68,
+      6.004,
+      5.52
+    ],
+    "tris": 1188
+  },
+  "spanish_warehouse": {
+    "region": "spanish",
+    "role": "warehouse",
+    "size": [
+      5.66,
+      6.952,
+      5.85
+    ],
+    "tris": 1524
+  },
+  "spanish_court": {
+    "region": "spanish",
+    "role": "court",
+    "size": [
+      5.56,
+      5.064,
+      4.86
+    ],
+    "tris": 796
+  },
+  "spanish_hall": {
+    "region": "spanish",
+    "role": "hall",
+    "size": [
+      5.88,
+      7.019,
+      5.84
+    ],
+    "tris": 1388
+  },
+  "spanish_shed": {
+    "region": "spanish",
+    "role": "shed",
+    "size": [
+      5.74,
+      4.214,
+      5.04
+    ],
+    "tris": 272
+  },
+  "spanish_chimney_works": {
+    "region": "spanish",
+    "role": "chimney_works",
+    "size": [
+      5.36,
+      5.86,
+      5.25
+    ],
+    "tris": 720
+  },
+  "spanish_kiln_bake": {
+    "region": "spanish",
+    "role": "kiln_bake",
+    "size": [
+      4.97,
+      5.15,
+      4.935
+    ],
+    "tris": 384
+  },
+  "spanish_cellar_flat": {
+    "region": "spanish",
+    "role": "cellar_flat",
+    "size": [
+      5.1,
+      4.1,
+      5.07
+    ],
+    "tris": 672
+  },
+  "spanish_dome_academy": {
+    "region": "spanish",
+    "role": "dome_academy",
+    "size": [
+      5.0,
+      10.562,
+      5.0
+    ],
+    "tris": 1448
+  },
+  "spanish_tower_clock": {
+    "region": "spanish",
+    "role": "tower_clock",
+    "size": [
+      4.81,
+      10.81,
+      5.09
+    ],
+    "tris": 404
+  },
+  "spanish_chapel": {
+    "region": "spanish",
+    "role": "chapel",
+    "size": [
+      5.465,
+      8.061,
+      5.455
+    ],
+    "tris": 780
+  },
+  "spanish_beacon": {
+    "region": "spanish",
+    "role": "beacon",
+    "size": [
+      4.2,
+      20.46,
+      4.0
+    ],
+    "tris": 284
+  },
+  "spanish_gate": {
+    "region": "spanish",
+    "role": "gate",
+    "size": [
+      5.52,
+      6.132,
+      4.12
+    ],
+    "tris": 412
+  },
+  "canton_house_narrow": {
+    "region": "canton",
+    "role": "house_narrow",
+    "size": [
+      5.469,
+      6.04,
+      5.556
+    ],
+    "tris": 1548
+  },
+  "canton_house_tall": {
+    "region": "canton",
+    "role": "house_tall",
+    "size": [
+      5.669,
+      7.38,
+      5.461
+    ],
+    "tris": 1896
+  },
+  "canton_arcade": {
+    "region": "canton",
+    "role": "arcade",
+    "size": [
+      5.869,
+      6.44,
+      5.468
+    ],
+    "tris": 1380
+  },
+  "canton_warehouse": {
+    "region": "canton",
+    "role": "warehouse",
+    "size": [
+      5.769,
+      7.38,
+      5.901
+    ],
+    "tris": 1896
+  },
+  "canton_court": {
+    "region": "canton",
+    "role": "court",
+    "size": [
+      5.869,
+      5.5,
+      5.218
+    ],
+    "tris": 1416
+  },
+  "canton_hall": {
+    "region": "canton",
+    "role": "hall",
+    "size": [
+      6.069,
+      6.82,
+      5.931
+    ],
+    "tris": 1420
+  },
+  "canton_shed": {
+    "region": "canton",
+    "role": "shed",
+    "size": [
+      5.969,
+      4.59,
+      5.268
+    ],
+    "tris": 476
+  },
+  "canton_chimney_works": {
+    "region": "canton",
+    "role": "chimney_works",
+    "size": [
+      5.669,
+      5.86,
+      5.401
+    ],
+    "tris": 1116
+  },
+  "canton_kiln_bake": {
+    "region": "canton",
+    "role": "kiln_bake",
+    "size": [
+      5.184,
+      5.15,
+      5.101
+    ],
+    "tris": 496
+  },
+  "canton_cellar_flat": {
+    "region": "canton",
+    "role": "cellar_flat",
+    "size": [
+      5.569,
+      5.15,
+      5.301
+    ],
+    "tris": 900
+  },
+  "canton_dome_academy": {
+    "region": "canton",
+    "role": "dome_academy",
+    "size": [
+      5.0,
+      9.56,
+      5.0
+    ],
+    "tris": 1408
+  },
+  "canton_tower_clock": {
+    "region": "canton",
+    "role": "tower_clock",
+    "size": [
+      5.266,
+      9.6,
+      5.301
+    ],
+    "tris": 648
+  },
+  "canton_chapel": {
+    "region": "canton",
+    "role": "chapel",
+    "size": [
+      5.669,
+      8.67,
+      5.501
+    ],
+    "tris": 1032
+  },
+  "canton_beacon": {
+    "region": "canton",
+    "role": "beacon",
+    "size": [
+      5.148,
+      19.6,
+      5.148
+    ],
+    "tris": 368
+  },
+  "canton_gate": {
+    "region": "canton",
+    "role": "gate",
+    "size": [
+      6.069,
+      5.99,
+      4.668
+    ],
+    "tris": 432
+  }
+}

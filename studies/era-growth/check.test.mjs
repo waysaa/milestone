@@ -6,7 +6,7 @@ import {generateAncient,catalog,constructionLots,scheduleConstruction,walkingRou
 import {polygonsOverlap} from '../../src/footprints.ts';
 import {bankDistance} from './valley.js';
 import {villageWork,supportedGoods,supportsMarket} from './work.js';
-import {voyage,dockIds} from './river-life.js';
+import {voyage,dockIds,launchZ} from './river-life.js';
 import {checkTownPlain} from './plain-check.mjs';
 
 test('each era has a separate mature-town budget and an indexed source for each existing model',()=>{
@@ -30,7 +30,7 @@ test('each era has a separate mature-town budget and an indexed source for each 
 test('ancient grass thins the existing village meadow and follows the dry terrain beyond it',async()=>{
   const {landscape}=await import('./landscape.js'),{OrthographicCamera}=await import('three');
   const plan=generateAncient(4),meadow=landscape(plan),grass=meadow.root.getObjectByName('野地亮草');
-  assert.equal(grass.geometry.attributes.position.count/3,6000); // Previously 7,501 at these same seed positions.
+  assert.equal(grass.geometry.attributes.position.count/3,6000); // Seed 4, the original survey, at 56% blade density.
   assert.ok(grass.material.isMeshBasicMaterial&&grass.material.vertexColors);
   const outer=meadow.root.getObjectByName('村外亮草'),camera=new OrthographicCamera(-30,30,30,-30,.1,500);
   camera.up.set(0,0,-1);
@@ -67,8 +67,13 @@ test('ancient grass thins the existing village meadow and follows the dry terrai
 test('100 different valleys can grow from a single dog to 200 separate elements with all selected buildable styles',()=>{
   const draws=new Set(),rivers=new Set(),centers=new Set(),landscapes=new Set(),landmarks=new Set();
   for(let i=0;i<100;i++){
-    const plan=generateAncient(i),lots=constructionLots(plan);
+    const plan=generateAncient(i,1),lots=constructionLots(plan);
     checkTownPlain(plan,byId);
+    if(i===0){
+      const span=axis=>Math.max(...lots.map(e=>e[axis]))-Math.min(...lots.map(e=>e[axis]));
+      const oldSurveyArea=5307.639334870167;
+      assert.ok(Math.abs(span('x')*span('z')/oldSurveyArea-1)<1e-10);
+    }
     landscapes.add(plan.terrain.plain.water+'/'+Boolean(plan.terrain.plain.ridge));
     const packed=JSON.stringify(plan.elements),alternate=scheduleConstruction(plan,i+747);
     assert.notDeepEqual(alternate,plan.order);
@@ -161,17 +166,22 @@ test('a supplier harvests for the first stall, delivers its own cargo and a visi
 test('the first cargo canoe returns with fish to the built landing and follows the wet channel',()=>{
   const p=generateAncient(894),boat=p.elements.find(e=>e.asset==='cargoCanoe'),landing=p.elements.find(e=>e.asset==='canoeLanding');
   const sail=voyage(p,{...boat,bounds:byId.get(boat.asset).bounds}),work=villageWork(),o={position:{x:boat.x,y:0,z:boat.z},rotation:{y:boat.yaw}};
-  let turns=0;
+  let turns=0,stops=0;
   for(let n=0;n<9000;n++){
     const {x,z}=o.position,yaw=o.rotation.y;
     sail(o,.1,n*.1,[landing],work);
     const dx=o.position.x-x,dz=o.position.z-z;
     if(Math.hypot(dx,dz)>1e-5)assert.ok(dx*Math.sin(o.rotation.y)+dz*Math.cos(o.rotation.y)>.975*Math.hypot(dx,dz));
-    else if(Math.abs(o.rotation.y-yaw)>.01)turns++;
+    if(Math.hypot(dx,dz)<1e-8){assert.equal(o.rotation.y,yaw);stops++;}
+    else if(Math.abs(Math.sin(o.rotation.y-yaw))>.05)turns++;
     assert.ok(bankDistance(p.terrain,o.position.x,o.position.z)<0);
   }
-  assert.ok(turns>0,'the canoe brakes and turns before rowing back');
+  assert.ok(turns>0&&stops>0,'the canoe rests at the landing and rows through turns');
   assert.ok(work.stock(landing).fish>0);
+});
+test('a boat starts on the water after the local bank fits its neighboring buildings',()=>{
+  const plan=generateAncient(4203543429),boat=plan.elements.find(e=>e.asset==='cargoCanoe');
+  assert.ok(bankDistance(plan.terrain,boat.x,launchZ(plan.terrain,boat))<0);
 });
 test('same seed reproduces terrain, lanes, style selection and the full construction sequence',()=>{
   const p=generateAncient(894);assert.deepEqual(p,generateAncient(894));assert.deepEqual(JSON.parse(JSON.stringify(p)),p);

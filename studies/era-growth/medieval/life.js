@@ -3,7 +3,7 @@ import {footPlacement} from '../../creek-hamlet/source/worker-motion.js';
 import {walkingRoute} from '../streets.js';
 import {idFor,byId} from './catalog.js';
 import {stream,bankWidth} from './river.js';
-import {advanceRowboat} from '../river-motion.js';
+import {advanceRowboat,departureCourse} from '../river-motion.js';
 
 // Some of the original occupational portraits have one baked mesh. Bind their lower
 // bodies locally so coats, faces and tools retain the original atlas during a walk.
@@ -213,11 +213,13 @@ export function portService(plan,boat,meta){
         }
       }else{rest=1;return;}
       const end=target.id?berthAt(target):{x:target.x,z:stream(t,target.x)};
-      points=approach(o.position,end);index=0;rest=1.65;
+      points=departureCourse(o,approach(o.position,end),Math.PI/2,1.45,
+        (x,z)=>bankWidth(t,x)-width-Math.abs(z-stream(t,x)));index=0;rest=1.65;
       o.userData.freight=cargo??null;
       o.userData.shipyardShipment=shipyard&&(berth?.id===slip.id||target.id===slip.id)?cargo:null;
+      return;
     }
-    index=advanceRowboat(o,points,index,dt,passenger?1.26:1.02,Math.PI/2,1.1);
+    index=advanceRowboat(o,points,index,dt,passenger?1.26:1.02,Math.PI/2);
     o.position.y=-.032+.019*Math.sin(time*1.7);
     o.rotation.z=.012*Math.sin(time*1.37);
   };

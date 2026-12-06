@@ -1,0 +1,922 @@
+[
+  {
+    "id": "hanse-step-home",
+    "name": "红砖阶墙商宅",
+    "group": "home",
+    "model": "hanse-step-home.glb",
+    "bounds": [
+      -1.872,
+      -0.069,
+      -2.1321,
+      1.9596,
+      5.923,
+      2.9366
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-bay-home",
+    "name": "八角悬窗砖楼",
+    "group": "home",
+    "model": "hanse-bay-home.glb",
+    "bounds": [
+      -2.0631,
+      -0.069,
+      -2.0,
+      2.0976,
+      5.727,
+      3.0843
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-tower-home",
+    "name": "铜尖塔红砖楼",
+    "group": "home",
+    "model": "hanse-tower-home.glb",
+    "bounds": [
+      -2.2977,
+      -0.069,
+      -2.0631,
+      2.0286,
+      6.348,
+      2.1528
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-arcade-home",
+    "name": "砖拱阶山墙商宅",
+    "group": "home",
+    "model": "hanse-arcade-home.glb",
+    "bounds": [
+      -1.9738,
+      0.0,
+      -2.0769,
+      1.9738,
+      6.4336,
+      1.8354
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-twin-gable",
+    "name": "双阶山墙联栋",
+    "group": "home",
+    "model": "hanse-twin-gable.glb",
+    "bounds": [
+      -2.0684,
+      -0.069,
+      -2.0631,
+      2.1459,
+      5.3296,
+      2.1528
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-corner-loft",
+    "name": "百叶红砖阁楼",
+    "group": "home",
+    "model": "hanse-corner-loft.glb",
+    "bounds": [
+      -2.0838,
+      -0.069,
+      -1.9539,
+      2.1183,
+      5.7684,
+      2.1045
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-gabled-manor",
+    "name": "石基红砖庄宅",
+    "group": "home",
+    "model": "hanse-gabled-manor.glb",
+    "bounds": [
+      -2.0531,
+      -0.069,
+      -2.0562,
+      2.1459,
+      6.0886,
+      2.1459
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "hanse-canal-house",
+    "name": "窄面铜顶运河楼",
+    "group": "home",
+    "model": "hanse-canal-house.glb",
+    "bounds": [
+      -1.756,
+      -0.069,
+      -2.1528,
+      1.8423,
+      6.061,
+      2.2425
+    ],
+    "region": "hanseatic"
+  },
+  {
+    "id": "dyers-watch",
+    "name": "塔阁染布工坊",
+    "group": "industry",
+    "model": "dyers-watch.glb",
+    "bounds": [
+      -1.9041,
+      -0.069,
+      -1.9734,
+      1.9389,
+      5.8926,
+      2.0631
+    ],
+    "region": "hanseatic",
+    "product": "cloth"
+  },
+  {
+    "id": "hanse-warehouse",
+    "name": "高吊砖拱货栈",
+    "group": "industry",
+    "model": "hanse-warehouse.glb",
+    "bounds": [
+      -2.0377,
+      -0.069,
+      -2.1321,
+      2.1321,
+      5.509,
+      2.8704
+    ],
+    "region": "hanseatic",
+    "product": "grain"
+  },
+  {
+    "id": "hanse-bakery",
+    "name": "红砖阶墙烤房",
+    "group": "industry",
+    "model": "hanse-bakery.glb",
+    "bounds": [
+      -1.9556,
+      -0.069,
+      -1.9941,
+      2.0493,
+      5.6856,
+      2.7421
+    ],
+    "region": "hanseatic",
+    "product": "bread"
+  },
+  {
+    "id": "hanse-weigh-hall",
+    "name": "铜顶过磅货厅",
+    "group": "industry",
+    "model": "hanse-weigh-hall.glb",
+    "bounds": [
+      -2.1451,
+      0.0,
+      -2.0796,
+      2.1451,
+      6.762,
+      1.6919
+    ],
+    "region": "hanseatic",
+    "product": "grain"
+  },
+  {
+    "id": "alpine-chalet",
+    "name": "深檐木廊山居",
+    "group": "home",
+    "model": "alpine-chalet.glb",
+    "bounds": [
+      -2.208,
+      -0.069,
+      -2.0322,
+      2.2425,
+      5.716,
+      2.9808
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-shingle-home",
+    "name": "石基木瓦双坡宅",
+    "group": "home",
+    "model": "alpine-shingle-home.glb",
+    "bounds": [
+      -1.8616,
+      -0.069,
+      -1.9941,
+      2.1528,
+      4.4464,
+      2.0838
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-gable-balcony",
+    "name": "雕花木廊山墙宅",
+    "group": "home",
+    "model": "alpine-gable-balcony.glb",
+    "bounds": [
+      -2.1508,
+      -0.069,
+      -2.139,
+      2.2563,
+      5.302,
+      2.8428
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-double-eave",
+    "name": "宽檐草顶木石宅",
+    "group": "home",
+    "model": "alpine-double-eave.glb",
+    "bounds": [
+      -2.3184,
+      0.0,
+      -2.0784,
+      2.3529,
+      5.3848,
+      2.7876
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-stone-tower",
+    "name": "石塔木翼山居",
+    "group": "home",
+    "model": "alpine-stone-tower.glb",
+    "bounds": [
+      -2.2609,
+      -0.069,
+      -1.9824,
+      2.4909,
+      7.0104,
+      2.5116
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-barn-home",
+    "name": "四坡木瓦大木宅",
+    "group": "home",
+    "model": "alpine-barn-home.glb",
+    "bounds": [
+      -2.2601,
+      -0.069,
+      -2.1476,
+      2.2601,
+      5.7408,
+      2.1476
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-clock-chalet",
+    "name": "钟亭挑廊木楼",
+    "group": "home",
+    "model": "alpine-clock-chalet.glb",
+    "bounds": [
+      -2.0169,
+      -0.069,
+      -2.0631,
+      2.1183,
+      6.0306,
+      2.7876
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-lodge-wing",
+    "name": "偏厦石基木屋",
+    "group": "home",
+    "model": "alpine-lodge-wing.glb",
+    "bounds": [
+      -1.8133,
+      -0.069,
+      -2.0838,
+      2.2425,
+      4.6396,
+      2.7876
+    ],
+    "region": "alpine"
+  },
+  {
+    "id": "alpine-sawmill",
+    "name": "水槽锯木工棚",
+    "group": "industry",
+    "model": "alpine-sawmill.glb",
+    "bounds": [
+      -2.1183,
+      0.0,
+      -2.0897,
+      2.1183,
+      4.2394,
+      2.2632
+    ],
+    "region": "alpine",
+    "product": "timber"
+  },
+  {
+    "id": "alpine-dairy-barn",
+    "name": "石基乳酪木仓",
+    "group": "industry",
+    "model": "alpine-dairy-barn.glb",
+    "bounds": [
+      -1.8354,
+      -0.0029,
+      -2.4134,
+      1.8354,
+      5.0812,
+      2.0258
+    ],
+    "region": "alpine",
+    "product": "milk"
+  },
+  {
+    "id": "alpine-smithy",
+    "name": "山谷石墙铁匠铺",
+    "group": "industry",
+    "model": "alpine-smithy.glb",
+    "bounds": [
+      -1.7457,
+      -0.069,
+      -2.2597,
+      1.7457,
+      4.899,
+      1.8181
+    ],
+    "region": "alpine",
+    "product": "tools"
+  },
+  {
+    "id": "alpine-carpenter",
+    "name": "深檐木作坊",
+    "group": "industry",
+    "model": "alpine-carpenter.glb",
+    "bounds": [
+      -2.1416,
+      0.0,
+      -2.0639,
+      2.1416,
+      4.2228,
+      1.9458
+    ],
+    "region": "alpine",
+    "product": "timber"
+  },
+  {
+    "id": "cloister-lodge",
+    "name": "双券廊门屋",
+    "group": "home",
+    "model": "cloister-lodge.glb",
+    "bounds": [
+      -2.1268,
+      -0.069,
+      -2.2149,
+      2.7684,
+      5.4262,
+      1.5318
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-villa",
+    "name": "暖灰红瓦凉廊宅",
+    "group": "home",
+    "model": "southern-villa.glb",
+    "bounds": [
+      -2.1424,
+      0.0,
+      -1.9196,
+      2.1424,
+      6.0444,
+      2.4564
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-patio-home",
+    "name": "花架拱院民居",
+    "group": "home",
+    "model": "southern-patio-home.glb",
+    "bounds": [
+      -2.0828,
+      -0.069,
+      -2.0312,
+      2.0828,
+      5.244,
+      1.9044
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-torre",
+    "name": "托斯卡纳石塔宅",
+    "group": "home",
+    "model": "southern-torre.glb",
+    "bounds": [
+      -2.1747,
+      -0.069,
+      -1.7865,
+      2.4556,
+      7.59,
+      1.5111
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-arched-palazzo",
+    "name": "双拱暖赭府宅",
+    "group": "home",
+    "model": "southern-arched-palazzo.glb",
+    "bounds": [
+      -2.2039,
+      0.0,
+      -2.1469,
+      2.2039,
+      6.2376,
+      1.8157
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-ochre-terrace",
+    "name": "陶缸露台赭石屋",
+    "group": "home",
+    "model": "southern-ochre-terrace.glb",
+    "bounds": [
+      -2.136,
+      -0.069,
+      -2.0511,
+      2.136,
+      5.2716,
+      2.1252
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-cypress-villa",
+    "name": "百叶凉廊石墅",
+    "group": "home",
+    "model": "southern-cypress-villa.glb",
+    "bounds": [
+      -2.1226,
+      -0.069,
+      -2.0651,
+      2.1226,
+      5.934,
+      2.2908
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-loggia-corner",
+    "name": "转角券廊红瓦屋",
+    "group": "home",
+    "model": "southern-loggia-corner.glb",
+    "bounds": [
+      -2.1632,
+      -0.069,
+      -2.0646,
+      2.1632,
+      5.7684,
+      1.7112
+    ],
+    "region": "southern"
+  },
+  {
+    "id": "southern-oilmill",
+    "name": "石磨橄榄榨坊",
+    "group": "industry",
+    "model": "southern-oilmill.glb",
+    "bounds": [
+      -2.0965,
+      0.0,
+      -1.9277,
+      2.0965,
+      4.4298,
+      2.1114
+    ],
+    "region": "southern",
+    "product": "fruit"
+  },
+  {
+    "id": "southern-winepress",
+    "name": "红瓦酒桶榨坊",
+    "group": "industry",
+    "model": "southern-winepress.glb",
+    "bounds": [
+      -2.1498,
+      -0.0028,
+      -2.0097,
+      2.1498,
+      4.8852,
+      1.7498
+    ],
+    "region": "southern",
+    "product": "drink"
+  },
+  {
+    "id": "southern-silk-loggia",
+    "name": "拱廊晾丝染坊",
+    "group": "industry",
+    "model": "southern-silk-loggia.glb",
+    "bounds": [
+      -2.1434,
+      0.0,
+      -1.9409,
+      2.1434,
+      5.52,
+      1.4998
+    ],
+    "region": "southern",
+    "product": "cloth"
+  },
+  {
+    "id": "southern-pottery-court",
+    "name": "暖灰陶窑作坊",
+    "group": "industry",
+    "model": "southern-pottery-court.glb",
+    "bounds": [
+      -2.1343,
+      0.0,
+      -1.9458,
+      2.07,
+      4.3746,
+      1.6836
+    ],
+    "region": "southern",
+    "product": "pottery"
+  },
+  {
+    "id": "pentice-house",
+    "name": "侧厦挑廊民居",
+    "group": "home",
+    "model": "pentice-house.glb",
+    "bounds": [
+      -1.9375,
+      -0.069,
+      -2.1873,
+      2.5875,
+      5.2192,
+      2.76
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-jetty-home",
+    "name": "双挑半木构宅",
+    "group": "home",
+    "model": "river-jetty-home.glb",
+    "bounds": [
+      -2.091,
+      -0.069,
+      -1.9251,
+      2.1873,
+      6.199,
+      2.7973
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-turret-home",
+    "name": "圆塔石阶民居",
+    "group": "home",
+    "model": "river-turret-home.glb",
+    "bounds": [
+      -1.8166,
+      -0.069,
+      -2.0148,
+      2.4633,
+      5.8374,
+      2.2839
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-alsace-pastel",
+    "name": "阿尔萨斯悬挑木宅",
+    "group": "home",
+    "model": "river-alsace-pastel.glb",
+    "bounds": [
+      -2.0945,
+      -0.069,
+      -1.9734,
+      2.1873,
+      6.337,
+      2.7876
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-oriel-house",
+    "name": "六角凸窗半木楼",
+    "group": "home",
+    "model": "river-oriel-house.glb",
+    "bounds": [
+      -1.9169,
+      -0.069,
+      -2.0148,
+      2.0079,
+      5.509,
+      3.0291
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-steep-slate",
+    "name": "陡顶青瓦彩篷宅",
+    "group": "home",
+    "model": "river-steep-slate.glb",
+    "bounds": [
+      -1.8311,
+      -0.069,
+      -2.0838,
+      1.9113,
+      6.003,
+      2.8249
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-cross-gable",
+    "name": "十字山墙桁架宅",
+    "group": "home",
+    "model": "river-cross-gable.glb",
+    "bounds": [
+      -2.0631,
+      -0.069,
+      -1.9324,
+      2.0976,
+      5.1364,
+      2.2908
+    ],
+    "region": "river"
+  },
+  {
+    "id": "river-corner-timber",
+    "name": "石基草顶半木宅",
+    "group": "home",
+    "model": "river-corner-timber.glb",
+    "bounds": [
+      -2.12,
+      -0.069,
+      -1.9458,
+      2.2149,
+      6.0886,
+      2.277
+    ],
+    "region": "river"
+  },
+  {
+    "id": "oven-gallery",
+    "name": "双炉街坊面包房",
+    "group": "industry",
+    "model": "oven-gallery.glb",
+    "bounds": [
+      -2.3248,
+      -0.069,
+      -2.0424,
+      2.2219,
+      3.715,
+      1.8009
+    ],
+    "region": "river",
+    "product": "bread"
+  },
+  {
+    "id": "river-tannery",
+    "name": "木栏晾皮工坊",
+    "group": "industry",
+    "model": "river-tannery.glb",
+    "bounds": [
+      -2.2218,
+      0.0,
+      -2.0674,
+      2.2563,
+      5.509,
+      2.0638
+    ],
+    "region": "river",
+    "product": "cloth"
+  },
+  {
+    "id": "river-coopery",
+    "name": "半木箍桶坊",
+    "group": "industry",
+    "model": "river-coopery.glb",
+    "bounds": [
+      -2.0631,
+      -0.069,
+      -1.8851,
+      2.0976,
+      4.819,
+      2.2466
+    ],
+    "region": "river",
+    "product": "barrel"
+  },
+  {
+    "id": "river-weaver-shop",
+    "name": "桁架织布工坊",
+    "group": "industry",
+    "model": "river-weaver-shop.glb",
+    "bounds": [
+      -2.0838,
+      -0.069,
+      -1.8423,
+      2.1183,
+      4.681,
+      1.9941
+    ],
+    "region": "river",
+    "product": "cloth"
+  },
+  {
+    "id": "boh-rose-home",
+    "name": "粉灰波浪山墙拱宅",
+    "group": "home",
+    "model": "boh-rose-home.glb",
+    "bounds": [
+      -2.0217,
+      0.0,
+      -2.0907,
+      2.0217,
+      7.3554,
+      1.8561
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-gold-home",
+    "name": "鹅黄彩绘山墙商宅",
+    "group": "home",
+    "model": "boh-gold-home.glb",
+    "bounds": [
+      -2.0631,
+      -0.069,
+      -2.0907,
+      2.0631,
+      7.7142,
+      1.9113
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-sky-turret",
+    "name": "青灰葱顶角塔楼",
+    "group": "home",
+    "model": "boh-sky-turret.glb",
+    "bounds": [
+      -2.0544,
+      -0.069,
+      -2.1068,
+      2.5613,
+      6.0444,
+      2.3641
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-sage-arcade",
+    "name": "豆绿券廊双层宅",
+    "group": "home",
+    "model": "boh-sage-arcade.glb",
+    "bounds": [
+      -2.1114,
+      0.0,
+      -2.2874,
+      2.1114,
+      7.1898,
+      1.7906
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-twin-pastel",
+    "name": "双色彩绘联栋山墙屋",
+    "group": "home",
+    "model": "boh-twin-pastel.glb",
+    "bounds": [
+      -1.9008,
+      -0.069,
+      -2.0907,
+      1.9008,
+      7.1622,
+      1.8561
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-cream-manor",
+    "name": "奶白葱顶市政宅",
+    "group": "home",
+    "model": "boh-cream-manor.glb",
+    "bounds": [
+      -2.1516,
+      -0.069,
+      -2.1277,
+      2.1516,
+      7.59,
+      1.8517
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-oriel-pastel",
+    "name": "鹅黄粉窗悬楼",
+    "group": "home",
+    "model": "boh-oriel-pastel.glb",
+    "bounds": [
+      -2.0217,
+      -0.069,
+      -2.138,
+      2.0217,
+      6.1852,
+      2.8464
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-courtyard-inn",
+    "name": "多瑙彩绘拱门客栈",
+    "group": "home",
+    "model": "boh-courtyard-inn.glb",
+    "bounds": [
+      -2.1114,
+      -0.069,
+      -2.526,
+      2.1114,
+      6.9138,
+      1.7471
+    ],
+    "region": "bohemian"
+  },
+  {
+    "id": "boh-brewery",
+    "name": "彩墙铜釜酿酒坊",
+    "group": "industry",
+    "model": "boh-brewery.glb",
+    "bounds": [
+      -2.0907,
+      -0.0028,
+      -2.2249,
+      2.0907,
+      6.003,
+      2.0258
+    ],
+    "region": "bohemian",
+    "product": "drink"
+  },
+  {
+    "id": "boh-glasshouse",
+    "name": "波希米亚彩玻炉坊",
+    "group": "industry",
+    "model": "boh-glasshouse.glb",
+    "bounds": [
+      -2.0957,
+      0.0,
+      -2.0217,
+      2.0957,
+      5.7684,
+      2.6041
+    ],
+    "region": "bohemian",
+    "product": "pottery"
+  },
+  {
+    "id": "boh-apothecary",
+    "name": "草绿山墙药草坊",
+    "group": "industry",
+    "model": "boh-apothecary.glb",
+    "bounds": [
+      -2.0217,
+      0.0,
+      -2.0631,
+      2.0217,
+      7.1622,
+      1.9872
+    ],
+    "region": "bohemian",
+    "product": "herbs"
+  },
+  {
+    "id": "boh-guild-barn",
+    "name": "葱顶行会粮仓",
+    "group": "industry",
+    "model": "boh-guild-barn.glb",
+    "bounds": [
+      -2.1183,
+      -0.069,
+      -2.3061,
+      2.1183,
+      6.5274,
+      1.8093
+    ],
+    "region": "bohemian",
+    "product": "grain"
+  }
+]

@@ -1,7 +1,9 @@
+import {addWorksModels} from './works-infill-models.js';
+import {addOverviewBuilding,townOverview} from '../creek-hamlet/source/town-overview.js';
 import {dressRoof,winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import {fireflies} from '../creek-hamlet/source/fireflies.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
-import {groundFigure} from '../creek-hamlet/source/ground-survey.js';
+import {campTrail,groundFigure} from '../creek-hamlet/source/ground-survey.js';
 import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../creek-hamlet/source/construction-sites.js';
 import {connectSceneMenu,scenePainted,sceneParked,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
@@ -11,10 +13,14 @@ import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import wasmURL from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url';
+import wrapperURL from 'three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url';
 import {readModelBytes} from '../sail-harbor/model-bytes.js';
 import modelURL from './greywick.glb.gz?url';
 import engineURL from './plant-engines.glb.gz?url';
 import processURL from './process-works.glb.gz?url';
+import regionalURL from './industrial-regions.glb.gz?url';
 import {operate} from './operations.js';
 import {followCamera} from './follow-camera.js';
 import {mainPose} from './rail-circuits.js';
@@ -26,7 +32,7 @@ import {guide,makeStudio} from './guide.js';
 import {networkMap} from './network-map.js';
 import {region} from './region-traffic.js';
 import {surveyIndustry,industrialFamily,industrialTopology,industrialConstruction} from './industrial-plan.js';
-import {fitValley,terminalWorks,overviewSurvey,railBridgeSpans} from './industrial-ground.js';
+import {fitValley,terminalWorks,railBridgeSpans} from './industrial-ground.js';
 import dogUrl from '../creek-hamlet/models/dog.glb?url';
 
 const $=id=>document.getElementById(id);
@@ -69,16 +75,16 @@ async function start() {
   renderer.shadowMap.autoUpdate=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
   const scene=new T.Scene();
-  scene.background=new T.Color(0xa9b9bf);scene.fog=new T.FogExp2(0x9dafb4,.0039);
-  const hemi=new T.HemisphereLight(0xd4e3f2,0x918373,1.12);
+  scene.background=new T.Color(0xb3c5ce);scene.fog=new T.FogExp2(0xb0c2cb,.0026);
+  const hemi=new T.HemisphereLight(0xd8e8f5,0x918573,1.16);
   scene.add(hemi);
-  const sun=new T.DirectionalLight(0xffe0b7,2.42);
+  const sun=new T.DirectionalLight(0xffe2ba,2.46);
   sun.position.set(-61,61,6);sun.target.position.set(-2,0,-5);
-  sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);
-  Object.assign(sun.shadow.camera,{left:-85,right:85,top:75,bottom:-75,near:1,far:220});
-  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00018;sun.shadow.normalBias=.035;sun.shadow.radius=2;
+  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
+  Object.assign(sun.shadow.camera,{left:-85,right:85,top:75,bottom:-75,near:4,far:1600});
+  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00022;sun.shadow.normalBias=.065;sun.shadow.radius=2;
   scene.add(sun,sun.target);
-  const camera=new T.PerspectiveCamera(35,1,.22,8200);
+  const camera=new T.PerspectiveCamera(35,1,.25,3600);
   const controls=new OrbitControls(camera,canvas);
   controls.enableDamping=true;controls.enableZoom=false;controls.screenSpacePanning=false;
   controls.maxPolarAngle=Math.PI*.474;controls.minPolarAngle=.12;controls.target.set(0,5,0);
@@ -87,22 +93,32 @@ async function start() {
   const rawSeed=params.get('seed'),visit=sceneVisit(rawSeed);
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const seed=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff?Number(rawSeed):visit?.seed??randomSeed();
-  const version=Number(params.get('planVersion'))||3;
+  const version=Number(params.get('planVersion'))||6;
   const plan=surveyIndustry(seed,version),construction=industrialConstruction(plan),{mineralPose}=plan.rail;
   const world=new T.Group(),running=new T.Group(),effects=new T.Group(),stops=new T.Group();
   world.rotation.y=plan.angle;scene.add(world);world.add(running,effects,stops);
   const environment=atmosphere(scene,renderer,world,effects,plan,construction);
-  const loader=new GLTFLoader();
-  const [model,...kits]=await Promise.all((plan.process?[modelURL,engineURL,processURL]:[modelURL,engineURL]).map(async url=>
-    (await loader.parseAsync((await readModelBytes(url)).buffer,'')).scene));
+  const dracoManager=new T.LoadingManager();
+  dracoManager.setURLModifier(url=>url.endsWith('draco_decoder.wasm')?wasmURL:wrapperURL);
+  const draco=new DRACOLoader(dracoManager).setWorkerLimit(3);
+  const loader=new GLTFLoader().setDRACOLoader(draco);
+  const urls=plan.process?[modelURL,engineURL,processURL]:[modelURL,engineURL];
+  let model,rest;
+  try{
+    [model,...rest]=await Promise.all([...urls,...(version>=5?[regionalURL]:[])].map(async url=>
+      (await loader.parseAsync((await readModelBytes(url)).buffer,'')).scene));
+  }finally{draco.dispose();}
+  const regionalKit=version>=5?rest.pop():null;
+  const kits=rest;
   const paints=new Map(),worksBuilt={value:0};
   model.traverse(o=>{
     if(!o.isMesh) return;
     o.castShadow=true;o.receiveShadow=true;
     // The packed solids are double sided. Use their backs for the shadow pass
     // so a roof, masonry facade or station coping cannot shadow its own skin.
-    if(!['leaf','grass','scrub'].includes(o.material.name))o.material.shadowSide=T.BackSide;
-    groundSurface(o.material,worksBuilt);
+    if(['valley','ridge'].includes(o.material.name))o.material.shadowSide=T.FrontSide;
+    else if(!['leaf','grass','scrub'].includes(o.material.name))o.material.shadowSide=T.BackSide;
+    groundSurface(o.material,worksBuilt,plan.biome??0);
     paints.set(o.material.name,o.material);
     if(o.material.map)o.material.map.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),6);
   });
@@ -111,20 +127,46 @@ async function start() {
     kit.traverse(part=>{if(part.isMesh)part.material=paints.get(part.material.name)??part.material;});
     model.add(...kit.children.slice());
   }
+  if(regionalKit){
+    const maxAniso=Math.min(renderer.capabilities.getMaxAnisotropy(),6);
+    const needed=new Set(plan.items.flatMap(i=>i.styles?Object.values(i.styles).map(s=>'IW_'+s.key):[]));
+    regionalKit.traverse(part=>{
+      if(!part.isMesh)return;
+      part.castShadow=true;part.receiveShadow=true;
+      part.material.shadowSide=T.BackSide;
+      if(part.material.map)part.material.map.anisotropy=maxAniso;
+      if(part.material.normalMap)part.material.normalMap.anisotropy=maxAniso;
+    });
+    for(const child of regionalKit.children.slice()){
+      if(!needed.has(child.name))continue;
+      child.userData.worksGroup='住宅'; // apply roof-normal winter snow cleanly to all regional buildings & factories
+      model.add(child);
+    }
+  }
   // These three workshops use their facade palette for an exposed pitched roof.
   const workshopRoofs={coal_screen:'oxide',textile_press:'teal',glass_lehr:'brick'};
+  if(version>=4)addWorksModels(model,paints,plan.items);
   for(const root of model.children){
     const item=root.name.startsWith('IW_')?plan.items.find(i=>i.key===root.name.slice(3)):null;
-    if(item&&['住宅','商铺','城镇'].includes(item.group)){dressRoof(root);continue;}
+    if(['住宅','商铺','城镇'].includes(item?.group??root.userData.worksGroup)){
+      root.traverse(o=>{
+        if(!o.isMesh||/industrial_(glass|lit)/.test(o.material.name))return;
+        o.material=winterPaint(o.material,'roof');
+      });
+      continue;
+    }
     if(item&&(item.service||!['住宅','铁路','工矿','商铺','城镇','水运'].includes(item.group)))continue;
     root.traverse(o=>{
       if(!o.isMesh)return;
       if(['valley','ridge'].includes(o.material.name)){
         o.material=winterPaint(o.material,'land',o.material.name==='valley'?'mix(1.,grass*(1.-works*.8)*(1.-streets*.65),worksBuilt)':'1.0');
+        o.material.shadowSide=T.FrontSide;
       }else if((['roof','slate','copper','zinc'].includes(o.material.name)||workshopRoofs[item?.key]===o.material.name)&&
-        (item||/Machine_hall|Blast_furnaces|Freight_depot/.test(root.name)))o.material=winterPaint(o.material,'roof');
+        (item||root.userData.worksGroup||/Machine_hall|Blast_furnaces|Freight_depot/.test(root.name)))o.material=winterPaint(o.material,'roof');
     });
   }
+  const regionalLitMats=[];
+  model.traverse(o=>{if(o.isMesh&&o.material.name?.includes('industrial_lit')&&!regionalLitMats.includes(o.material))regionalLitMats.push(o.material);});
   const run=operate(model,running,plan.rail,plan);
   const town=borough(model,world,plan,construction),studio=makeStudio(scene.environment);
   const civilWorks=new T.Group();world.add(civilWorks);
@@ -141,7 +183,11 @@ async function start() {
   groundFigure(dog,campGround,0);
   const founderHeight=groundFigure(founder,campGround,0);
   views.find(v=>v.key==='camp').at=[(dogX+founderX)/2,founderHeight+.95,-(dogY+founderY)/2];
-  const measureOverview=overviewSurvey(town,plan);let overview;
+  const overviewAxis=new T.Vector3(5,80,99),campPoint=world.localToWorld(founder.position.clone());
+  let overviewPoints=[campPoint],overview,atOverview=false;
+  function fitOverview(){
+    overview=townOverview(overviewPoints,overviewAxis,camera.aspect,20,camera.fov);
+  }
   const switches=wayside(stops,town,plan);
   world.updateMatrixWorld(true);
   const preferred=new T.Vector3(),manualDirection=new T.Vector3();
@@ -198,8 +244,8 @@ async function start() {
     camera.clearViewOffset();
     const panel=[$('guide'),$('network')].find(p=>!p.hidden);
     if(panel&&w>850)camera.setViewOffset(w,h,panel.clientWidth*.5,0,w,h);
-    camera.updateProjectionMatrix();overview=measureOverview(camera.aspect,camera.fov);
-    if(preset?.key==='valley'&&!selection&&clockPrevious===undefined)choose(preset,true);
+    camera.updateProjectionMatrix();fitOverview();
+    if(atOverview)choose(preset,true);
   }
   function target(out) {
     if(!selection&&preset.key==='construction')return world.localToWorld(out.fromArray(preset.at));
@@ -272,7 +318,7 @@ async function start() {
   }
   function choose(p,instant=false) {
     if(!viewBuilt(p))p=views.find(v=>v.key==='valley');
-    manualTarget=false;preset=p;selection=null;followBearing=null;chase?.reset();manualHeading=false;solo=false;syncBar();marker.visible=false;syncMenu();
+    atOverview=p.key==='valley';manualTarget=false;preset=p;selection=null;followBearing=null;chase?.reset();manualHeading=false;solo=false;syncBar();marker.visible=false;syncMenu();
     $('description').textContent=p.note;
     framing();
     if(instant||transportBearing()!==null||controls.target.distanceTo(at)>80){camera.position.copy(eye);controls.target.copy(at);goal=null;}
@@ -296,7 +342,7 @@ async function start() {
       area:line?.name??item.wards?.[p.index]??item.ward,kind:item.group,note:p.activity??item.detail,readActivity:p.routine?()=>p.activity:undefined},subjects,{readFrame:out=>out.multiplyMatrices(world.matrixWorld,p.matrix),nativeFollow:()=>selection===p&&!!item.service});
   }
   function focus(p,isolated,instant=false){
-    manualTarget=false;selection=p;followBearing=null;chase?.reset();manualHeading=false;solo=isolated;syncBar();marker.visible=!isolated&&!$('guide').hidden;
+    atOverview=false;manualTarget=false;selection=p;followBearing=null;chase?.reset();manualHeading=false;solo=isolated;syncBar();marker.visible=!isolated&&!$('guide').hidden;
     syncMenu();
     if(isolated)studio.put(p.asset);else if($('guide').hidden)describe(p);
     const line=region.lines.find(l=>l.key===p.pose?.line);
@@ -320,7 +366,7 @@ async function start() {
   const siteRay=new T.Raycaster();
   function placement(index){
     const lot=construction.lots[index];if(!lot)return null;
-    const [key,n]=lot.id.split('/'),asset=town.assets.get(key),item=asset?.item;
+    const [key,n]=lot.id.split('/'),asset=town.assets.get(key)?.locations[n]?.asset,item=asset?.item;
     const raw=item?.places[n];
     if(raw){
       const [x,y,height,heading,scale=1]=raw,p=plan.pose({x,y,angle:T.MathUtils.degToRad(heading)});
@@ -342,10 +388,12 @@ async function start() {
     const [key,n]=construction.lots[index].id.split('/'),asset=town.assets.get(key);
     if(!asset)return;
     const p=asset.locations[n];
-    const replica=asset.template.clone(true);
+    const replica=p.asset.template.clone(true);
     replica.applyMatrix4(p.matrix);replica.visible=true;world.add(replica);
     const bounds=new T.Box3().setFromObject(replica,true);
     return revealBuilt([replica],bounds.min.y,Math.max(.18,bounds.max.y-bounds.min.y)+.05,()=>replica.removeFromParent());
+  },(entry,start)=>{
+    if(entry.step===1)return campTrail(world,campGround,start,new T.Vector3(founderX,founderHeight,-founderY));
   });
   function locateWork(index,inspect=true){
     sites.mark(index);const lot=construction.lots[index];if(!lot)return;
@@ -429,19 +477,20 @@ async function start() {
     sun.intensity=(2.42-.45*dusk-1.28*night)*(1-cloud*.74);
     hemi.intensity=(1.12-.12*dusk-.35*night)*(1-cloud*.15);
     hemi.color.set(0xd4e3f2).lerp(tint.setHex(0x94adc9),night);
-    scene.fog.color.set(0x9dafb4).lerp(tint.setHex(0xb89684),dusk).lerp(tint.setHex(0x354759),night)
-      .lerp(cloudTint.setHex(0x9da9ae).lerp(tint.setHex(0x404a54),night),cloud*.72);
-    scene.environmentIntensity=.57-.10*dusk-.24*night;
+    scene.fog.color.set(0xb0c2cb).lerp(tint.setHex(0xc49c86),dusk).lerp(tint.setHex(0x354759),night)
+      .lerp(cloudTint.setHex(0xa3afb4).lerp(tint.setHex(0x404a54),night),cloud*.72);
+    scene.environmentIntensity=.62-.10*dusk-.24*night;
     if(paints.has('lit'))paints.get('lit').emissiveIntensity=.15+.72*dusk+1.13*night;
+    for(const m of regionalLitMats)m.emissiveIntensity=.04+.85*dusk+1.25*night;
     if(paints.has('glass'))paints.get('glass').emissive.set(0x422b11).multiplyScalar(light*.5);
     if(foliageSeason!==season){
       foliageSeason=season;tint.set(['#fff1cd','#e2f3d8','#f5b276','#eabd85'][season]);
       for(const [mat,base] of foliage)mat.color.copy(base).multiply(tint);
     }
     sunOffset.set(-74*Math.cos((hour-6)*Math.PI/12),29+70*Math.max(0,altitude),35);
-    sun.position.copy(sun.target.position).addScaledVector(sunOffset,4.6);renderer.shadowMap.needsUpdate=true;
+    sun.position.copy(sun.target.position).addScaledVector(sunOffset,8.5);renderer.shadowMap.needsUpdate=true;
   },visit?.clock,insects);
-  controls.addEventListener('start',()=>{goal=null;followBearing=null;});
+  controls.addEventListener('start',()=>{atOverview=false;syncBar();goal=null;followBearing=null;});
   controls.addEventListener('end',()=>{
     const bearing=transportBearing();if(bearing===null)return;
     manualDirection.subVectors(camera.position,controls.target);chaseRadius=manualDirection.length();
@@ -450,13 +499,16 @@ async function start() {
   });
   function magnify(factor) {
     goal=null;delta.copy(camera.position).sub(controls.target);
-    const d=delta.length(),next=T.MathUtils.clamp(d*factor,solo?.48:2.2,Math.max(1300,1280/camera.aspect));
-    if(followBearing!==null)chaseRadius=T.MathUtils.clamp(chaseRadius*factor,2.2,Math.max(1300,1280/camera.aspect));
+    const d=delta.length();
+    if(!solo&&factor>1&&d*factor>=overview.distance){choose(views.find(v=>v.key==='valley'),true);return;}
+    atOverview=false;
+    const next=T.MathUtils.clamp(d*factor,solo?.48:2.2,solo?1300:overview.distance);
+    if(followBearing!==null)chaseRadius=T.MathUtils.clamp(chaseRadius*factor,2.2,overview.distance);
     camera.position.copy(controls.target).addScaledVector(delta,next/d);
     controls.update();
   }
   let drag=climate.state.dragMode;setReviewDragMode(controls,drag);
-  syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,climate:climate.controls(!solo)}),{
+  syncBar=climate.sync=connectSceneControls(()=>({drag,atFar:atOverview,paused:climate.state.paused,climate:climate.controls(!solo)}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
     pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,jump:climate.jump,
     zoom(closer){magnify(closer?.78:1/.78);}
@@ -468,6 +520,17 @@ async function start() {
   const full=construction.lots.length-1,milestones=industryStops(construction,plan);
   let presented=-1;
   function drawConstruction(step){
+    if(presented!==step){
+      const points=[];
+      for(let i=1;i<=step;i++){
+        if(!construction.lots[i].structure)continue;
+        const p=placement(i);
+        addOverviewBuilding(points,p.x,p.y,p.z,p.width??5,p.depth??5,p.height??4,p.yaw);
+      }
+      overviewPoints=[campPoint,...points.map(p=>world.localToWorld(p))];
+      fitOverview();
+      if(atOverview)choose(views.find(v=>v.key==='valley'),true);
+    }
     presented=step;town.stage(step);landscape(step);terminals(step);
     running.visible=step>=construction.stage.get('rail-bridge');
     worksBuilt.value=step>=construction.stage.get(plan.coreHall)?1:0;
@@ -530,7 +593,7 @@ async function start() {
     if(document.hidden||sceneParked()){clockPrevious=undefined;return;}
     const dt=clockPrevious===undefined?0:Math.min((now-clockPrevious)/1000,.25);
     clockPrevious=now;climate.advance(dt);time=climate.state.time;
-    const hour=climate.hour;sites.animate(time,hour>=6&&hour<19);
+    const hour=climate.hour;sites.animate(time,hour>=6&&hour<19,climate.state.paused?0:dt*Number(climate.state.speed));
     const physical=sites.visualStep(step);
     if(physical!==presented){drawConstruction(physical);syncMenu();}
     const resting=hour<6||hour>=20;
@@ -567,18 +630,19 @@ async function start() {
     updateInspector();
     const distance=camera.position.distanceTo(controls.target);
     // Preserve the centimetre offsets between yard paving, sleepers and ground at survey scale.
-    const near=T.MathUtils.clamp(distance*.012,.11,18);
-    if(Math.abs(camera.near-near)>.012){camera.near=near;camera.updateProjectionMatrix();}
+    const near=T.MathUtils.clamp(distance*.015,.25,22);
+    const far=Math.max(2400,distance+1800);
+    if(Math.abs(camera.near-near)>.02||Math.abs(camera.far-far)>120){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}
     scene.fog.density=foggy?.89/Math.max(66,distance):
-      (1+cloudCover*1.7)*T.MathUtils.lerp(.0035,.00041,T.MathUtils.smoothstep(distance,100,570));
-    const radius=Math.min(395,Math.max(48,Math.ceil(camera.position.distanceTo(controls.target)*.69/12)*12));
+      (1+cloudCover*1.7)*T.MathUtils.lerp(.0022,.00032,T.MathUtils.smoothstep(distance,100,570));
+    const radius=Math.min(580,Math.max(48,Math.ceil(camera.position.distanceTo(controls.target)*.74/12)*12));
     if(!solo){
       if(sun.shadow.camera.right!==radius){
-        Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,far:radius*2+690});
+        Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:4,far:radius*2+1400});
         sun.shadow.camera.updateProjectionMatrix();renderer.shadowMap.needsUpdate=true;
       }
       previousFocus.copy(sun.target.position);
-      shadowFocus(sun,controls.target,shadowOffset.copy(sunOffset).multiplyScalar(4.6));
+      shadowFocus(sun,controls.target,shadowOffset.copy(sunOffset).multiplyScalar(8.5),sites.activeSite);
       if(previousFocus.distanceToSquared(sun.target.position)>1e-9)renderer.shadowMap.needsUpdate=true;
     }
     if(time-lastShadow>.11 || lastShadow===-1){renderer.shadowMap.needsUpdate=true;lastShadow=time;}

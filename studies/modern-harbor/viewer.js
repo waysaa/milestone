@@ -1,4 +1,7 @@
+import {signatureTowers} from './skyline-district.js';
+import {addOverviewBuilding,townOverview} from '../creek-hamlet/source/town-overview.js';
 import {fireflies} from '../creek-hamlet/source/fireflies.js';
+import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
 import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../creek-hamlet/source/construction-sites.js';
 import {modernSources} from '../era-growth/modern-sources.js';
@@ -115,11 +118,11 @@ async function start(){
   controls.minPolarAngle=.13;controls.maxPolarAngle=Math.PI*.465;controls.screenSpacePanning=false;
   const light=new T.HemisphereLight('#e2f4ff','#909575',1.5);scene.add(light);
   const sun=new T.DirectionalLight('#ffedce',2.3);sun.target.position.set(22,0,102);scene.add(sun,sun.target);
-  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-520,right:520,top:440,bottom:-440,near:5,far:1400});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.095;sun.shadow.bias=-.00016;
+  sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-740,right:740,top:740,bottom:-740,near:10,far:2600});sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.14;sun.shadow.bias=-.00018;
   const query=new URLSearchParams(location.search),rawSeed=query.get('seed'),visit=sceneVisit(rawSeed);
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const explicit=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff;
-  const seed=explicit?Number(rawSeed):visit?.seed??randomSeed(),plan=surveyModern(seed,surveyBusStops(),Number(query.get('planVersion'))||3),
+  const seed=explicit?Number(rawSeed):visit?.seed??randomSeed(),plan=surveyModern(seed,surveyBusStops(),Number(query.get('planVersion'))||6),
     roads=streetTraffic(null,plan.blocks.filter(b=>b.region==='borough'));
   for(const [key,b] of Object.entries(plan.metro.neighborhoodCenters)){
     const market=key==='village'?plan.blocks.find(block=>block.civic==='market'):null;
@@ -134,7 +137,8 @@ async function start(){
   const districtAxis=vec(districtFocus.x-cx,0,districtFocus.z-cz).normalize();
   districtAxis.y=1.10;districtAxis.normalize();
   presets.neighborhood={at:districtFocus.toArray(),offset:districtAxis.toArray()};
-  for(const lot of plan.landmarks)presets['landmark-'+lot.id]={};
+  const skyline=plan.lots.filter(lot=>Object.hasOwn(signatureTowers,lot.design));
+  for(const lot of [...plan.landmarks,...skyline])presets['landmark-'+lot.id]={};
   if(plan.landmarks.length)presets.icons={};
   const max=plan.lots.length-1,requested=query.get('view')??visit?.view,initial=query.get('step')??visit?.step;
   const fullView=initial==null&&Object.hasOwn(presets,requested)&&requested!=='founder';
@@ -146,16 +150,37 @@ async function start(){
   const [{scene:icons},{scene:dog}]=await Promise.all([loader.loadAsync(landmarks),loader.loadAsync(dogUrl)]);
   const landmarksByStage=landmarkStages(icons,scene,plan),lantern=landmarksByStage.lens;
   const landmarkViews=[];
-  const cameraLandmarks=plan.version<2?plan.lots.filter(l=>l.id==='wheel'):plan.landmarks;
+  // A nearby tower can cover a hollow crown or a joined pair even though the
+  // selected building fits the frame. Sample both the base and the skyline.
+  function skylineBearing(box,front){
+    const c=box.getCenter(vec()),size=box.getSize(vec()),ray=new T.Ray();
+    const nearby=[...city.iconBounds.values()].filter(b=>b!==box&&b.distanceToPoint(c)<150);
+    let best,distance=Infinity;
+    for(const turn of [.36,-.36,.7,-.7,0,1.1,-1.1,2.8,-2.8]){
+      const yaw=front+turn;
+      for(const pitch of [.42,.64,.92]){
+        const dir=vec(Math.sin(yaw),pitch,Math.cos(yaw)).normalize();ray.direction.copy(dir);
+        let cost=Math.abs(turn-.36)*.18+pitch*.5;
+        for(const level of [.18,.48,.82])for(const side of [-.28,0,.28]){
+          ray.origin.set(c.x+side*size.x*Math.cos(yaw),box.min.y+size.y*level,c.z-side*size.z*Math.sin(yaw));
+          if(nearby.some(b=>ray.intersectsBox(b)))cost+=level>.8?3:1;
+        }
+        if(cost<distance){distance=cost;best=dir.toArray();}
+      }
+    }
+    return best;
+  }
+  const cameraLandmarks=plan.version<2?plan.lots.filter(l=>l.id==='wheel'):[...plan.landmarks,...skyline];
   for(const lot of cameraLandmarks){
-    const box=landmarksByStage.groups.get(lot.id)?.userData.bounds??city.iconBounds.get(lot.id);
+    const box=landmarksByStage.groups.get(lot.id)?.userData.bounds??city.iconBounds.get(lot.id)??city.bounds.get(plan.stage.get(lot.id));
     if(!box||box.isEmpty())continue;
     const center=box.getCenter(vec()),points=[];
     for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z])points.push(vec(x,y,z));
-    const yaw=lot.constructionKind==='bridge'?1.18:(lot.worldSite?.angle??0)+.37;
+    const yaw=lot.constructionKind==='bridge'?1.18:(lot.worldSite?.angle??lot.plot?.angle??0)+.37;
     const pitch=lot.id==='metro-stadium'?.84:lot.constructionKind==='bridge'?.51:.58;
     const key='landmark-'+lot.id;
-    presets[key]={at:center.toArray(),offset:[Math.sin(yaw),pitch,Math.cos(yaw)],points,box};
+    const offset=Object.hasOwn(signatureTowers,lot.design)?skylineBearing(box,lot.plot.angle):[Math.sin(yaw),pitch,Math.cos(yaw)];
+    presets[key]={at:center.toArray(),offset,points,box};
     landmarkViews.push([key,lot.name]);
   }
   if(plan.landmarks.length&&landmarkViews.length){
@@ -179,30 +204,45 @@ async function start(){
   const center=plan.metro.centers[0];
   const [coreX,coreZ]=onBlock(center,center.x,center.z);
   presets.center={at:[coreX,31,coreZ],offset:[104,81,143]};
+  if(plan.metro.westHub){
+    const [wx,wz]=onBlock(plan.metro.westHub,plan.metro.westHub.x,plan.metro.westHub.z);
+    presets.westbay={at:[wx,8,wz],offset:[118,96,134]};
+  }
   const bounds=plan.family===2?[-720,652,-650,650]:[-630,plan.family===1?690:495,-570,465];
   const [xmin,xmax,zmin,zmax]=bounds;
   const focus=[(xmin+xmax)/2,1,(zmin+zmax)/2];
   const boundary=[[xmin,zmin],[xmax,zmin],[xmax,zmax],[xmin,zmax]];
   const bearing=[.81,1.30,.55][plan.family]+.19*Math.sin(plan.geography.phase);
   presets.overview={at:focus,offset:[Math.cos(bearing),.99,Math.sin(bearing)]};
-  let physicalStep=step,campShadows;
+  const campCenter=vec(gateX,0,gateZ),cityCenter=vec(22,0,102);
+  const sunOffset=vec(),previousShadowCenter=vec();
+  let physicalStep=step,overviewPoints;
+  const overviewAxis=vec(...presets.overview.offset);
+  function fitOverview(){
+    const frame=townOverview(overviewPoints,overviewAxis,camera.aspect,25,camera.fov);
+    frame.center.toArray(focus);
+    controls.maxDistance=frame.distance;
+  }
+  function surveyOverview(visible){
+    overviewPoints=[vec(gateX,1,gateZ)];
+    for(let i=1;i<=visible;i++){
+      const lot=plan.lots[i];
+      if(!lot.block&&!lot.site&&!lot.worldSite&&!['station','airport','broadcast','wheel'].includes(lot.id))continue;
+      const p=placement(i);
+      if(p)addOverviewBuilding(overviewPoints,p.x,p.y,p.z,p.width,p.depth,p.height,p.yaw);
+    }
+    fitOverview();
+    if(framedView==='overview')place('overview',true);
+  }
   function drawStage(visible=step){
+    if(!overviewPoints||physicalStep!==visible)surveyOverview(visible);
     physicalStep=visible;
     city.show(visible);landmarksByStage.show(visible);move(lifeTime,visible,streetHour,streetOffset);
     const founded=step>=1;resident.position.y=dog.position.y=founded?.40:0;
-    if(campShadows!==(visible===0)){
-      campShadows=visible===0;
-      const target=campShadows?vec(gateX,0,gateZ):vec(22,0,102);
-      sun.position.add(target.clone().sub(sun.target.position));sun.target.position.copy(target);
-      const w=campShadows?15:520,h=campShadows?15:440;
-      Object.assign(sun.shadow.camera,{left:-w,right:w,top:h,bottom:-h});sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.normalBias=campShadows?.013:.095;
-    }
     renderer.shadowMap.needsUpdate=true;
     if(currentClimate)updateDaylight(currentClimate);
   }
   let streetHour=10.3,streetOffset=0,lifeTime=0,currentClimate;
-  drawStage();
   let haze=0,foggy=false;
   const gardens=plan.blocks.filter(b=>b.field&&(b.ward==='village'||b.civic==='park')).map(b=>{
     const [x,z]=onBlock(b,b.x+b.w*.24,b.z+b.d*.19);return [x,.24,z];
@@ -215,7 +255,8 @@ async function start(){
     skyUniform.dusk.value=dusk;skyUniform.night.value=night;skyUniform.cloud.value=cloud;
     water.night.value=dusk*.6+night*.4;water.cloud.value=cloud;
     const phase=(hour-6)*Math.PI/12;
-    sun.position.set(sun.target.position.x-236*Math.cos(phase)+12,80+210*Math.max(0,altitude),sun.target.position.z+170);
+    sunOffset.set(-560*Math.cos(phase)+24,95+485*Math.max(0,altitude),380);
+    sun.position.copy(sun.target.position).add(sunOffset);
     sun.intensity=(2.05-dusk*1.05-night*.65)*(1-cloud*.76);
     sun.color.set('#fff0db').lerp(tint.setHex(0xffbb82),dusk).lerp(tint.setHex(0xafc8ec),night);
     light.intensity=(1.22-dusk*.42-night*.29)*(1-cloud*.18);
@@ -297,11 +338,7 @@ async function start(){
   function resize(){
     camera.aspect=canvas.clientWidth/canvas.clientHeight;camera.updateProjectionMatrix();
     renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
-    const at=vec(...focus),axis=vec(...presets.overview.offset).normalize();
-    const anchors=plan.blocks.map(b=>b.field?onBlock(b,b.x,b.z):[b.x,b.z]);
-    anchors.push([430,345],[-245,430],...plan.geography.islets.map(s=>[s.x,s.z]));
-    if(plan.family===2)anchors.push(...plan.shores[0].filter((p,i)=>i%4===0).map(p=>[p.x,p.z]));
-    controls.maxDistance=Math.min(3800,fitDistance(at,axis,anchors.map(([x,z])=>vec(x,0,z))));
+    fitOverview();
     if(framedView==='overview'||framedView==='neighborhood'||presets[framedView]?.points||presets[framedView]?.radius)place(framedView,true);
   }
   function manualView(){
@@ -309,14 +346,16 @@ async function start(){
     syncMenu();
   }
   function zoom(factor){
-    manualView();delta.subVectors(camera.position,controls.target);
+    delta.subVectors(camera.position,controls.target);
+    if(factor>1&&delta.length()*factor>=controls.maxDistance){place('overview',true);return;}
+    manualView();
     delta.setLength(T.MathUtils.clamp(delta.length()*factor,controls.minDistance,controls.maxDistance));
     camera.position.copy(controls.target).add(delta);
   }
   controls.addEventListener('start',manualView);
   window.addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{prev=0;});
   if(query.get('light')==='dusk')climate.jump(18.55);
-  resize();place(Object.hasOwn(presets,requested)?requested:step?'overview':'founder',true);
+  drawStage();resize();place(Object.hasOwn(presets,requested)?requested:step?'overview':'founder',true);
   let drag=climate.state.dragMode,atNear=false,atFar=false;setReviewDragMode(controls,drag);
   const syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,atNear,atFar,climate:climate.controls()}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
@@ -342,7 +381,7 @@ async function start(){
     const icon=presets['landmark-'+lot.id];
     if(icon?.box){
       const box=icon.box,size=box.getSize(vec()),center=box.getCenter(vec());
-      const {angle,width,depth}=lot.worldSite;
+      const {angle,width,depth}=lot.worldSite??lot.plot;
       return {x:center.x,y:Math.max(0,box.min.y),z:center.z,yaw:lot.constructionKind==='bridge'?0:angle,
         width:width??size.x,depth:depth??size.z,height:size.y,name:lot.name};
     }
@@ -389,6 +428,8 @@ async function start(){
     let high=lot.block?.highrise||landmark?145:Math.max(site.height*1.8,20);
     if(box)high=Math.max(2,box.max.y-floor+.3);
     return revealBuilt([replica],floor,high,()=>{replica.removeFromParent();replica.userData.dispose();});
+  },entry=>{
+    if(entry.step===1)return {points:[vec(gateX-.45,0,gateZ)]};
   });
   function describeActor(mesh,slot){
     const ids=mesh.userData.actorIds,id=ids?.[slot];
@@ -468,7 +509,7 @@ async function start(){
     }
     clearObject();
   });
-  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['commons', '社区公园'], ['marina', '游艇港'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅'],...landmarkViews].filter(([key])=>Object.hasOwn(presets,key)).map(([key,label])=>[key,label,viewOpens(key)>physicalStep]),view:framedView,
+  syncMenu=connectSceneMenu(()=>({views:[['overview', '全城鸟瞰'], ['founder','先行居民'], ['center', '市中心'], ['westbay', '西湾科教园'], ['tower', '电视塔'], ['neighborhood','住宅区全景'], ['homes', '居民区'], ['village','花园村落'], ['villas','别墅街坊'], ['culture', '博物馆区'], ['market', '商业街'], ['park', '植物园'], ['commons', '社区公园'], ['marina', '游艇港'], ['cycle', '滨水骑行道'], ['post', '邮政钟楼'], ['port', '工业区'], ['airport', '机场'], ['apron', '停机坪'], ['station', '中央车站'], ['highway', '城际高速'], ['transit', '跨海交通'], ['concert', '音乐厅'],...landmarkViews].filter(([key])=>Object.hasOwn(presets,key)).map(([key,label])=>[key,label,viewOpens(key)>physicalStep]),view:framedView,
     build:{seed,step,settledStep:physicalStep,max,milestones,progress,seeds:[[0,'大陆曲岸'],[1,'大陆与近海小岛'],[4,'环海大岛']],land:plan.land,event:step?plan.lots[step].name:'一人一犬',develop:import.meta.env.DEV&&query.get('develop')==='1'}
   }),(action,value)=>{
     if(action==='workState'&&Number(value?.seed)===seed){
@@ -485,7 +526,7 @@ async function start(){
       const lot=plan.lots[step],block=lot.block;
       const vehicle={'ferry-0':'ferry0','harbor-train-0':'train0_0','aircraft-2':'airliner2'}[lot.id];
       const actor=vehicle&&actors.getObjectByName(vehicle);
-      if(lot.milestone&&presets['landmark-'+lot.id]?.points){
+      if(presets['landmark-'+lot.id]?.points){
         place('landmark-'+lot.id,true);
       }else if(actor?.count){
         actor.getMatrixAt(0,trackedMatrix);lastPosition.setFromMatrixPosition(trackedMatrix);
@@ -527,6 +568,33 @@ async function start(){
     tracked=null;step=Math.max(0,Math.min(max,Math.floor(value)));drawStage(sites.visualStep(step));if(framedView&&viewOpens(framedView)>physicalStep)place(step?'overview':'founder',true);syncMenu();
   }
   parent.postMessage({type:'era-location',townName:plan.name,...(explicit?{seed}:{}),step:query.get('step')},location.origin);
+  function focusShadows(distance){
+    const site=sites.activeSite,sc=sun.shadow.camera;
+    const extent=Math.max(16,Math.ceil(distance*.78*Math.max(1,camera.aspect)/4)*4);
+    const closeSite=site && extent<440 && site.position.distanceToSquared(controls.target)<extent**2;
+    const camp=physicalStep===0;
+    const cityExtent=Math.min(820,Math.max(220,extent));
+    let width=camp?15:cityExtent,height=camp?15:cityExtent;
+    if(closeSite)width=height=extent;
+    if(sc.right!==width || sc.top!==height){
+      Object.assign(sc,{left:-width,right:width,bottom:-height,top:height});sc.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate=true;
+    }
+    sun.shadow.normalBias=(camp || closeSite) ? .015 : .06 + (width/760)*.10;
+    // Limit the offset to local shadow texel size so buildings and hillside trees stay grounded.
+    sun.shadow.bias=closeSite ? -Math.min(.00016,2*width/sun.shadow.mapSize.x/(sc.far-sc.near)) : -.00016;
+    previousShadowCenter.copy(sun.target.position);
+    if(camp){
+      sun.target.position.copy(campCenter);
+      sun.position.copy(sun.target.position).add(sunOffset);
+    }else if(closeSite){
+      shadowFocus(sun,controls.target,sunOffset,site);
+    }else{
+      const anchor=width>=700?cityCenter:controls.target;
+      shadowFocus(sun,anchor,sunOffset);
+    }
+    if(!previousShadowCenter.equals(sun.target.position))renderer.shadowMap.needsUpdate=true;
+  }
   function frame(now){
     if(document.hidden||sceneParked()){prev=0;return;}
     const dt=prev?Math.min(.15,(now-prev)/1000):0;prev=now;
@@ -541,12 +609,12 @@ async function start(){
     priorTarget.copy(controls.target);
     constrainCityTarget(controls.target,distance,controls.maxDistance,boundary,focus);
     camera.position.add(delta.subVectors(controls.target,priorTarget));
-    const near=T.MathUtils.clamp(distance*.018,.30,12);
-    if(Math.abs(camera.near-near)>.01){camera.near=near;camera.updateProjectionMatrix();}
+    const near=T.MathUtils.clamp(distance*.018,.30,12),far=Math.max(2800,distance+2200);
+    if(Math.abs(camera.near-near)>.01||Math.abs(camera.far-far)>10){camera.near=near;camera.far=far;camera.updateProjectionMatrix();}
     const visibility=1-haze;
     scene.fog.near=foggy?distance*.39:distance*(.82+.15*visibility)+90+65*visibility-haze*55;
     scene.fog.far=distance+(foggy?155:720+180*visibility-haze*365);
-    streetHour=climate.hour;streetOffset=climate.state.offset;lifeTime=elapsed;sites.animate(elapsed,streetHour>=6&&streetHour<19);
+    streetHour=climate.hour;streetOffset=climate.state.offset;lifeTime=elapsed;sites.animate(elapsed,streetHour>=6&&streetHour<19,climate.state.paused?0:dt*Number(climate.state.speed));
     const presented=sites.visualStep(step);if(physicalStep!==presented)drawStage(presented);
     move(elapsed,presented,streetHour,streetOffset);
     const atRest=streetHour<6.5||streetHour>=21;
@@ -566,6 +634,7 @@ async function start(){
       delta.subVectors(trackedPosition,lastPosition);camera.position.add(delta);controls.target.add(delta);
       lastPosition.copy(trackedPosition);
     }
+    focusShadows(distance);
     city.animate(elapsed,physicalStep);water.time.value=elapsed;updateInspector();renderer.render(scene,camera);
     scenePainted();
     if(!$('status').hidden)$('status').hidden=true;

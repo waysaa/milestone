@@ -55,7 +55,7 @@ export class CityMeshes {
       const chunks=list.length>90?districts(list,g=>[g.attributes.position.getX(0),g.attributes.position.getZ(0)]):[list];
       for(const chunk of chunks){
         const mesh=new T.Mesh(mergeGeometries(chunk),mat);
-        mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh);
+        mesh.receiveShadow=true;mesh.castShadow=!mat.userData?.noCastShadow;scene.add(mesh);
         track?.(mesh,chunk);
       }
       list.forEach(g=>g.dispose());

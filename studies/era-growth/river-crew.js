@@ -13,17 +13,18 @@ function fitting(parent,geometry,color,position,size){
   mesh.position.set(...position);mesh.scale.set(...size);mesh.castShadow=true;parent.add(mesh);return mesh;
 }
 export function dressResident(a,seed,index){
-  const n=(Math.imul(seed^0x7353,1597334677)+index*17)>>>0,look=n%6;
-  const hair=['#3d2b24','#544039','#684832'][Math.floor(n/7)%3];
-  const hide=['#90694a','#8b573b','#6c7257','#aa8254'][Math.floor(n/3)%4];
+  const n=(Math.imul(seed^0x7353,1597334677)+index*17)>>>0,look=n%7;
+  const bandCol=['#b5543c','#456b7a','#c89948','#7c5338','#dfd2b3'][Math.floor(n/5)%5];
+  const peltCol=['#8a5e3f','#6b4832','#a57c52','#52473f'][Math.floor(n/3)%4];
   const head=a.b.head;
-  if(look===0)fitting(head,reedHat,'#b49661',[0,.19,0],[.235,.15,.22]);
-  if(look===1||look===4)fitting(head,rounded,hair,[0,.10,-.127],[.103,look===4?.19:.091,.094]);
-  if(look===2||look===5)fitting(head,band,hide,[0,.107,0],[.142,.049,.143]);
-  if(look===3)fitting(head,rounded,hair,[0,.196,-.036],[.08,.073,.078]);
-  if(look%2)fitting(a.b.torso,rounded,hide,[-.106,.18,0],[.14,.10,.16]);
-  if(look%3===0)fitting(a.b.pelvis,rounded,'#845e39',[.145,.018,-.045],[.081,.093,.054]);
-  const height=.94+.035*(n%5);a.root.scale.multiply(new T.Vector3(1+.033*(look-2),height,1));
+  if(look===0)fitting(head,reedHat,'#c2a367',[0,.20,0],[.25,.14,.24]);
+  if(look===1||look===5)fitting(head,band,bandCol,[0,.105,0],[.148,.044,.148]);
+  if(look===2)fitting(a.b.torso,rounded,peltCol,[-.11,.19,0],[.15,.11,.17]);
+  if(look===3)fitting(a.b.torso,band,'#b9925a',[0,.05,-.13],[.125,.21,.10]);
+  if(look===4)fitting(a.b.pelvis,rounded,'#96663d',[.15,.02,-.045],[.085,.10,.065]);
+  if(look===6)fitting(a.b.torso,rounded,bandCol,[.11,.19,0],[.13,.095,.15]);
+  const height=.84+.030*(n%5),width=.92+.028*((n>>>3)%5);
+  a.root.scale.multiply(new T.Vector3(width,height,width*.98));
 }
 export function craftTools(a){
   const tools={};

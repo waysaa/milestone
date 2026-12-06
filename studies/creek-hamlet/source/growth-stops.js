@@ -65,6 +65,7 @@ export function cityStops(plan) {
     1, stage.get('bridge-south'), stage.get('ferry-0'), stage.get('library'),
     lots.findIndex(lot => lot.block?.civic === 'park'),
     lots.findIndex(lot => lot.block?.civic === 'market'), stage.get('harbor-train-0'),
+    ...lots.flatMap((lot,i)=>lot.constructionKind==='landmark'?[i]:[]),
     stage.get('station'), stage.get('aircraft-2'), lots.findLastIndex(lot => lot.block?.highrise),
   ]);
 }

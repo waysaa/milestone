@@ -240,20 +240,24 @@ export function portResidents(model,world,data){
       o.userData.workplace=prop.id;
       const place=grid.toLocal(prop.position[0],prop.position[2]);
       const dest=extra===1?[[-13,1.0],[-2,2.0],[7,2.8],[13,2.4]][i]:[place[0]+(extra?1.1:-.7),place[1]-(prop.sourceId?prop.size[2]/2+.6:prop.plan?2.62:.88)];
+      if(!extra&&prop.name==='公平秤架'){
+        dest[0]=place[0];dest[1]=place[1]+prop.size[2]/2+.52;
+      }
       const start=[-14+(i*8+extra*4+w*2)%29,extra===2?10.55:2.75];
       let path=grid.path(start,dest);
       if(path.length<2)path=grid.path([start[0]>0?-12:12,2.75],dest);
       const phase=n*4.37+w*2.13,job=duties[w][i];
-      const pace=.74+.081*((n+w)%5);
-      const sample=itinerary(path,1.3+(n%4),extra===1?2.4:4.7+(i%3),pace,phase);
+
       const nightWatch=w===5&&i===1&&extra===0;
       const routine=dailyRoutine('sailing',r.id+'/'+extra,nightWatch?'nightWatch':extra?'resident':'trader');
+      const pace=.90*routine.pace;
+      const sample=itinerary(path,1.3+(n%4),extra===1?2.4:4.7+(i%3),pace,phase);
       let yaw,homeward,morning,asleep=false,dayOffset=0;
       function lodging(built){
         const local=quarters.filter(row=>row.ward===w&&(!built||built.has(row.id)));
         const row=local[n%local.length]??prop,grid=grids[row.ward];
         const uv=grid.toLocal(row.position[0],row.position[2]);
-        uv[1]-=row.size[2]/2+.55;
+        uv[0]+=.68*Math.sin(n*2.4);uv[1]-=row.size[2]/2+.55;
         return {ward:row.ward,door:uv};
       }
       bodies.push((t,dt,built,hour=12,clockJump=false)=>{

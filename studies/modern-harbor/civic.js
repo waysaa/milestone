@@ -231,15 +231,17 @@ function retail(m,mats,x,z,id){
     for(let n=-1;n<=1;n++){m.box(x+n*1.43,.78,z+5.43,1.1,.49,.74,'#ac8159');m.oval(x+n*1.43,1.16,z+5.43,.49,.34,.38,['#d69367','#8cb572','#eab966'][n+1]);}
   }
 }
+export const marketCounters=[-8.4,-4.2,0,4.2,8.4];
+export const marketCounterDepth=8;
 function market(m,mats,x,z){
   glass(m,mats,x,z-2,20,12,.5,4.4,3);
   for(let k=-1;k<=1;k++)vault(m,x+k*6.7,4.95,z-2,3.43,2.7,12.75,['#c97e51','#df9c64']);
   sign(m,x,3.4,z+4.08,8.5,1.7,13);
   for(let i=-2;i<=2;i++){
-    const px=x+i*4.2;
-    m.box(px,1.12,z+8,3.25,1.16,1.52,'#b99265');
-    for(const dx of [-1.42,1.42])m.column(px+dx,1.95,z+8,.065,2.6,ivory);
-    m.box(px,3.19,z+8,3.75,.24,2.75,i%2?'#658f84':'#d89459');
+    const px=x+marketCounters[i+2];
+    m.box(px,1.12,z+marketCounterDepth,3.25,1.16,1.52,'#b99265');
+    for(const dx of [-1.42,1.42])m.column(px+dx,1.95,z+marketCounterDepth,.065,2.6,ivory);
+    m.box(px,3.19,z+marketCounterDepth,3.75,.24,2.75,i%2?'#658f84':'#d89459');
     m.box(px,1.73,z+8.20,3.42,.12,1.73,'#90704d');
     for(let j=-1;j<=1;j++){
       const cx=px+j*1.04,pz=z+8.38;
@@ -257,7 +259,7 @@ function market(m,mats,x,z){
     }
     m.box(px+.87,2.21,z+8.96,.52,.44,.07,'#4c6459');
     m.box(px+.87,2.25,z+9,.35,.045,.04,'#deceac');
-    for(let n=-3;n<=3;n++)m.box(px+n*.48,3.33,z+8,.27,.05,2.76,'#f1d4a0');
+    for(let n=-3;n<=3;n++)m.box(px+n*.48,3.33,z+marketCounterDepth,.27,.05,2.76,'#f1d4a0');
   }
 }
 function terminal(m,mats,x,z){
@@ -285,7 +287,151 @@ function school(m,mats,x,z){
   for(const dx of [-4,4])m.column(x+dx,1.4,z+7.2,.14,1.85,'#b48c65');
   m.box(x,.53,z+2,6.1,.12,7.5,'#a2b595');tree(m,x+10,z+9,.7,.5);
 }
-const places={postHall:(m,mats,x,z)=>postHall(m,x,z),gallery,science,library,greenhouse,terminal,market,hospital,school};
+function solarPark(m,mats,x,z,v=0){
+  // Clean-tech photovoltaic array park with inverter pavilion & battery storage.
+  const tilt=new T.Quaternion().setFromAxisAngle(vec(1,0,0),.42);
+  const rows=v%2===0?3:4,cols=v%2===0?4:3;
+  const xStep=v%2===0?5.6:7.0,zStep=v%2===0?5.1:4.2;
+  const xStart=x-(cols-1)*xStep*.5,zStart=z-(rows-1)*zStep*.5+2.0;
+  const cellTint=['#2c527a','#284a6b','#315b78'][v%3];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const px=xStart+c*xStep,pz=zStart+r*zStep;
+    m.column(px,1.22,pz,.12,1.44,'#87969c');
+    m.instance(slab,px,2.04,pz,v%2===0?4.75:5.9,.12,2.65,'#d4dcd9',0,tilt);
+    m.instance(slab,px,2.14,pz+.04,v%2===0?4.45:5.6,.09,2.38,cellTint,0,tilt);
+    for(const dx of [-1.45,0,1.45])m.instance(slab,px+dx,2.19,pz+.05,.06,.05,2.36,'#b7c9d4',0,tilt);
+  }
+  const side=v%2===0?-1:1;
+  glass(m,mats,x+side*4.2,z-8.6,11.6,5.0,.5,3.7,(v+4)%6);
+  m.box(x+side*4.2,4.38,z-8.6,12.6,.34,5.9,ivory);
+  m.box(x+side*4.2,4.66,z-8.6,10.4,.22,4.1,'#799a61');
+  for(const dx of [5.4,9.0]){
+    m.column(x-side*dx,2.45,z-8.6,1.48,3.9,'#dce3df');
+    m.column(x-side*dx,4.48,z-8.6,1.56,.22,v%2?copper:jade);
+    m.column(x-side*dx,2.55,z-8.6,1.53,.28,'#4b8b94');
+  }
+  for(const [tx,tz] of [[-11.2,9.8],[11.2,9.8],[-11.2,-10.2]])tree(m,x+tx,z+tz,.76,.5);
+}
+function windFarm(m,mats,x,z,v=0){
+  // Coastal wind-energy R&D meadow with sleek turbines & telemetry hall.
+  m.box(x,.56,z,24.4,.12,24.4,'#9ab47c');
+  m.box(x,.66,z+4.5,18.2,.08,1.55,'#d9ceb6');
+  const turbines=v%2===0
+    ?[[-6.2,-4.6,18.5,.35],[6.8,-6.4,22.5,1.15]]
+    :[[0,-5.4,23.5,.75],[-7.4,2.8,16.5,1.65]];
+  for(const [tx,tz,h,phase] of turbines){
+    const cx=x+tx,cz=z+tz;
+    m.column(cx,.78,cz,1.85,.44,'#c2bcb0');
+    m.column(cx,1.0+h*.5,cz,.52,h,'#ece9df');
+    m.column(cx,1.0+h*.22,cz,.68,h*.44,'#e3e0d6');
+    const hubY=1.0+h;
+    m.box(cx,hubY+.36,cz-.35,1.35,1.32,2.85,'#f3efe5');
+    m.box(cx,hubY+.55,cz-.35,1.42,.26,2.35,v%2?'#4f849c':jade);
+    m.oval(cx,hubY+.36,cz+1.18,.68,.68,.85,'#f3efe5');
+    for(let b=0;b<3;b++){
+      const a=phase+b*Math.PI*2/3;
+      const tip=vec(cx+Math.cos(a)*7.6,hubY+.36+Math.sin(a)*7.6,cz+1.45);
+      m.beam(vec(cx,hubY+.36,cz+1.42),tip,.34,'#f5f2ea',.16);
+    }
+  }
+  const hx=v%2===0?-1.2:4.2;
+  glass(m,mats,x+hx,z+7.6,12.2,6.0,.68,4.1,(v+1)%6);
+  vault(m,x+hx,4.82,z+7.6,6.3,1.95,6.4,v%2?['#c47c54','#e0a16f']:['#5d9a94','#82b8af']);
+  for(const [tx,tz] of [[-10.8,8.5],[10.4,8.2],[10.6,-1.2],[-10.6,-8.6]])tree(m,x+tx,z+tz,.86,.62);
+}
+function campusHall(m,mats,x,z,v=0){
+  // West Bay University academic hall with varied masonry palettes & optional campanile.
+  const masonry=['#b96c50','#d4c5a8','#6b847d','#9e745c'][v%4];
+  const crown=['#52867e','#b96c50','#486676','#6c8a62'][v%4];
+  const side=v%2===0?1:-1;
+  glass(m,mats,x-side*1.2,z-5.6,20.4,7.8,.5,9.6,(v+1)%6);
+  for(const dx of [-10.4,8.0])m.box(x+side*dx,5.3,z-5.6,1.65,9.6,8.25,masonry);
+  for(const y of [3.7,6.9,10.18])m.box(x-side*1.2,y,z-5.6,21.4,.34,8.65,ivory);
+  m.box(x-side*1.2,10.52,z-5.6,18.2,.34,6.4,crown);
+  glass(m,mats,x-side*6.4,z+3.6,10.2,8.4,.5,5.6,(v+4)%6);
+  m.box(x-side*6.4,6.32,z+3.6,11.0,.42,9.2,masonry);
+  for(const dx of [-10.6,-6.4,-2.2])m.column(x+side*dx,3.3,z+8.15,.22,5.6,ivory);
+  if(v%3===0){
+    // Slender university clock/bell campanile on select halls only
+    m.box(x+side*8.6,8.6,z+4.4,3.5,16.2,3.5,masonry);
+    m.box(x+side*8.6,14.6,z+4.4,3.72,2.1,3.72,'#6b9aa0');
+    m.box(x+side*8.6,16.95,z+4.4,4.0,.52,4.0,ivory);
+    m.oval(x+side*8.6,17.95,z+4.4,1.55,1.25,1.55,crown);
+  }else{
+    // Glazed reading conservatory & library terrace on non-tower halls
+    glass(m,mats,x+side*7.8,z+3.8,6.8,7.6,.5,4.6,(v+2)%6);
+    vault(m,x+side*7.8,5.15,z+3.8,3.5,1.65,7.9,[crown,ivory]);
+  }
+  m.box(x+side*1.6,.58,z+4.8,5.8,.14,7.4,'#8fa96f');
+  tree(m,x+side*1.6,z+4.8,1.05,.64);
+  bench(m,x+side*1.8,z+9.6);bench(m,x-side*5.5,z+9.6);
+}
+function researchHub(m,mats,x,z,v=0){
+  // Biophilic R&D center with varied louver accents, sky-garden & atrium crown.
+  const side=v%2===0?1:-1;
+  const louvre=['#d9d6c8','#c29265','#7a9ca3','#c87a58'][v%4];
+  glass(m,mats,x-side*3.8,z-3.2,13.6,10.4,.5,10.8,v%6);
+  glass(m,mats,x+side*5.4,z+2.8,11.0,9.4,.5,7.2,(v+4)%6);
+  for(const y of [4.1,7.7,11.38])m.box(x-side*3.8,y,z-3.2,14.4,.32,11.1,ivory);
+  for(const y of [4.1,7.78])m.box(x+side*5.4,y,z+2.8,11.8,.32,10.1,ivory);
+  for(let k=-5;k<=5;k++)m.box(x-side*3.8+k*1.2,5.9,z+2.18,.14,10.4,.34,louvre);
+  if(v%2===0){
+    const dome=new T.SphereGeometry(1,20,8,0,Math.PI*2,0,Math.PI/2);
+    m.instance(dome,x-side*3.8,11.54,z-3.2,4.2,2.9,4.2,'#7aaab2');
+  }else{
+    vault(m,x-side*3.8,11.55,z-3.2,5.6,2.4,9.6,[louvre,'#8ebcb8']);
+  }
+  m.box(x+side*5.4,8.04,z+2.8,10.2,.24,8.6,'#74965b');
+  for(const [dx,dz] of [[3.2,.8],[7.4,4.6],[7.4,.8]])tree(m,x+side*dx,z+dz,.44,8.16);
+  m.box(x-side*4.2,.60,z+6.8,10.4,.18,5.6,'#cfc5ad');
+  m.box(x-side*4.2,.71,z+6.8,9.4,.08,4.7,'#57a8b4');
+  m.box(x-side*4.2,.80,z+6.8,2.2,.12,5.6,'#b38b5e');
+  tree(m,x+side*10.4,z-8.4,.82,.5);tree(m,x-side*10.8,z+8.8,.78,.5);
+}
+function amphitheater(m,mats,x,z,v=0){
+  // Waterfront cultural park with concentric stone-and-cedar amphitheater & tensile sail stage.
+  m.box(x,.56,z,24.4,.12,24.4,'#8fa96f');
+  m.column(x,.94,z-5.6,6.4,.76,'#c8b698');
+  m.column(x,1.36,z-5.6,5.8,.12,'#aa8156');
+  vault(m,x,1.42,z-7.4,6.4,5.2,5.4,v%2?['#df9d6c','#f3e5cc']:['#f1e8d6','#8ec2ba']);
+  for(const s of [-1,1])m.column(x+s*7.4,3.4,z-5.2,.18,5.6,steel);
+  for(let tier=0;tier<5;tier++){
+    const r=6.8+tier*1.55,y=1.08+tier*.52;
+    const segs=13;
+    for(let k=0;k<segs;k++){
+      const a=.18+k*(Math.PI-.36)/(segs-1);
+      const px=x+Math.cos(a)*r,pz=z-3.0+Math.sin(a)*r;
+      const yaw=-a+Math.PI/2;
+      m.box(px,y-.22,pz,2.1,.46,1.15,'#d4c7ac',yaw);
+      m.box(px,y+.08,pz,2.05,.12,.92,'#ad835a',yaw);
+    }
+  }
+  for(const [tx,tz] of [[-10.4,-8.4],[10.4,-8.4],[-10.6,2.5],[10.6,2.5],[-8.8,9.8],[8.8,9.8],[0,10.8]]){
+    tree(m,x+tx,z+tz,.84,.62);
+  }
+}
+function ecoLogistics(m,mats,x,z,v=0){
+  // Clean contemporary vertical-farm glasshouse tower + automated zero-emission logistics bay.
+  const side=v%2===0?1:-1;
+  const roofAccent=[['#e6e2d4','#589892'],['#e8d5b8','#c47a52'],['#dce4e8','#4f7c96']][v%3];
+  glass(m,mats,x-side*5.4,z-1.2,10.6,14.8,.5,12.2,(v+2)%6);
+  for(const y of [3.4,6.6,9.8])m.box(x-side*5.4,y,z-1.2,10.8,.36,15.0,'#769e58');
+  for(let k=-3;k<=3;k++){
+    m.box(x-side*5.4,6.6,z-1.2+k*2.15,10.95,12.1,.18,'#b3895d');
+  }
+  for(let k=-1;k<=1;k++){
+    vault(m,x-side*5.4,12.75,z-1.2+k*4.7,5.2,1.65,4.1,['#9ccbc2','#d8ebe5']);
+  }
+  glass(m,mats,x+side*6.0,z-1.4,9.8,14.6,.5,5.4,(v+3)%6);
+  vault(m,x+side*6.0,5.95,z-1.4,5.0,2.2,15.0,roofAccent);
+  for(const dx of [2.6,6.0,9.4]){
+    m.box(x+side*dx,2.05,z+6.02,2.45,3.1,.22,'#44676e');
+    m.box(x+side*dx,3.78,z+6.65,2.85,.22,1.45,roofAccent[1]);
+  }
+  for(const [tx,tz] of [[-11.0,9.6],[11.2,-10.2],[-11.0,-10.2]])tree(m,x+tx,z+tz,.78,.5);
+}
+const places={postHall:(m,mats,x,z)=>postHall(m,x,z),gallery,science,library,greenhouse,terminal,market,hospital,school,
+  solarPark,windFarm,campusHall,researchHub,amphitheater,ecoLogistics};
 export const civicSites=new Map([
   ['1,0','postHall'],['2,1','gallery'],['3,1','plaza'],['4,1','science'],['5,3','greenhouse'],['1,4','athletics'],
   ['0,3','hospital'],['4,4','school'],['2,2','library'],['4,0','terminal'],['3,3','market']
@@ -313,4 +459,5 @@ export function civicBlock(m,mats,b){
   return false;
 }
 
-export {gallery,science,library,greenhouse,hospital,school,athletics,plaza,terminal,market,retail,bench};
+export {gallery,science,library,greenhouse,hospital,school,athletics,plaza,terminal,market,retail,bench,
+  solarPark,windFarm,campusHall,researchHub,amphitheater,ecoLogistics};

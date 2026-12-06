@@ -16,7 +16,7 @@
   };
   const eraOrder=Object.keys(eras);
   const nextEra=era=>eraOrder[eraOrder.indexOf(era)+1];
-  const currentPlans={ancient:1,medieval:3,sailing:2,industrial:3,modern:3};
+  const currentPlans={ancient:3,medieval:5,sailing:4,industrial:6,modern:6};
   const reviewSeeds={ancient:4,medieval:137,sailing:9,industrial:2979798718,modern:2};
   const origin=location.protocol==='file:'?'*':location.origin;
   const key='milestone.townReview.era';
@@ -850,16 +850,15 @@
     const [,town,path]=eras[active],url=new URL(path,home);
     const city=params.get('town')==='live'&&townState?.world.eras[active];
     const previous=(!staged||city)&&visits.get((city?'live:':'')+active);
-    const versioned=active!=='ancient';
     const previewVersion=staged?.planVersion??(params.has('planVersion') ? Number(params.get('planVersion'))
       : !params.has('seed') ? previous?.planVersion : undefined);
     const latest=currentPlans[active];
-    const planVersion=city?(townState.planVersions?.[active]??1):versioned&&previewVersion>=1&&previewVersion<=latest?previewVersion:latest;
-    if(versioned&&!city&&planVersion<latest)params.set('planVersion',String(planVersion));
+    const planVersion=city?(townState.planVersions?.[active]??1):previewVersion>=1&&previewVersion<=latest?previewVersion:latest;
+    if(!city&&planVersion<latest)params.set('planVersion',String(planVersion));
     else params.delete('planVersion');
     if(!staged&&canonical.href!==location.href)history.replaceState(null,'',canonical);
     url.search=canonical.search;url.hash=canonical.hash;url.searchParams.set('era',active);
-    if(versioned)url.searchParams.set('planVersion',planVersion);
+    url.searchParams.set('planVersion',planVersion);
     if(city){url.searchParams.set('seed',city.seed);url.searchParams.delete('step');url.searchParams.delete('develop');}
     if(!staged)try{localStorage.setItem(key,active);}catch{}
     showEraIdentity(town);

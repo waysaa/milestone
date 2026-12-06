@@ -135,8 +135,9 @@ const originalServices=surveyWaterAndTram(),originalTrains={passenger:passengerP
 
 export function walkingService(item,index){
   const [a,b]=item.workRoutes?.[index]??item.route;
-  const length=Math.hypot(b[0]-a[0],b[1]-a[1]),run=length/.94,hold=1.6;
-  return {a,b,length,run,hold,period:2*(hold+run),offset:item.id*.71+index*3.19};
+  const pace=.94*(.95+.14*Math.sin(item.id*1.73+index*2.4));
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]),run=length/pace,hold=1.6;
+  return {a,b,length,run,pace,hold,period:2*(hold+run),offset:item.id*.71+index*3.19};
 }
 
 export function transportPose(item,t,index,lines=transitLines,services=originalServices,trains=originalTrains){
@@ -152,9 +153,9 @@ export function transportPose(item,t,index,lines=transitLines,services=originalS
   }
   if(item.service==='ride')return rider(item.key,t,lines,services,trains);
   if(item.service==='walk'){
-    const {a,b,length,run,hold,period,offset}=walkingService(item,index),dx=b[0]-a[0],dy=b[1]-a[1];
+    const {a,b,length,run,pace,hold,period,offset}=walkingService(item,index),dx=b[0]-a[0],dy=b[1]-a[1];
     const at=mod(t+offset,period),reverse=at>=hold+run;
-    const leg=reverse?at-hold-run:at,travel=clamp(leg-hold,0,run)*.94;
+    const leg=reverse?at-hold-run:at,travel=clamp(leg-hold,0,run)*pace;
     const u=reverse?1-travel/length:travel/length,phase=travel*5.8;
     const weight=ramp(clamp(travel/.25,0,1))*ramp(clamp((length-travel)/.25,0,1));
     const turning=leg<hold?1-ramp(clamp((leg-.27)/.92,0,1)):0;

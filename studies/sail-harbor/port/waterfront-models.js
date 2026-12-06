@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 const oak=0x936539, dark=0x594734, pine=0xc19863, iron=0x454e50, brass=0xcba255;
 const stone=0xb8ac94, lime=0xe1cba4, russet=0xb65e40, blue=0x4a7180, jade=0x6e8571, canvas=0xe1cd99;
+const brick=0xa8563f, terracotta=0xc46b48, ochre=0xdec291, cream=0xede2c8, slate=0x51646f, copper=0x5c8f82, navy=0x38556a;
 const timber=[0x947553,0xb39a71,0x9f8667], masonry=[stone,0xcac0a5,0xa9a38e];
 const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,side:T.DoubleSide});
 const library=new Map();
@@ -152,17 +153,24 @@ function assemble(key,access){
     g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();parts.push(g);
   }
   function quay(){
+    const placedPiles=new Set();
     function stage(x1,x2,z1,z2,stonework){
       const span=x2-x1,depth=z2-z1,x=(x1+x2)/2,z=(z1+z2)/2;
       const bottom=stonework?-.67:.685;
-      box(x,(1.18+bottom)/2,z,span,1.18-bottom,depth,stonework?masonry[0]:dark);
+      box(x,(1.18+bottom)/2,z,span-.004,1.18-bottom,depth-.004,stonework?masonry[0]:dark);
       const strips=Math.ceil(span/(stonework?1.95:.68));
-      for(let j=0;j<strips;j++)box(x1+(j+.5)*span/strips,1.28,z,span/strips-.022,.2,depth,stonework?masonry[j%3]:timber[Math.floor(j/3)%3]);
+      for(let j=0;j<strips;j++)box(x1+(j+.5)*span/strips,1.28,z,span/strips-.022,.2,depth-.008,stonework?masonry[j%3]:timber[Math.floor(j/3)%3]);
       const sections=Math.max(1,Math.floor(span/3));
       for(let j=0;j<=sections;j++){
-        const x=x1+.13+j/sections*(span-.26);
-        for(const edge of [z1,z2])pile(x,edge,.14,stonework?2.08:2.23);
-        if(stonework&&j<sections)box(x+span/sections/2,.78,z2,span/sections-.09,.48,.16,masonry[(j+1)%3]);
+        const px=x1+.13+j/sections*(span-.26);
+        for(const edge of [z1,z2]){
+          const pk=Math.round(px*3)+','+Math.round(edge*3);
+          if(placedPiles.has(pk))continue;
+          placedPiles.add(pk);
+          // Stonework piles tuck cleanly 6cm beneath deck top (1.380) so tops never coplane with stone slabs!
+          pile(px,edge,.14,stonework?2.01:2.23);
+        }
+        if(stonework&&j<sections)box(px+span/sections/2,.78,z2,span/sections-.09,.48,.16,masonry[(j+1)%3]);
       }
     }
     // The wharf head, open launching well and breakwater have different
@@ -196,8 +204,8 @@ function assemble(key,access){
       }
     }
     if(key==='fleetQuay'){
-      box(-8.35,.45,8.14,2.38,1.77,5.10,stone);box(-8.35,1.31,8.14,2.58,.15,5.1,masonry[1]);
-      for(const z of [6.0,9.85])pole(-8.35,1.39,z,.23,.19,.49,iron);
+      box(-8.35,.45,8.21,2.38,1.77,4.96,stone);box(-8.35,1.31,8.21,2.58,.15,4.96,masonry[1]);
+      for(const z of [6.1,9.85])pole(-8.35,1.39,z,.23,.19,.49,iron);
     }
     if(key==='slipQuay'){
       // A narrow launching slip descends to the tide beside the main work surface.
@@ -234,6 +242,78 @@ function assemble(key,access){
     pole(0,h+1.64,0,w*.59,.09,1.56,shade,8);
     pole(0,h+3.13,0,.085,.055,1.45,oak);
     flag(0,h+4.54,0,1.63,shade);
+  }
+  function hipRoof(x,y,z,w,d,rise,shade){
+    const g=new T.CylinderGeometry(.32,1,rise,4,1,false,Math.PI/4);
+    g.scale(w*Math.SQRT1_2,1,d*Math.SQRT1_2);
+    place(g,x,y+rise/2,z,shade);
+    box(x,y+rise+.04,z,w*.34,.14,d*.34,dark);
+  }
+  function masonryBlock(x,z,w,d,h,wallCol,trimCol=stone,windows=3){
+    box(x,.16,z,w+.24,.32,d+.24,trimCol);
+    box(x,h/2+.16,z,w,h,d,wallCol);
+    box(x,h+.18,z,w+.22,.18,d+.22,trimCol);
+    for(const sx of [-1,1])for(const sz of [-1,1])box(x+sx*w*.485,h/2+.16,z+sz*d*.485,.22,h-.06,.22,trimCol);
+    for(let i=0;i<windows;i++){
+      const wx=x+(i-(windows-1)/2)*(w*.72/Math.max(1,windows-1||1));
+      box(wx,h*.62,z+d*.5+.03,.54,.82,.08,dark);
+      box(wx,h*.62-.46,z+d*.5+.07,.68,.12,.14,trimCol);
+    }
+    box(x,.92,z+d*.5+.04,.94,1.64,.10,dark);
+  }
+  function steppedGableHall(x,z,w,d,h,wallCol,roofCol){
+    masonryBlock(x,z,w,d,h,wallCol,stone,3);
+    roof(x,h+.18,z,w+.16,d+.36,d*.38,roofCol);
+    for(let step=0;step<4;step++){
+      const sw=w*(1-step*.22),sy=h+.24+step*.34,sz=z+d*.5+.06-step*.008;
+      box(x,sy,sz,sw,.32,.20,wallCol);
+      box(x,sy+.19,sz,sw+.12,.09,.26,stone);
+    }
+    bar([x,h+1.35,z+d*.45],[x,h+1.35,z+d*.5+.95],.10,oak);
+    bar([x,h+1.35,z+d*.5+.86],[x,h+.25,z+d*.5+.86],.03,dark);
+  }
+  function archedColonnade(x,z,w,d,h,bays,wallCol,roofCol){
+    box(x,.14,z,w+.20,.28,d+.20,stone);
+    box(x,h/2+.14,z-d*.22,w,h,d*.56,wallCol);
+    const span=w/bays;
+    for(let i=0;i<=bays;i++){
+      const px=x-w/2+i*span;
+      box(px,h*.48+.14,z+d*.44,.28,h*.96,.28,stone);
+    }
+    box(x,h*.92+.14,z+d*.44,w+.10,.34,.32,stone);
+    for(let i=0;i<bays;i++){
+      const cx=x-w/2+(i+.5)*span;
+      box(cx,h*.84,z+d*.44,span*.74,.14,.22,wallCol);
+    }
+    hipRoof(x,h+.16,z,w+.42,d+.42,d*.32,roofCol);
+  }
+  function domeHall(x,z,w,d,h,wallCol,domeCol){
+    masonryBlock(x,z,w,d,h,wallCol,cream,3);
+    pole(x,h+.18,z,Math.min(w,d)*.36,Math.min(w,d)*.34,.75,cream,10);
+    const g=new T.SphereGeometry(Math.min(w,d)*.38,12,8,0,Math.PI*2,0,Math.PI/2);
+    place(g,x,h+.92,z,domeCol);
+    pole(x,h+.92+Math.min(w,d)*.38,z,.09,.04,.65,brass,8);
+  }
+  function barrelVaultHall(x,z,w,d,h,wallCol,vaultCol){
+    box(x,.14,z,w+.22,.28,d+.22,stone);
+    for(const sx of [-1,1])box(x+sx*(w*.44),h*.5+.14,z,.38,h,d,wallCol);
+    box(x,h*.5+.14,z-d*.46,w,h,.26,wallCol);
+    const r=w*.48;
+    for(let j=0;j<9;j++){
+      const a=(j+.5)*Math.PI/9;
+      box(x+r*Math.cos(a),h+.12+r*.72*Math.sin(a),z,.34,r*.38,d+.22,vaultCol,0,0,a-Math.PI/2);
+    }
+  }
+  function verandaHouse(x,z,w,d,h,wallCol,roofCol){
+    masonryBlock(x,z-d*.14,w,d*.72,h,wallCol,oak,3);
+    box(x,.16,z+d*.32,w+.20,.26,d*.36,oak);
+    for(let i=0;i<5;i++){
+      const px=x-w*.46+i*w*.23;
+      pole(px,.28,z+d*.46,.09,.08,h*.82,cream,8);
+    }
+    box(x,h*.48,z+d*.46,w+.06,.12,.10,cream);
+    box(x,h*.86,z+d*.32,w+.32,.16,d*.40,roofCol);
+    hipRoof(x,h+.18,z-d*.10,w+.54,d*.92,d*.32,roofCol);
   }
   function ship(){
     const len={cargoLighter:9.4,repairHoy:8.7,dispatchCutter:10.3,waterTender:9.1,indiaman:15.2,mastFluyt:15.65,escortGalleon:16.0}[key];
@@ -351,42 +431,100 @@ function assemble(key,access){
   else if(['cargoLighter','repairHoy','dispatchCutter','waterTender','indiaman','mastFluyt','escortGalleon'].includes(key))ship();
   else if(['yardHoist','rigSheer','fleetDavit','bucketHoist'].includes(key))handleCrane();
   else switch(key){
+    case 'loftSchool':
+      masonryBlock(0,0,4.5,2.8,2.3,cream,stone,3);box(0,2.85,0,3.6,.94,1.9,ochre);hipRoof(0,3.32,0,4.1,2.3,.92,navy);
+      for(const x of [-1.45,0,1.45])bar([x-.44,.22,1.58],[x+.40,1.88,1.58],.10,pine);break;
+    case 'barrelVault':
+      for(const x of [-1.26,1.26]){barrelVaultHall(x,0,2.24,3.15,1.35,stone,terracotta);tank(x,0,.62,.72,1.25,oak);}
+      break;
+    case 'starGallery':
+      archedColonnade(-.82,0,2.35,2.72,2.10,2,cream,terracotta);
+      pole(1.18,0,0,.88,.66,2.28,stone,10);hoop(1.18,2.92,0,.78,.09,brass);bar([.62,2.42,.05],[1.78,3.34,.05],.10,oak);break;
+    case 'bakeCourt':
+      barrelVaultHall(0,-.30,4.45,2.25,1.45,brick,terracotta);
+      for(const x of [-1.24,1.24])oven(x,.55,.72);
+      for(const x of [-2.15,2.15])pole(x,0,1.51,.09,.08,1.94,oak);
+      roof(0,1.95,1.12,4.7,1.35,.40,copper);break;
+    case 'sailCourt':
+      masonryBlock(-1.26,0,2.24,2.68,2.68,ochre,stone,2);hipRoof(-1.26,2.85,0,2.62,3.05,.92,terracotta);
+      frame(1.26,0,2.20,2.68,2.48,jade);canvasPanel([.34,2.38,.84],[2.16,2.38,.84],1.55,canvas);break;
+    case 'lensHouse':
+      domeHall(-.62,0,3.15,2.48,2.15,cream,copper);
+      pole(1.30,0,0,.76,.60,2.85,lime,8);pole(1.30,2.85,0,.62,.62,.84,brass,8);pole(1.30,3.69,0,.92,.06,.82,copper,8);break;
+    case 'dutchExchange':
+      steppedGableHall(0,0,4.85,3.15,2.85,brick,slate);stocks('silkChests',0,.18,1.72,.78);break;
+    case 'brickChandlery':
+      steppedGableHall(-.95,0,2.85,3.05,2.55,brick,russet);
+      masonryBlock(1.45,0,1.75,2.45,1.85,stone,brick,1);hipRoof(1.45,2.02,0,2.05,2.75,.72,slate);break;
+    case 'slateSailLoft':
+      masonryBlock(0,0,4.75,2.95,2.15,brick,stone,3);
+      box(0,2.75,0,4.25,1.05,2.15,slate);roof(0,3.28,0,4.55,2.45,.88,slate);
+      canvasPanel([-1.85,2.18,1.56],[1.85,2.18,1.56],1.42,canvas);break;
+    case 'steppedRoastery':
+      steppedGableHall(-.75,0,3.35,2.85,2.45,brick,terracotta);
+      pole(1.55,0,-.45,.52,.36,4.15,brick,10);oven(1.45,.62,.68);break;
+    case 'venetianLoggia':
+      archedColonnade(0,0,4.95,3.15,2.65,3,cream,terracotta);
+      box(0,2.85,0,4.85,.45,3.05,ochre);break;
+    case 'terracottaVault':
+      barrelVaultHall(0,0,4.65,3.15,1.85,ochre,terracotta);
+      stocks('jarCrates',0,.16,1.65,.82);break;
+    case 'cupolaCustoms':
+      domeHall(0,0,4.75,3.10,2.45,ochre,copper);flag(0,4.75,0,1.25,navy);break;
+    case 'arcadeTavern':
+      archedColonnade(0,0,4.75,2.95,2.25,3,lime,russet);
+      for(const x of [-1.45,1.45])tank(x,0,1.58,.48,.96,oak);break;
+    case 'verandaHouse':
+      verandaHouse(0,0,4.85,3.15,2.55,cream,copper);break;
+    case 'louverWarehouse':
+      masonryBlock(0,0,4.65,2.95,2.45,ochre,oak,3);
+      for(let k=0;k<4;k++)box(0,2.85+k*.28,0,4.25,.16,2.15,oak);
+      hipRoof(0,3.95,0,4.75,2.65,.95,copper);break;
+    case 'timberAdmiralty':
+      verandaHouse(0,0,4.75,3.10,2.35,lime,navy);
+      pole(0,3.45,0,.78,.68,1.15,cream,8);pole(0,4.60,0,.92,.06,.92,copper,8);flag(0,5.52,0,1.35,russet);break;
+    case 'shingleInn':
+      verandaHouse(0,0,4.65,3.05,2.25,terracotta,slate);
+      box(1.55,3.45,-.35,.68,1.55,.68,brick);break;
     case 'sawHall':case 'logHouse':case 'sparLoft':
-      if(key==='sparLoft'){gantry(6.0,4.78,3);bar([-3.25,3.25,0],[3.25,3.25,0],.17,pine);roof(0,4.78,0,6.8,3.8,1.07,blue);}
-      else {frame(0,0,6.8,3.8,key==='sawHall'?3.52:2.72,key==='sawHall'?russet:jade);if(key==='sawHall'){wheel(-2,1.7,1.12,1.0);bar([-2,.32,.86],[.8,2.81,.86],.12,iron);}}
+      if(key==='sparLoft'){gantry(6.0,4.78,3);bar([-3.25,3.25,0],[3.25,3.25,0],.17,pine);hipRoof(0,4.78,0,6.8,3.8,1.18,navy);}
+      else if(key==='sawHall'){frame(0,0,6.6,3.7,3.45,terracotta);wheel(-2.1,1.72,1.12,1.02);bar([-2.1,.32,.86],[.8,2.81,.86],.12,iron);box(-2.4,3.85,-.95,.75,1.65,.75,brick);}
+      else{barrelVaultHall(0,0,6.4,3.6,2.35,timber[0],copper);}
       stocks(key==='sawHall'?'plankStack':'mastBundle',.78,.23,.55,1.08);break;
     case 'bondHall':case 'silkLoft':case 'clothHouse':case 'oilHall':
-      frame(0,0,6.3,3.7,key==='silkLoft'?4.12:3.02,key==='oilHall'?jade:key==='clothHouse'?russet:blue,true);
-      if(key==='silkLoft'){box(0,3.09,0,6.16,1.91,3.61,lime);box(1.63,3.23,1.81,1.17,1.42,.13,dark);bar([1.6,3.95,1.15],[1.6,3.95,2.48],.14,oak);}
-      if(key==='clothHouse')canvasPanel([-2,2.72,1.52],[1,2.72,1.52],1.52,blue);
-      stocks(key==='oilHall'?'jarCrates':key==='clothHouse'?'clothBolts':'silkChests',-.8,.2,.5,1.08);break;
+      if(key==='silkLoft'){steppedGableHall(0,0,6.1,3.5,3.35,brick,slate);stocks('silkChests',-.8,.2,1.8,.88);}
+      else if(key==='oilHall'){archedColonnade(0,0,6.1,3.5,2.85,3,ochre,terracotta);stocks('jarCrates',-.8,.2,.6,1.02);}
+      else if(key==='clothHouse'){verandaHouse(0,0,6.1,3.5,2.85,cream,russet);canvasPanel([-2,2.65,1.65],[1,2.65,1.65],1.48,blue);stocks('clothBolts',-.8,.2,.5,1.02);}
+      else{domeHall(0,0,6.0,3.5,2.75,stone,navy);stocks('silkChests',-.8,.2,.5,1.02);}
+      break;
     case 'printHall':case 'dyeHouse':case 'fishHouse':case 'saltHall':
-      frame(-1.22,-.2,4.35,3.5,2.9,key==='printHall'?blue:russet,true);
-      if(key==='dyeHouse'||key==='saltHall'){for(const z of [-.85,.82])tank(1.92,0,z,1.00,.99,key==='dyeHouse'?blue:lime);}
-      else {gantry(4,2.7,1.3);for(let i=0;i<5;i++)canvasPanel([-1.9+i*.8,2.4,1.22],[-1.32+i*.8,2.4,1.22],key==='printHall'?1.28:.68,i%2?russet:canvas);}
+      if(key==='dyeHouse'){masonryBlock(-1.15,-.15,4.1,3.4,2.75,ochre,stone,2);hipRoof(-1.15,2.92,-.15,4.5,3.8,1.05,terracotta);for(const z of [-.85,.82])tank(1.88,0,z,.98,.98,blue);}
+      else if(key==='saltHall'){barrelVaultHall(-1.15,-.15,4.1,3.4,2.25,stone,slate);for(const z of [-.85,.82])tank(1.88,0,z,.98,.98,cream);}
+      else if(key==='printHall'){steppedGableHall(-1.15,-.15,3.95,3.3,2.55,brick,navy);gantry(3.8,2.6,1.25);for(let i=0;i<5;i++)canvasPanel([-1.8+i*.75,2.35,1.22],[-1.25+i*.75,2.35,1.22],1.24,i%2?russet:canvas);}
+      else{verandaHouse(-1.15,-.15,4.05,3.3,2.55,lime,copper);gantry(3.8,2.6,1.25);for(let i=0;i<5;i++)canvasPanel([-1.8+i*.75,2.35,1.22],[-1.25+i*.75,2.35,1.22],.68,i%2?terracotta:canvas);}
       break;
     case 'mouldLoft':case 'sternShop':
-      frame(0,0,6.3,3.6,3.75,key==='sternShop'?jade:russet,true);
-      if(key==='mouldLoft'){box(0,3.42,-.09,5.93,1.50,3.2,lime);for(const x of [-2,-1,0,1,2])box(x,3.61,1.53,.64,.72,.08,blue);}
-      else for(const x of [-1.85,0,1.85]){bar([x,.18,-.8],[x+.42,2.67,1.04],.23,pine);hoop(x,1.47,1.54,.52,.16,brass);}
+      if(key==='mouldLoft'){masonryBlock(0,0,6.1,3.5,2.85,cream,stone,4);box(0,3.35,-.08,5.7,1.25,2.65,ochre);hipRoof(0,3.98,-.08,6.1,3.15,.98,navy);}
+      else{archedColonnade(0,0,6.1,3.5,3.05,3,ochre,copper);for(const x of [-1.85,0,1.85]){bar([x,.18,-.6],[x+.42,2.55,1.04],.21,pine);hoop(x,1.45,1.52,.48,.14,brass);}}
       break;
     case 'sparGantry':gantry(6.3,6.2,3);for(const z of [-1.18,1.18])bar([-2.90,.26,z],[2.90,5.98,z],.11,oak);stocks('mastBundle',0,.02,.03);break;
-    case 'steamShed':frame(-1,0,4.4,3.6,2.97,jade);oven(2.13,-.45,.82);for(const x of [-1.7,-.5,.7])bar([x,.84,-1.32],[x,1.73,1.48],.23,pine);break;
-    case 'sealHall':frame(0,0,6.00,3.59,3.76,blue,true);for(const x of [-2.09,2.09]){box(x,2.34,1.12,1.05,4.68,1.24,stone);pole(x,4.60,1.12,.91,.10,1.10,russet,4);}break;
-    case 'clothArcade':frame(0,0,6.25,3.50,3.17,russet,true);for(const [i,col] of [russet,blue,canvas].entries())canvasPanel([-2.86+1.85*i,2.96,1.52],[-1.41+1.85*i,2.96,1.52],1.66,col);break;
+    case 'steamShed':barrelVaultHall(-1,0,4.2,3.4,2.35,timber[0],copper);oven(2.05,-.45,.82);for(const x of [-1.7,-.5,.7])bar([x,.84,-1.32],[x,1.73,1.48],.22,pine);break;
+    case 'sealHall':masonryBlock(0,0,5.8,3.45,3.15,stone,cream,3);hipRoof(0,3.32,0,6.2,3.85,1.18,navy);for(const x of [-2.12,2.12]){pole(x,0,1.12,.76,.68,4.45,stone,8);pole(x,4.45,1.12,.88,.08,1.22,copper,8);}break;
+    case 'clothArcade':archedColonnade(0,0,6.15,3.45,2.95,3,cream,terracotta);for(const [i,col] of [russet,blue,canvas].entries())canvasPanel([-2.78+1.82*i,2.78,1.58],[-1.36+1.82*i,2.78,1.58],1.58,col);break;
     case 'keelHall':gantry(6.26,5.34,3.02);for(const x of [-1.8,1.8]){wheel(x,2.83,1.64,.82);bar([x,5.25,1.0],[x,1.43,1.0],.061,dark);}break;
-    case 'ribShop':frame(-1.21,0,4.32,3.15,3.62,oak);for(const x of [.75,1.38,2.01,2.64])for(const sign of [-1,1])bar([x,.18,0],[x,2.15,sign*1.37],.19,pine);break;
-    case 'dispatchHall':frame(0,0,6.26,3.29,3.74,blue,true);turret(2.33,5.31,russet);break;
-    case 'marinerHall':frame(0,0,6.49,3.82,3.61,blue,true);for(const x of [-2.35,0,2.35]){pole(x,2.9,1.90,.10,.05,2.12,oak);flag(x,4.94,1.90,.88,russet);}break;
-    case 'guardHall':frame(0,0,6,3.68,3.0,blue,true);for(const x of [-2.24,2.24]){box(x,1.51,.18,1.44,3.02,3.64,stone);pole(x,3.03,.18,1.34,.22,1.51,russet,4);}break;
-    case 'sailHouse':for(const x of [-1.50,1.50])frame(x,0,2.92,3.55,3.42,x<0?russet:oak,true);canvasPanel([-2.58,3.04,1.61],[-.43,3.04,1.61],1.78,canvas);break;
-    case 'ropeGallery':frame(0,0,6.55,3.54,3.20,jade);for(const x of [-2.4,-1.2,0,1.2,2.4])hoop(x,2.12,1.24,.61,.11,oak);break;
+    case 'ribShop':masonryBlock(-1.18,0,4.1,3.1,3.05,ochre,oak,2);hipRoof(-1.18,3.22,0,4.5,3.5,1.05,russet);for(const x of [.75,1.38,2.01,2.64])for(const sign of [-1,1])bar([x,.18,0],[x,2.15,sign*1.37],.19,pine);break;
+    case 'dispatchHall':domeHall(0,0,6.05,3.25,3.15,cream,navy);turret(2.25,5.15,russet);break;
+    case 'marinerHall':verandaHouse(0,0,6.3,3.7,3.15,ochre,navy);for(const x of [-2.35,0,2.35]){pole(x,2.85,1.85,.10,.05,2.12,oak);flag(x,4.90,1.85,.88,russet);}break;
+    case 'guardHall':masonryBlock(0,0,5.85,3.55,2.85,stone,navy,3);hipRoof(0,3.02,0,6.2,3.9,1.08,slate);for(const x of [-2.22,2.22]){box(x,1.55,.18,1.42,3.10,3.60,stone);pole(x,3.10,.18,1.28,.16,1.48,copper,4);}break;
+    case 'sailHouse':steppedGableHall(-1.45,0,2.85,3.4,2.85,brick,terracotta);masonryBlock(1.45,0,2.85,3.4,2.45,cream,stone,2);hipRoof(1.45,2.62,0,3.2,3.75,1.02,slate);canvasPanel([-2.52,2.85,1.62],[-.42,2.85,1.62],1.72,canvas);break;
+    case 'ropeGallery':archedColonnade(0,0,6.4,3.45,2.95,4,lime,copper);for(const x of [-2.4,-1.2,0,1.2,2.4])hoop(x,2.05,1.38,.58,.10,oak);break;
     case 'flagTower':turret(3.84,5,blue);bar([-2.6,6.28,0],[2.6,6.28,0],.12,pine);for(const x of [-2.30,1.65])flag(x,6.20,0,.74,russet);break;
-    case 'pilotHouse':frame(-1.25,0,3.24,3.31,2.62,blue,true);turret(2.48,4.2,russet);break;
+    case 'pilotHouse':verandaHouse(-1.25,0,3.18,3.25,2.45,cream,navy);turret(2.42,4.15,russet);break;
     case 'pumpTower':gantry(2.92,3.45,2.75);tank(0,3.52,0,1.71,2.04,pine);pole(0,5.56,0,1.88,.12,.91,blue,10);bar([.97,3.49,1.06],[.97,.34,1.26],.17,iron);joint(parts.length-1,'rod',.97,1.4,1.06);break;
     case 'biscuitHall':case 'victualOven':
-      frame(key==='biscuitHall'?-1.52:0,-.65,key==='biscuitHall'?3.66:6.1,2.87,3.32,russet,true);
-      if(key==='victualOven'){oven(-1.53,.75,.87);oven(1.53,.75,.87);}else oven(1.56,.33,1.03);break;
+      if(key==='victualOven'){barrelVaultHall(0,-.58,5.9,2.75,2.55,stone,terracotta);oven(-1.53,.75,.85);oven(1.53,.75,.85);}
+      else{masonryBlock(-1.45,-.55,3.55,2.8,2.85,ochre,stone,2);hipRoof(-1.45,3.02,-.55,3.95,3.2,.98,russet);oven(1.52,.33,1.00);}
+      break;
     case 'wheelScale':gantry(2.49,3.19,1.25);wheel(-.49,1.54,.73,.98);bar([.73,3.08,.12],[.73,.94,.12],.038,iron);pole(.73,.84,.12,.46,.42,.11,brass);break;
     case 'wharfPress':gantry(2.44,2.60,1.64);pole(0,.3,0,.18,.18,2.47,iron);box(0,.78,0,1.92,.22,1.32,pine);joint(parts.length-1,'rod',0,.8,0);bar([-1.2,2.15,0],[1.2,2.15,0],.09,oak);joint(parts.length-1,'screw',0,2.15,0);break;
     case 'weighHouse':pole(0,0,0,.25,.18,2.85,oak);bar([-1.35,2.68,0],[1.35,2.68,0],.1,pine);for(const x of [-1.09,1.09]){bar([x,2.61,0],[x,1.03,0],.035,iron);pole(x,.96,0,.43,.55,.12,brass);}break;
@@ -469,6 +607,18 @@ export function waterfrontModel(row){
   let geometry=library.get(row.frontModel);
   if(row.access)geometry=assemble(row.frontModel,row.access);
   else if(!geometry){geometry=assemble(row.frontModel);library.set(row.frontModel,geometry);}
+  if(row.workshopStyle){
+    const key=row.frontModel+'/'+row.workshopStyle;
+    if(!library.has(key)){
+      const fitted=assemble(row.workshopStyle),bounds=fitted.boundingBox,parcel=geometry.boundingBox;
+      const scale=row.workshopScale;
+      const center=bounds.getCenter(new T.Vector3()).multiplyScalar(scale),site=parcel.getCenter(new T.Vector3());
+      const floor=parcel.min.y-bounds.min.y*scale;
+      fitted.scale(scale,scale,scale).translate(site.x-center.x,floor,site.z-center.z);
+      library.set(key,fitted);
+    }
+    geometry=library.get(key);
+  }
   row.size=geometry.boundingBox.getSize(new T.Vector3()).toArray();
   return new T.Mesh(geometry,finish);
 }

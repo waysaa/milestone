@@ -68,7 +68,7 @@ export function fitValley(model,plan,construction){
           (['Borough_carriageways_and_tram_reservation','Garden_streets_and_pipe_foundry_yard','Outlying_streets_yards_and_foundations'].includes(root.name)&&material==='asphalt')){
         node.visible=false;return;
       }
-      if(['valley','asphalt','pave','ballast'].includes(material))node.castShadow=false;
+      if(['asphalt','pave','ballast'].includes(material))node.castShadow=false;
       const g=node.geometry,pos=g.attributes.position,v=new T.Vector3(),inv=node.matrixWorld.clone().invert();
       if(plan.process&&root.name==='Greywick_valley_and_tree_line'&&g.index){
         // All southern backdrop trees form one outer row, well clear of the old city.
@@ -366,13 +366,13 @@ export function terminalWorks(scene,plan,construction,paint,model){
       strip(m.road[0],m.road[1],4.15,.10,paint.get('pave'),when);
     }
     for(const path of [plan.process.lane,plan.process.approach,...plan.process.haulRoads]){
-      street(path,3.45,.14,paint.get('pave'),construction.stage.get(plan.process.works[0]));
+      street(path,3.45,.25,paint.get('pave'),construction.stage.get(plan.process.works[0]));
     }
     for(const {box:b,key,raw} of plan.process.aprons){
       const index=plan.items.find(it=>it.key===key).places.findIndex(p=>p[0]===raw[0]&&p[1]===raw[1]);
       const w=b.w+1.4,h=b.h+1.35;
       const id=key+'/'+index;
-      strip([b.x-w*b.c,b.y-w*b.s],[b.x+w*b.c,b.y+w*b.s],2*h,.035,gravel,construction.stage.get(id));
+      strip([b.x-w*b.c,b.y-w*b.s],[b.x+w*b.c,b.y+w*b.s],2*h,.185,gravel,construction.stage.get(id));
     }
   }
   function addPaving(vertices,material,when){
@@ -395,10 +395,25 @@ export function terminalWorks(scene,plan,construction,paint,model){
   const packetKey=section=>{
     const key=section.step+'/'+section.material.uuid;stepPaint.set(key,section);return key;
   };
+  const claim=pavingCoverage(),packets=new Map();
   for(const sections of [districtPaving,yardPaving]){
-    for(const [packet,vertices] of pavedFaces(sections,packetKey)){
-      const {step,material}=stepPaint.get(packet);addPaving(vertices,material,step);
+    for(const section of sections.sort((a,b)=>a.step-b.step)){
+      const {height,quad}=section,key=packetKey(section);
+      let out=packets.get(key);if(!out)packets.set(key,out=[]);
+      const q=quad.map(([x,y])=>[x,height,-y]);
+      for(const tri of [[q[0],q[1],q[2]],[q[0],q[2],q[3]]]){
+        for(const poly of claim(tri)){
+          for(let j=1;j+1<poly.length;j++){
+            const a=poly[0],b=poly[j],c=poly[j+1];
+            const area=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+            if(Math.abs(area)>1e-6)out.push(...a,...(area>0?b:c),...(area>0?c:b));
+          }
+        }
+      }
     }
+  }
+  for(const [packet,vertices] of packets){
+    const {step,material}=stepPaint.get(packet);addPaving(vertices,material,step);
   }
   const stage=step=>{
     blocks.forEach(([o,when])=>{o.visible=step>=when;});
@@ -427,33 +442,4 @@ export function terminalWorks(scene,plan,construction,paint,model){
     }
   };
   return stage;
-}
-
-// Fit the same production survey at opening and completion, including both return loops.
-export function overviewSurvey(town,plan){
-  const projectedBounds=[],right=new T.Vector3(),vertical=new T.Vector3(),direction=new T.Vector3(5,80,99).normalize();
-  right.crossVectors(up,direction).normalize();vertical.crossVectors(direction,right);
-  const p=new T.Vector3(),rotation=new T.Matrix4().makeRotationY(plan.angle);
-  function add(point){
-    point.applyMatrix4(rotation);projectedBounds.push([point.dot(right),point.dot(vertical),point.dot(direction)]);
-  }
-  for(const {item,center,size,locations} of town.assets.values()){
-    if(item.key==='tree'||item.group==='人物')continue;
-    for(const instance of locations)for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [-.5,.5]){
-      p.set(x*size.x,y*size.y,z*size.z).add(center).applyMatrix4(instance.matrix);add(p);
-    }
-  }
-  for(const path of [plan.rail.points,...plan.rail.turns])for(const [x,y,z] of path)add(p.set(x,z,-y));
-  return (aspect,fov)=>{
-    const h=Math.tan(fov*Math.PI/360)*.92,w=h*aspect;
-    let xLo=Infinity,xHi=-Infinity,yLo=Infinity,yHi=-Infinity;
-    for(const [x,y,z] of projectedBounds){
-      xHi=Math.max(xHi,x+w*z);xLo=Math.min(xLo,x-w*z);
-      yHi=Math.max(yHi,y+h*z);yLo=Math.min(yLo,y-h*z);
-    }
-    const center=right.clone().multiplyScalar((xHi+xLo)/2).addScaledVector(vertical,(yHi+yLo)/2);
-    const toGround=(4-center.y)/direction.y;center.addScaledVector(direction,toGround);
-    const distance=Math.max((xHi-xLo)/(2*w),(yHi-yLo)/(2*h),407/(2*h)*Math.max(1,2.17/aspect))-toGround;
-    return {center,distance};
-  };
 }

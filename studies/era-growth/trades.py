@@ -112,13 +112,42 @@ def garden(form):
                     bulb(px+.045,py,z+h*.58,.038,.18,shades.get(form,'7f9a56'))
                 else:leaves(px,py,z+h*.63,.18,.27,.17,shades.get(form,green),a+1.7)
 
+RESIDENT_PROFILES = [
+    # 0 reed-cutter: elder in indigo woven tunic, silver hair + beard, reed hat, wraps
+    dict(skin='c68757',skinlight='d49767',hair='b4afa4',hair_hi='cbc7bd',fabric='3e5d77',fabric2='587992',hem='c99642',belt='dfd1b2',leather='684730',outfit='tunic',hair_style='elder_bun',sleeves='both_short',footwear='wraps',beard='full',broad=1.02),
+    # 1 seed-sower: woman in terracotta draped dress, twin braids, cream sash, necklace
+    dict(skin='d9a273',skinlight='e5b184',hair='32211a',hair_hi='4c3326',fabric='b6543d',fabric2='d48c55',hem='e4d3b0',belt='e5c678',leather='7d4e31',outfit='long_dress',hair_style='twin_braids',sleeves='none',footwear='sandals',necklace=True,broad=0.94),
+    # 2 salt-worker: sleeveless cream linen vest, short crop hair, teal hem, sandals
+    dict(skin='b87649',skinlight='c8885c',hair='2c211d',hair_hi='45342d',fabric='dfd2b5',fabric2='c9b794',hem='487872',belt='9f533b',leather='6b442b',outfit='sleeveless',hair_style='short_crop',sleeves='none',footwear='sandals',beard='short',broad=1.06),
+    # 3 stone-knapper: broad-shouldered leather work apron over ochre shirt, shaggy auburn hair
+    dict(skin='cf9464',skinlight='dca374',hair='7a4227',hair_hi='955838',fabric='c69343',fabric2='d6ab5f',hem='72472d',belt='e4d1a8',leather='6c442c',outfit='apron_wrap',hair_style='shaggy',sleeves='both_short',footwear='fur_boots',beard='short',broad=1.08),
+    # 4 honey-keeper: golden saffron poncho, headscarf, necklace, wraps
+    dict(skin='e0ad81',skinlight='ebbc93',hair='482f21',hair_hi='654430',fabric='cfa046',fabric2='e3d4b5',hem='964438',belt='f2e2be',leather='7a5337',outfit='poncho',hair_style='headscarf',scarf='d9b86c',sleeves='both_long',footwear='wraps',broad=0.96),
+    # 5 hide-tanner: rugged diagonal fur pelt wrap over rust loincloth, topknot, fur boots
+    dict(skin='ac6b40',skinlight='bd7c50',hair='271d18',hair_hi='423128',fabric='7c5439',fabric2='a4533c',hem='d9c59d',belt='c89b55',leather='5e3c26',outfit='pelt_vest',hair_style='topknot',sleeves='none',footwear='fur_boots',necklace=True,broad=1.06),
+    # 6 pot-maker: plum-madder robe with ochre trim, headscarf, barefoot
+    dict(skin='d09769',skinlight='dea77a',hair='3e261b',hair_hi='5a3a29',fabric='7d4554',fabric2='b87a52',hem='d9be7a',belt='ebdcc0',leather='734932',outfit='long_dress',hair_style='headscarf',scarf='a64f42',sleeves='both_short',footwear='barefoot',necklace=True,broad=0.95),
+    # 7 cord-twister: sage-olive patterned poncho, shaggy dark hair, sandals
+    dict(skin='c5895b',skinlight='d49a6c',hair='3c2a21',hair_hi='563f32',fabric='6c7d48',fabric2='c6b793',hem='b25b3e',belt='ecdcb6',leather='704a30',outfit='poncho',hair_style='shaggy',sleeves='none',footwear='sandals',broad=0.98),
+    # 8 wood-carver: dark walnut leather apron over sage linen, short crop, wraps
+    dict(skin='bb7b4d',skinlight='cb8d5f',hair='523422',hair_hi='6f4a32',fabric='778563',fabric2='9ca688',hem='5e3f2c',belt='d8c499',leather='5c3d29',outfit='apron_wrap',hair_style='short_crop',sleeves='both_short',footwear='wraps',beard='full',broad=1.07),
+    # 9 river-fisher: teal sleeveless tunic, barefoot, topknot + woven sun-hat
+    dict(skin='cf905f',skinlight='dca070',hair='2e2019',hair_hi='493429',fabric='467773',fabric2='64968f',hem='d4b46c',belt='ebe0c2',leather='6e4a31',outfit='sleeveless',hair_style='topknot',sleeves='none',footwear='barefoot',broad=1.00),
+    # 10 reed-weaver: warm cream & indigo patterned long dress, twin braids, necklace
+    dict(skin='e2b287',skinlight='edc19a',hair='5e3b24',hair_hi='7c5236',fabric='dfd3b8',fabric2='43627a',hem='b4543d',belt='c89b49',leather='784e34',outfit='long_dress',hair_style='twin_braids',sleeves='both_long',footwear='sandals',necklace=True,broad=0.93),
+    # 11 fruit-gatherer: warm russet-crimson tunic with gold trim, ponytail, sandals
+    dict(skin='c98d5f',skinlight='d89f72',hair='6e3f24',hair_hi='8a5534',fabric='a44638',fabric2='d39c4c',hem='e4d4b0',belt='ebdcb4',leather='73492e',outfit='tunic',hair_style='ponytail',sleeves='both_short',footwear='sandals',necklace=True,broad=0.95),
+    # 12 herd-watcher: charcoal wool & chestnut pelt wrap, elder silver beard, tall fur boots
+    dict(skin='a8693e',skinlight='ba7b4f',hair='9d968a',hair_hi='bab4a8',fabric='534d47',fabric2='866245',hem='b8663e',belt='d7c294',leather='5b3d28',outfit='pelt_vest',hair_style='shaggy',sleeves='left',footwear='fur_boots',beard='full',broad=1.06),
+]
+
 def person(form,index):
-    art.person();section('Villager • torso')
-    cloth=['8e6346','a98658','839282','aa674e','a29a62','787e6f'][index%6]
-    loft([ring(0,.009,z,r,14,.67) for z,r in [(.66,.19),(.73,.224),(.97,.15),(1.16,.173)]],cloth,.04)
+    prof = RESIDENT_PROFILES[index % len(RESIDENT_PROFILES)]
+    art.person(prof)
     if form in ('seed','coil','basket','pot','veil','sickle'):
         section('Villager • head')
-        loft([ring(0,.01,z,r,14,.89) for z,r in [(1.55,.235),(1.61,.175),(1.72,.09)]],reed,.04)
+        if form in ('seed','sickle','veil'):
+            loft([ring(0,.01,z,r,14,.89) for z,r in [(1.55,.245),(1.61,.180),(1.72,.09)]],reed,.04)
     section('Villager • right arm')
     if form in ('sickle','scraper','adze','hammer','crook','rod','ladle'):
         height={'rod':1.68,'crook':1.20,'ladle':.42}.get(form,.27)
@@ -133,7 +162,7 @@ def person(form,index):
     elif form=='roll':rod((.22,-.30,.65),(.22,.18,.65),.15,reed)
     elif form in ('basket','seed','veil'):basket(.23,-.05,.46,.14,.22)
     if form in ('scraper','sickle','adze','seed'):
-        section('Villager • torso');box(-.12,.13,.80,.20,.13,.22,'9b775a')
+        section('Villager • torso');box(-.12,.14,.80,.20,.13,.22,'9b775a')
     if form=='veil':
         section('Villager • head')
         for j in range(11):

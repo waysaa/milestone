@@ -4,7 +4,7 @@ import {tree,palm} from './planting.js';
 import {contains} from './coastal-survey.js';
 import {land,shoreStrip} from './bay.js';
 
-const terrain=winterPaint(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}),'land');
+const terrain=winterPaint(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,shadowSide:T.FrontSide,roughness:1}),'land');
 function ridge(m,x,z,w,d,height,phase,colors,random){
   const pos=[],uv=[],paint=[],index=[];
   const low=new T.Color(colors[0]),high=new T.Color(colors[1]),tone=new T.Color();
@@ -87,6 +87,8 @@ export function coastalLandscape(m,plan,random){
     const xs=b.field.map(p=>p[0]),zs=b.field.map(p=>p[1]);
     return [Math.min(...xs)-4,Math.max(...xs)+4,Math.min(...zs)-4,Math.max(...zs)+4];
   });
+  // Reserve non-borough city districts, western landing houses, farms and highway/rail corridors.
+  occupied.push([-145,148,-105,105],[-145,148,142,340],[182,295,-112,-20],[-276,-214,-120,-48],[-370,-160,258,332]);
   const sports=plan.landmarks?.find(l=>l.id==='metro-stadium')?.worldSite;
   if(sports){
     const {x,z,width,depth,angle}=sports,c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
@@ -113,6 +115,15 @@ export function coastalLandscape(m,plan,random){
   for(let i=0;i<930;i++){
     const x=west+random()*820,z=north(x)+12+random()*300;
     if(clear(x,z,4,4)&&z< -128&&contains(plan.shores[0],x,z))tree(m,x,z,.58+random()*.9);
+  }
+  // Frame the expanded western peninsula coastline and southern greenbelt with trees.
+  for(let i=0;i<420;i++){
+    const x=west-40+random()*460,z=-110+random()*385;
+    if(z>265&&x>-400)continue;
+    if(clear(x,z,5,5)&&contains(plan.shores[0],x,z)&&
+      [-4,4].every(dx=>[-4,4].every(dz=>contains(plan.shores[0],x+dx,z+dz)))){
+      tree(m,x,z,.62+random()*.88);
+    }
   }
   for(const x of [-107,-49,5,51,104])palm(m,x,96,.9,0,x);
   uplands(m,plan,grass,rock,random);

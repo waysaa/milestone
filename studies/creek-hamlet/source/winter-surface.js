@@ -34,21 +34,25 @@ export function winterPaint(source,kind,mask='1.0'){
   }
   const key=kind+'/'+mask;
   if(variants.has(key))return variants.get(key);
-  const material=source.clone(),roof=kind!=='land',packed=kind==='packed';
+  const material=source.clone(),roof=kind!=='land',packed=kind==='packed',hasNormal=kind!=='grass'&&!source.isMeshBasicMaterial;
   material.customProgramCacheKey=()=>source.customProgramCacheKey()+'-winter-'+key;
   material.onBeforeCompile=(shader,renderer)=>{
     source.onBeforeCompile(shader,renderer);
     Object.assign(shader.uniforms,{winterCover:winter,snowWorkCount:workCount,snowWorkPads:workPads,snowWorkAxes:workAxes});
-    shader.vertexShader='varying vec3 snowPosition;\n'+(packed?'attribute float roofExposure; varying float snowExposure;\n':'')+
+    shader.vertexShader='varying vec3 snowPosition;\n'+(hasNormal?'varying vec3 snowNormal;\n':'')+(packed?'attribute float roofExposure; varying float snowExposure;\n':'')+
       shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
         vec4 snowVertex=vec4(transformed,1.);
+        ${hasNormal?'vec3 snowNorm=objectNormal;':''}
         #ifdef USE_BATCHING
           snowVertex=batchingMatrix*snowVertex;
+          ${hasNormal?'snowNorm=mat3(batchingMatrix)*snowNorm;':''}
         #endif
         #ifdef USE_INSTANCING
           snowVertex=instanceMatrix*snowVertex;
+          ${hasNormal?'snowNorm=mat3(instanceMatrix)*snowNorm;':''}
         #endif
         snowPosition=(modelMatrix*snowVertex).xyz;
+        ${hasNormal?'snowNormal=mat3(modelMatrix)*snowNorm;':''}
         ${packed?'snowExposure=roofExposure;':''}`);
     const noise=`uniform int snowWorkCount;
       uniform vec4 snowWorkPads[6];
@@ -72,17 +76,24 @@ export function winterPaint(source,kind,mask='1.0'){
         }
         return cover;
       }`;
-    const header='uniform float winterCover; varying vec3 snowPosition;\n'+noise+'\n';
+    const header='uniform float winterCover; varying vec3 snowPosition;'+(hasNormal?' varying vec3 snowNormal;':'')+'\n'+noise+'\n';
     if(kind==='grass'){
       shader.fragmentShader=header+shader.fragmentShader.replace('#include <alphatest_fragment>',`
         #include <alphatest_fragment>
-        if(winterCover>.5&&meadowSnow(snowPosition.xz)>.55)discard;`);
+        if(winterCover>.5&&meadowSnow(floor(snowPosition.xz*3.+.5)/3.)>.55)discard;`);
       return;
     }
     shader.fragmentShader=header+(packed?'varying float snowExposure;\n':'')+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       if(winterCover>.5){
-        vec3 face=cross(dFdx(snowPosition),dFdy(snowPosition));
-        float up=face.y/max(length(face),.0000001);
+        float up;
+        ${hasNormal?`float nlen=length(snowNormal);
+        if(nlen>.0001){
+          up=(gl_FrontFacing?snowNormal.y:-snowNormal.y)/nlen;
+        }else{
+          vec3 face=cross(dFdx(snowPosition),dFdy(snowPosition));
+          up=face.y/max(length(face),.0000001);
+        }`:`vec3 face=cross(dFdx(snowPosition),dFdy(snowPosition));
+        up=face.y/max(length(face),.0000001);`}
         vec2 p=snowPosition.xz;
         float drift=${roof?'.62*snowNoise(p*.63)+.27*snowNoise(p*1.7)+.11*snowNoise(p*3.9)':'meadowSnow(p)'};
         float cover=${roof?'smoothstep(.11,.80,up)*smoothstep(.21,.55,drift+.12*up)':'smoothstep(.2,.86,up)*drift'};

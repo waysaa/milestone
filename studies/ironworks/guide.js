@@ -3,7 +3,7 @@ import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 
 const $=id=>document.getElementById(id);
 export function guide(town,{inspect,onLocate,onClose,onOpen}) {
-  const assets=[...town.assets.values()].filter(a=>a.locations.length);
+  const assets=[...new Set([...town.assets.values()].flatMap(a=>a.locations.map(p=>p.asset)))];
   const panel=$('guide'),list=$('inventory'),search=$('findAsset'),group=$('assetGroup');
   let filtered=[],chosen=null;
   for(const g of new Set(assets.map(a=>a.item.group)))group.add(new Option(g,g));
@@ -17,7 +17,7 @@ export function guide(town,{inspect,onLocate,onClose,onOpen}) {
     chosen=placed;const {item}=placed.asset;
     $('assetTitle').textContent=item.name;$('assetDetail').textContent=item.detail;
     $('assetMeta').textContent=(item.wards?.[placed.index]??item.ward)+' · '+item.group+' · '+String(item.id).padStart(3,'0');
-    for(const button of list.children)button.setAttribute('aria-pressed',String(button.dataset.key===item.key));
+    for(const button of list.children)button.setAttribute('aria-pressed',String(button.dataset.key===(item.styleKey??item.key)));
     $('locateAsset').disabled=!placed.built;
     if(locate){if(placed.built)onLocate(placed);else inspect(placed);}
   }
@@ -26,11 +26,11 @@ export function guide(town,{inspect,onLocate,onClose,onOpen}) {
     filtered=assets.filter(({item})=>(!group.value||item.group===group.value)&&
       (item.name+item.ward+Object.values(item.wards??{}).join('')+item.group+item.key+String(item.id).padStart(3,'0')).toLowerCase().includes(term));
     const rows=filtered.map(a=>{
-      const b=document.createElement('button');b.dataset.key=a.item.key;
+      const b=document.createElement('button');b.dataset.key=a.item.styleKey??a.item.key;
       const title=document.createElement('span');title.textContent=a.item.name;
       const region=document.createElement('small');region.textContent=a.item.ward;
       b.append(title,region);b.setAttribute('aria-pressed',String(chosen?.asset===a));
-      b.onclick=()=>select(a.locations.find(p=>term&&a.item.wards?.[p.index]?.includes(term))??a.locations[0],true);
+      b.onclick=()=>select(a.locations.find(p=>p.asset===a&&term&&a.item.wards?.[p.index]?.includes(term))??a.locations.find(p=>p.asset===a),true);
       return b;
     });
     list.replaceChildren(...rows);

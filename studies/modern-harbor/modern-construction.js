@@ -1,3 +1,4 @@
+import {signatureTowers,regionalTowers} from './skyline-district.js';
 import {lotMeshes} from './lot-meshes.js';
 import * as T from 'three';
 import {feederRoute,containerService} from './container-service.js';
@@ -11,7 +12,7 @@ import {towerNames} from './metropolitan-districts.js';
 import {buildTower} from './tower-families.js';
 import * as civic from './civic.js';
 import * as district from './districts.js';
-import {residentialDesigns} from './residential-plan.js';
+import {housingKinds,residentialDesigns} from './residential-plan.js';
 import {buildResidence} from './residential-architecture.js';
 import {surveyFrame,blockMeshes,transformedMeshes} from './survey.js';
 import {promenadeWheel,resortShore,landingHouse,westernStreets} from './bay.js';
@@ -45,10 +46,10 @@ function building(mesh,mats,lot,entrance=mesh){
       const offset=plot.depth/2-depth-.85;
       const street=transformedMeshes(entrance,frame);
       const apron=shop?Math.min(plot.depth,9.5*scale):Math.min(plot.depth,8.7*scale);
-      street.box(0,.18,plot.depth/2-apron/2,plot.width-.15,.36,apron,'#c6bba8');
+      street.box(0,.15,plot.depth/2-apron/2,plot.width-.15,.30,apron,'#c6bba8');
       const foot=frame.clone().multiply(new T.Matrix4().makeTranslation(0,0,offset));
       const local=transformedMeshes(mesh,foot.multiply(new T.Matrix4().makeScale(scale,scale,scale)));
-      local.box(0,shop ? .25 : .20,0,shop?6.84:9.08,shop ? .50 : .40,shop?8.35:12.10,'#b7ad99');
+      local.box(0,shop ? .27 : .25,0,shop?6.84:9.08,shop ? .54 : .50,shop?8.35:12.10,'#b7ad99');
       if(shop)retail(local,mats,0,0,v%9);
       else district.midrise(local,mats,0,0,9,12,lot.towerFrontage?12+v%6:8+v%10,v);
       gate=[0,plot.depth/2];
@@ -68,12 +69,13 @@ function building(mesh,mats,lot,entrance=mesh){
     if(lot.kind!=='park'){
       const tower=b.highrise,wide=Math.min(w-.22,tower?24.0:26.0);
       const rear=-Math.min(d/2-.12,tower?11:11.8),front=d/2-.08;
-      const finish=kind==='market'?'#bc9979':kind==='school'||kind==='greenhouse'?'#c4b697':'#c1b9ab';
+      const finish=kind==='market'?'#bc9979':kind==='school'||kind==='greenhouse'?'#c4b697':kind==='amphitheater'||kind==='windFarm'||kind==='athletics'?'#a5ba78':'#c1b9ab';
       // Public paving supports the doors, stalls and ground-floor glazing.
-      // The strip of stone at the road and the planted corners frame the entry.
+      // Split the front stone strip cleanly from the main pad to avoid coplanar edges.
       const paving=transformedMeshes(entrance,frame);
-      paving.box(0,.225,(front+rear)/2,wide,.45,front-rear,finish);
-      paving.box(0,.245,front-.72,wide,.49,1.42,'#d1c9b9');
+      const split=front-1.44;
+      if(split>rear+.2)paving.box(0,.225,(split+rear)/2,wide,.45,split-rear,finish);
+      paving.box(0,.235,front-.72,wide,.47,1.44,'#d1c9b9');
       if(tower){
         for(const side of [-1,1]){
           m.box(side*(wide/2-1.2),.66,front-1.9,1.55,.42,2.14,'#a7a391');
@@ -84,8 +86,10 @@ function building(mesh,mats,lot,entrance=mesh){
     const gate=new T.Vector3(0,0,d/2).applyMatrix4(frame);
     gateAccess(entrance,b,lot,[gate.x,gate.z]);
   }
-  if(Object.hasOwn(towerNames,kind)){buildTower(m,mats,x,z,kind,v);return;}
-  if(['gallery','science','library','greenhouse','school','market'].includes(kind)){civic[kind](m,mats,x,z);return;}
+  if(Object.hasOwn(towerNames,kind)||Object.hasOwn(signatureTowers,kind)||Object.hasOwn(regionalTowers,kind)){buildTower(m,mats,x,z,kind,v);return;}
+  if(['gallery','science','library','greenhouse','school','market','hospital','solarPark','windFarm','campusHall','researchHub','amphitheater','ecoLogistics'].includes(kind)){civic[kind](m,mats,x,z,v);return;}
+  if(kind==='athletics'){civic.athletics(m,x,z);return;}
+  if(kind==='plaza'){civic.plaza(m,x,z);return;}
   if(kind==='postHall'){postHall(m,x,z);return;}
   switch(kind){
     case 'mewsHouse':mewsHouse(m,x,z,8,9,4.1+v%3,v);break;
@@ -229,11 +233,12 @@ export function constructModern(scene,mats,plan,traffic){
     // Keep the northern metro platforms clear of adjoining building forecourts.
     const railSide=b.region==='island'&&b.j===1,depth=b.d-6.8-(railSide?6:0),z=b.z+(railSide?3:0);
     m.ground(b.x,.15,z,b.w-5.6,.30,depth+.9,'#d5cbb6');
-    m.ground(b.x,.33,z,b.w-6.7,.09,depth,'#a9b78b');
+    m.ground(b.x,.34,z,b.w-6.7,.08,depth,'#a9b78b');
     if(!railSide&&!plan.landmarks?.some(l=>l.block===b))tree(m,b.x+b.w*.34,z+depth*.41,.60,.35);
   }
   const iconBounds=new Map();
   let founderGate;
+  const homeGates=new Map();
   for(const [step,lot] of plan.lots.entries()){
     if(landmarkDesigns[lot.design]){
       const mesh=owned(lot.id);
@@ -246,7 +251,12 @@ export function constructModern(scene,mats,plan,traffic){
       }
       iconBounds.set(lot.id,bounds);
     }else if(lot.block){
-      const gate=building(owned(lot.id),mats,lot,drive(lot.id));
+      const mesh=owned(lot.id),gate=building(mesh,mats,lot,drive(lot.id));
+      if(lot.block.highrise)iconBounds.set(lot.id,meshBounds(mesh));
+      if(gate&&housingKinds.has(lot.kind)){
+        if(!homeGates.has(lot.block))homeGates.set(lot.block,[]);
+        homeGates.get(lot.block).push({step,gate});
+      }
       if(step===1){
         founderGate=gate;
         const [x,z]=gate,street=lot.block.x-lot.block.w/2;
@@ -310,7 +320,7 @@ export function constructModern(scene,mats,plan,traffic){
   wheel.userData.stepAtHit=()=>stage('wheel');if(plan.stage.has('wheel'))targets.push(wheel);
   const feederAt=feederRoute(plan.geography.phase),handling=containerService(scene,stage,feederAt);
   targets.push(...handling.targets);
-  return {objects,streets,bounds,iconBounds,targets,assembly,signalStep,cycleStep,feederAt,animate(time,visible){turnWheel(time);handling.update(time,visible);},lightStreets,founderGate,show(step){
+  return {objects,streets,homeGates,bounds,iconBounds,targets,assembly,signalStep,cycleStep,feederAt,animate(time,visible){turnWheel(time);handling.update(time,visible);},lightStreets,founderGate,show(step){
     show(step);wheel.visible=step>=stage('wheel');lightStreets.stage(step);
   }};
 }

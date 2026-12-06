@@ -68,7 +68,7 @@ async function changeSeed(choice,at){
   ++request;retry=()=>changeSeed(choice,at);$('retry').hidden=true;busy=true;viewKey='';
   const nextSeed=choice==='own'?ownSeed:Number(choice);
   const visit=sceneVisit(nextSeed);
-  if(!previews.has(nextSeed))previews.set(nextSeed,{plan:era.generate(nextSeed,Number(query.get('planVersion'))||3),step:visit?.progress??0});
+  if(!previews.has(nextSeed))previews.set(nextSeed,{plan:era.generate(nextSeed,Number(query.get('planVersion'))||(era.id==='ancient'?3:5)),step:visit?.progress??0});
   const state=previews.get(nextSeed);
   seed=nextSeed;town=state;milestones=settlementStops(constructionLots(town.plan),byId);
   const {water,ridge}=state.plan.terrain.plain;
@@ -94,7 +94,10 @@ async function advance(){
 }
 async function start(){
   scene=settlementScene($('valley'),inspect,era);
-  const sync=connectSceneControls(()=>scene.state(),scene);
+  const sync=connectSceneControls(()=>scene.state(),{...scene,zoom(inward){
+    scene.zoom(inward);
+    if(scene.state().atFar&&viewKey!=='overview'){viewKey='overview';syncMenu();}
+  }});
   $('valley').addEventListener('scene-controls',sync);
   const raw=query.get('seed');
   explicit=raw!==null&&/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff;

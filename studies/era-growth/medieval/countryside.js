@@ -36,8 +36,8 @@ export function countryside(plan){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);g.computeVertexNormals();
     const m=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,...opts}));root.add(m);return m;
   }
-  const land=coloredMesh(pos,col,idx,{roughness:1});land.receiveShadow=true;
-  const water=coloredMesh(wp,wc,wi,{roughness:.43,metalness:.12});
+  const land=coloredMesh(pos,col,idx,{roughness:1});land.material.shadowSide=T.FrontSide;land.castShadow=true;land.receiveShadow=true;
+  const water=coloredMesh(wp,wc,wi,{roughness:.43,metalness:.12,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   const boundary=townOutline(plan.elements,plan.streets,t);
   root.add(meadowGrass(land,plan.seed,(x,y,z)=>y>.48&&!insideIsland(boundary,x,z,-.8)&&
     !(plan.exits??[]).some(path=>path.slice(1).some((q,i)=>edgeDistance({x,z},path[i],q)<2))));

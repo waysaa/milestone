@@ -1,3 +1,4 @@
+import {extendWorks,refitWorks} from './works-infill.js';
 import footprints from './footprints.json' with {type:'json'};
 import {roadAlignment} from './road-alignment.js';
 import {regionalServices} from './region-traffic.js';
@@ -10,7 +11,7 @@ import {timetable} from './timetable.js';
 import {fitTracksideBuildings} from './rail-clearance.js';
 import {districtStreets} from './district-streets.js';
 import {motorKeys,surveyWaterAndTram} from './services.js';
-import {industrialTopology,industrialLayouts,mixIndustry,surveyProcessDistricts} from './process-districts.js';
+import {industrialTopology,industrialLayouts,mixIndustry,surveyProcessDistricts,worksClearance,surveyedGround} from './process-districts.js';
 export {industrialTopology,industrialLayouts};
 
 const industries=[
@@ -38,7 +39,7 @@ function hash(n){
 }
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
 export const industrialFamily=seed=>hash(seed) % profiles.length;
-export function surveyIndustry(seed,version=3){
+export function surveyIndustry(seed,version=6){
   let state=seed>>>0;
   const rnd=()=>hash(state=(state+0x9e3779b9)>>>0)/4294967296;
   const range=(lo,hi)=>lo+(hi-lo)*rnd();
@@ -55,11 +56,15 @@ export function surveyIndustry(seed,version=3){
   ][topology];
   const basin=modern?mixIndustry(seed^0xfd3a8c11)%6:family;
   const downstream=range(-38,42),residentialShift=range(-27,26);
-  const angle=(bearing+range(-5,5))*Math.PI/180;
+  const compassBearings=[-152,-108,-62,-22,22,66,112,156];
+  const angle=version>=6
+    ?(compassBearings[mixIndustry(seed^0x3a91e5b7)%compassBearings.length]+range(-14,14))*Math.PI/180
+    :(bearing+range(-5,5))*Math.PI/180;
+  const biome=version>=6?mixIndustry(seed^0x91c4b23f)%6:0;
   const shifts=[westShift+range(-15,15),eastShift+range(-15,15)];
   const spreads=[range(12,24),range(14,27)],river=range(-39,42);
   let landState=hash(seed^0xc718120d);
-  const riverSurvey=surveyRiver(basin,()=>hash(landState=(landState+0x9e3779b9)>>>0)/4294967296);
+  const riverSurvey=surveyRiver(basin,()=>hash(landState=(landState+0x9e3779b9)>>>0)/4294967296,version>=6);
   // Keep each original yard rigid; bend the inter-district corridors between them.
   function map(x,y){
     const west=smooth((-x-160)/84),east=smooth((x-153)/42);
@@ -295,11 +300,11 @@ export function surveyIndustry(seed,version=3){
     if(pads.some(q=>overlaps(mappedParcel('tree',p,pose),q,1)))return;
     wards[kept.length]=trees.wards[i]??trees.ward;kept.push(p);
   });trees.places=kept;trees.wards=wards;
-  plantValley(items,map,pose,routes,connections,estates,rnd);
+  plantValley(items,map,pose,routes,connections,estates,rnd,version>=6?{river:riverSurvey,clearance:worksClearance,baseGround:surveyedGround}:null);
   const mineralEngine=['SaddleTank','Fireless','Locomotive','Fireless','SaddleTank','Locomotive'][westType];
   const rail={points,turns,mineralEngine,extensions:[west.points,east.points],trunk:original,mineralPose,stops,cargo:stock,cargoName:byKey.get(stock).name,period:schedule.duration};
   rail.bedSurvey=mineralBedSurvey(mineralChart,alignment);
-  const plan={name,family,seed,version,angle,map,unmap,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
+  const plan={name,family,seed,version,angle,biome,map,unmap,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
   if(modern){
     plan.modules=planCentralWorks(plan,topology);
     const gate=plan.modules.hall.road[0],street=plan.modules.hall.road[1];
@@ -328,7 +333,9 @@ export function surveyIndustry(seed,version=3){
   plan.localRoads=districtStreets(plan);
   plan.trains=trains;
   plan.waterAndTram=surveyWaterAndTram(stationGround);
-  plan.railAdjusted=fitTracksideBuildings(plan);
+  const extra=version===4?Math.round(industrialConstruction(plan).lots.length*.30):version>=6?64:0;
+  plan.railAdjusted=fitTracksideBuildings(plan,extra?survey=>extendWorks(plan,extra,survey,version>=6):null);
+  if(version>=5)refitWorks(plan);
   return plan;
 }
 
@@ -389,7 +396,7 @@ export function industrialConstruction(plan){
       if(item.service==='lighter'||item.service==='regional')priority+=45;
       if(terminal)priority=105+plan.yards.indexOf(terminal)*7+terminal.parts.indexOf(id)*1.2;
       if(plan.modules&&id===plan.coreHall)priority=0;
-      const lot={id,name:item.name,x,y,priority,structure};
+      const lot={id,name:item.styles?.[index]?.name??item.name,x,y,priority,structure};
       if(districtParts.has(id)){
         const work=district.works.indexOf(id);
         if(work>=0){lot.priority=40+work*20;lot.milestone=true;}
@@ -434,13 +441,19 @@ export function industrialConstruction(plan){
     commission(district.motorId,[district.cargoId],.5);
     byId.get(district.motorId).milestone=true;
   }
+  const formerMax=Math.max(...candidates.map(lot=>lot.priority));
+  const additions=new Set(plan.items.filter(item=>item.infill).map(item=>item.key));
+  for(const lot of candidates)if(additions.has(lot.id.split('/')[0]))lot.priority=formerMax+1+lot.priority*.001;
   const lastPriority=Math.max(...candidates.map(lot=>lot.priority));
   const finalLorry=byId.get('district_lorry/3');
   byId.get('steel_consignment/3').priority=lastPriority+1;
   finalLorry.priority=lastPriority+2;finalLorry.name='河口外运货班';
   candidates.sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
   for(const c of candidates){
-    stage.set(c.id,lots.length);if(c.structure)anchors.push(c);
+    stage.set(c.id,lots.length);
+    // These streets and residents already opened with the original workplaces.
+    // A later infill workshop beside them must not postpone their appearance.
+    if(c.structure&&!additions.has(c.id.split('/')[0]))anchors.push(c);
     lots.push(c);
   }
   function nearest(x,y){

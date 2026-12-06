@@ -49,7 +49,7 @@ function harborClearings(terminals){
     const [x,,z]=r.position,a=r.heading*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return {x,z,c,s,w:r.size[0]/2+2.8,d:r.size[2]/2+2.8};
   });
-  const streets=terminals.estates.flatMap(e=>e.road.slice(1).map(([x,z],i)=>{
+  const streets=[...terminals.estates,...terminals.workshopStreets??[]].flatMap(e=>e.road.slice(1).map(([x,z],i)=>{
     const [ax,az]=e.road[i],dx=x-ax,dz=z-az;
     return {ax,az,dx,dz,length:dx*dx+dz*dz};
   }));
@@ -375,7 +375,22 @@ export function coastalScenery(model,survey,bankFaces,seed){
     if(Math.sin(x*.21+z*.09+geo.phase)<-.2)continue;
     const [px,pz]=survey.map(x,z);trees.push([px,geo.baseHeight(x,d)+h,pz,2.6+rand()*3.5,true]);
   }
-  if(survey.islands.length||bankFaces.length)model.add(surface.mesh(),leaves.mesh());
+  // Enrich the bald inland hills behind the central harbor wards with natural woodland groves
+  // (avoiding clearings, Pilot's Garden, Signal Court, and roads).
+  for(let j=0;j<240;j++){
+    const x=(rand()-.5)*136,d=16+rand()*74,z=-geo.rearHeight(x)-d;
+    const [px,pz]=survey.map(x,z);
+    if(reserved(px,pz))continue;
+    if(Math.hypot(x-17,z+47)<15||Math.hypot(x+43,z+47)<15)continue;
+    const h=geo.baseHeight(x,d)+geo.relief(x,z);
+    if(h<2.2||Math.abs(geo.relief(x+1,z)-geo.relief(x,z))>.85)continue;
+    trees.push([px,h,pz,2.2+rand()*2.8,rand()<.42]);
+  }
+  if(survey.islands.length||bankFaces.length){
+    const sm=surface.mesh(),lm=leaves.mesh();
+    sm.material.shadowSide=T.BackSide;lm.name='Coastal_grass';
+    model.add(sm,lm);
+  }
   if(trees.length){
     const trunk=new T.InstancedMesh(new T.CylinderGeometry(.09,.18,1,6),new T.MeshStandardMaterial({color:0x766142}),trees.length);
     const crown=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({flatShading:true}),trees.length*3);

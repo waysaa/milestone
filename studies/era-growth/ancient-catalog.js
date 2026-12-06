@@ -1,3 +1,4 @@
+import courtyardKit from './catalogs/ancient-courtyards.json' with {type:'json'};
 import {hash,random,shuffled} from '../../src/random.ts';
 import base from './catalogs/ancient.json' with {type:'json'};
 import houses from './catalogs/ancient-houses.json' with {type:'json'};
@@ -9,8 +10,8 @@ const roadStyles=[
   ['earth-trail','夯土小径'],['gravel-trail','河砾步道'],['bark-trail','树皮铺径']
 ].map(([id,name])=>({id,name,group:'access',site:'road'}));
 export const catalog=[...base,...houses,...trades,...roadStyles];
-export const byId=new Map(catalog.map(a=>[a.id,a]));
-export const VERSION=11;
+export const byId=new Map([...catalog,...courtyardKit.map(a=>({...a,courtyard:true}))].map(a=>[a.id,a]));
+export const VERSION=13;
 export const isBankFixture=id=>['waterSteps','canoeLanding','laundry','fishTrap','fishWeir','flume','irrigation','stake-jetty','reed-pontoon','haul-ramp','bank-stair','mooring-piles'].includes(id);
 const sample=(items,seed)=>shuffled(items,hash(seed));
 

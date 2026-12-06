@@ -1,3 +1,4 @@
+import {chartWorkshops,refitWorkshops,refitPortArchitecture} from './harbor-workshops.js';
 import {portTrade,fitTrade,tradeDraw} from './port-trades.js';
 import {coastalGeography,riverBars} from './coastal-geography.js';
 import {surveyShoreline} from './shoreline.js';
@@ -29,7 +30,7 @@ export function nextHarborSeed(currentFamily,draw){
 
 // Adjacent quay faces pivot on their surveyed joint. This retains the length
 // of every working face, the original stairs and the landing-to-door distances.
-export function surveyHarbor(source,seed,version=2){
+export function surveyHarbor(source,seed,version=4){
   const {rand,family}=harborDraw(seed);
   const trade=portTrade(seed,family),shipwright=tradeDraw(seed);
   const geography=coastalGeography(source,family,seed);
@@ -185,6 +186,8 @@ export function surveyHarbor(source,seed,version=2){
   if(version>=2)chartWaterfronts(shore,items,terminals,trade,seed,islands);
   const survey={wards,items,shore,terminals,upperStreet:upperStreetBuildings(items,wards,seed,trade),map:shore.land,rigid,local:(i,x,z)=>local(wards[i],x,z),oldLocal:(i,x,z)=>local(old[i],x,z),
     geography,islands,name:geography.name};
+  if(version>=4){refitWorkshops(terminals,seed);refitPortArchitecture(survey,seed);}
+  if(version===3)survey.workshops=chartWorkshops(survey,Math.round(harborConstruction(survey,seed).length*.30),seed);
   return survey;
 }
 
@@ -262,5 +265,7 @@ export function harborConstruction(data,seed){
     const jobs=projects[i].map(r=>({name:r.name,members:[r.id],ward:r.mooring?data.terminals.basins[r.mooring.terminal].ward:r.ward}));
     lots.splice(Math.ceil(base*phases[i]),0,...jobs);
   }
-  return waterfrontConstruction(lots,data.terminals,seed);
+  const order=waterfrontConstruction(lots,data.terminals,seed);
+  if(data.workshops)order.splice(-1,0,...data.workshops.map(r=>({name:r.name,members:[r.id],ward:r.ward,constructionKind:r.constructionKind})));
+  return order;
 }

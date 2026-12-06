@@ -33,7 +33,7 @@ export function constructionViewerMiddleware(loadCli=getCli) {
         try {
           const r = await fetch(collector + 'health', {signal:AbortSignal.timeout(600)});
           const info = r.ok && await r.json();
-          available = info?.product==='three-era-construction' && (info.clockStore>=2 || await resumeBinding());
+          available = info?.product==='three-era-construction' && (info.desktopCodexLookup || await resumeBinding());
         } catch {
           try { available = await resumeBinding(); } catch {}
         }

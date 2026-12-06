@@ -83,7 +83,7 @@ function connectCenters(start,finish,type){
   }
 }
 
-export function planBoroughStreets(blocks,grid,phase,centers,neighborhoods){
+export function planBoroughStreets(blocks,grid,phase,centers,neighborhoods,extraStops=[]){
   const [xs,zs]=grid,seed=Math.floor(phase*100000),links=new Map(),nodes=new Map();
   function node(i,j){
     const key=i+','+j;
@@ -115,6 +115,7 @@ export function planBoroughStreets(blocks,grid,phase,centers,neighborhoods){
   const hub=corner(centers[0],entry);
   connectCenters(entry,[hub],'avenue');
   for(const other of centers.slice(1))connectCenters(hub,[corner(other,centers[0])],'avenue');
+  for(const stop of extraStops)if(stop)connectCenters(entry,[corner(stop,entry)],'avenue');
   for(const [key,type] of [['village','avenue'],['villas','street']]){
     const district=neighborhoods[key],core=closest(centers,district.x,district.z);
     const stop=key==='village'?(blocks.find(b=>b.civic==='market'&&Math.abs(b.i-district.i)+Math.abs(b.j-district.j)===1)??district):district;

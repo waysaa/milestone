@@ -133,9 +133,11 @@ export function landscape(plan){
       wi.push(wa,wb,wcIndex,wa,wcIndex,wd);
     }
   }
-  const mesh=surface(positions,colors,indices,new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide}));
-  mesh.receiveShadow=true;root.add(mesh);
-  const water=surface(wp,wc,wi,new T.MeshStandardMaterial({vertexColors:true,roughness:.64}));root.add(water);
+  const landMat=new T.MeshStandardMaterial({vertexColors:true,roughness:1,side:T.DoubleSide});
+  landMat.shadowSide=T.FrontSide;
+  const mesh=surface(positions,colors,indices,landMat);
+  mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+  const water=surface(wp,wc,wi,new T.MeshStandardMaterial({vertexColors:true,roughness:.64,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));root.add(water);
   const stones=[];
   const shoreWork=plan.elements.filter(e=>e.site==='crossing'||e.site==='shore');
   for(let c=0;c<68;c++){

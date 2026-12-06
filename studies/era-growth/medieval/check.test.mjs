@@ -22,7 +22,7 @@ import {checkTownPlain} from '../plain-check.mjs';
 
 test('the twelve medieval pools meet their own source quotas with loadable GLBs and surveyed paving',()=>{
   const original=catalog.filter(a=>!a.harborOnly);
-  assert.equal(original.length,399);assert.equal(byId.size,catalog.length);
+  assert.equal(original.length,399);assert.equal(byId.size,catalog.length+60);
   assert.equal(catalog.filter(a=>a.harborOnly).length,8);
   for(const [group,limits] of Object.entries(budgets))assert.equal(original.filter(e=>e.group===group).length,limits[1][0]);
   for(const a of catalog.filter(e=>e.model)){

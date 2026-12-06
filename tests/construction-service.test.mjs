@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {catalogue,eraPlanVersions,legacyConstructionRules} from '../runtime/construction-catalog.mjs';
 import {constructionWorld} from '../runtime/construction-progress.mjs';
-import {discover} from '../runtime/construction-discovery.mjs';
+import {discover,findCodexBinary} from '../runtime/construction-discovery.mjs';
 import {createConstructionService} from '../runtime/construction-service.mjs';
 import {surveyIndustry,industrialConstruction} from '../studies/ironworks/industrial-plan.js';
 import {constructionTasks,turnKey} from '../runtime/construction-tasks.mjs';
@@ -16,6 +16,24 @@ const now = 1795751111234;
 const sec = Math.floor(now/1000);
 const prompt = (id,text,at=now+30) => ({id,rootTurnId:id,startedAt:sec,completedAt:sec+2,status:'completed',items:[{type:'userMessage',startedAtMs:at,content:[{type:'text',text}]}]});
 const thread = (id,opts) => ({id,source:'vscode',updatedAt:sec+3,cwd:'/private/test',...opts});
+
+test('Codex discovery prefers configured commands and PATH, then executable desktop bundles', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'town-codex-lookup-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const env = {PATH:dir};
+  assert.throws(() => findCodexBinary(env, [dir]), /找不到 Codex/);
+  for (const app of ['Codex.app/Contents/Resources/codex', 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex']) {
+    const binary = join(dir, app);
+    mkdirSync(dirname(binary), {recursive:true});
+    writeFileSync(binary, '', {mode:0o755});
+    assert.equal(findCodexBinary(env, [dir]), binary);
+  }
+  const cli = join(dir, 'codex');
+  writeFileSync(cli, '', {mode:0o755});
+  assert.equal(findCodexBinary(env, [dir]), cli);
+  assert.equal(findCodexBinary({...env, TOWN_CODEX_BIN:'legacy'}, [dir]), 'legacy');
+  assert.equal(findCodexBinary({...env, TOWN_CODEX_BIN:'legacy', CONSTRUCTION_CODEX_BIN:'custom'}, [dir]), 'custom');
+});
 
 test('published blueprints keep their addresses and costs apart from surveyed railway conflicts',()=>{
   const expected = {
@@ -45,6 +63,8 @@ test('upgrade keeps the active port and its contributions, and replans only unto
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const seeds=Object.fromEntries(Object.keys(eraPlanVersions).map(era=>[era,137]));
   const manifests=Object.fromEntries(Object.keys(seeds).map(era=>[era,catalogue(era,137,1,legacyConstructionRules)]));
+  const original=manifests.ancient;
+  manifests.ancient=original.map(lot=>({...lot,x:lot.x*Math.sqrt(1.3),z:lot.z*Math.sqrt(1.3)}));
   const roots=Array.from({length:28},(_,i)=>({
     id:'r'+i,sessionId:'chat'+i,project:'test',requestText:'独立任务 '+i,
     startedAt:Date.UTC(2026,0,1+i,7),completedAt:Date.UTC(2026,0,1+i,9),
@@ -56,7 +76,7 @@ test('upgrade keeps the active port and its contributions, and replans only unto
   const db=new DatabaseSync(join(dir,'construction.sqlite'));
   db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE roots(id TEXT PRIMARY KEY,body TEXT NOT NULL)');
   const save=db.prepare('INSERT INTO settings VALUES(?,?)');
-  for(const [k,v] of Object.entries({seeds,manifests,world,assignments,timeZone:'UTC',boundAt:now,revision:8,manifestVersion:1})) save.run(k,JSON.stringify(v));
+  for(const [k,v] of Object.entries({seeds,manifests,world,assignments,timeZone:'UTC',boundAt:now,revision:8,manifestVersion:6})) save.run(k,JSON.stringify(v));
   const insert=db.prepare('INSERT INTO roots VALUES(?,?)');
   for(const row of roots)insert.run(row.id,JSON.stringify(row));
   db.close();
@@ -65,10 +85,11 @@ test('upgrade keeps the active port and its contributions, and replans only unto
   let snapshot;
   try {
     snapshot=await svc.snapshot();
-    assert.deepEqual(snapshot.planVersions,{...eraPlanVersions,medieval:1,sailing:1});
+    assert.deepEqual(snapshot.planVersions,{...eraPlanVersions,ancient:1,medieval:1,sailing:1});
     for(const era of ['ancient','medieval','sailing']){
       const prior=world.eras[era],next=snapshot.world.eras[era];
       assert.equal(next.progress,prior.progress);
+      if(era==='ancient')assert.deepEqual(next.lots.map(l=>[l.id,l.x,l.z]),original.map(l=>[l.id,l.x,l.z]));
       for(const [i,lot] of next.lots.entries()){
         assert.deepEqual(lot.taskIds,prior.lots[i].taskIds);
         assert.equal(lot.builtAt,prior.lots[i].builtAt);
@@ -113,13 +134,53 @@ test('a bound town still in the ancient era adopts the new medieval yards before
   } finally {await upgraded.close();}
 });
 
+test('restoring capacity preserves all contributions and active addresses across restarts',async t=>{
+  const seeds=Object.fromEntries(Object.keys(eraPlanVersions).map(era=>[era,137]));
+  const expanded={ancient:2,medieval:4,sailing:3,industrial:4,modern:4};
+  const manifests=Object.fromEntries(Object.keys(seeds).map(era=>[era,catalogue(era,137,expanded[era])]));
+  const lots=manifests.ancient,compact=catalogue('ancient',137);
+  const styled=compact.findIndex((lot,i)=>lot.name!==lots[i].name);
+  const courtyard=lots.findIndex(l=>l.id.includes('~court-'));
+  for(const [site,version] of [[2,3],[styled,1],[courtyard+1,2]]){
+    await t.test('paid work at step '+site,async t=>{
+      const dataDir=mkdtempSync(join(tmpdir(),'town-capacity-restore-'));
+      t.after(()=>rmSync(dataDir,{recursive:true,force:true}));
+      const count=lots.slice(0,site).reduce((n,lot)=>n+lot.required,1);
+      const tasks=Array.from({length:count},(_,i)=>({id:'work'+i,sessionId:'chat',requestText:'建设 '+i,startedAt:now+i,completedAt:now+20+i}));
+      const world=constructionWorld({seeds,manifests,timeZone:'UTC',tasks});
+      const db=new DatabaseSync(join(dataDir,'construction.sqlite'));
+      db.exec('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE roots(id TEXT PRIMARY KEY,body TEXT NOT NULL)');
+      const write=db.prepare('INSERT INTO settings VALUES (?,?)');
+      for(const [k,v] of Object.entries({boundAt:now,timeZone:'UTC',taskUnit:'turn',revision:5,world,seeds,manifests,
+        planVersions:expanded,manifestVersion:8,constructionRules:2}))write.run(k,JSON.stringify(v));
+      const root=db.prepare('INSERT INTO roots VALUES (?,?)');
+      for(const task of tasks)root.run(task.id,JSON.stringify(task));
+      db.close();
+      for(let i=0;i<2;i++){
+        const svc=createConstructionService({dataDir,discovery:{close(){},async scan(){return [];}}});
+        try{
+          const state=await svc.snapshot(),town=state.world.eras.ancient;
+          assert.equal(state.planVersions.ancient,version);
+          assert.equal(town.lots.length,version===2?300:200);
+          assert.equal(town.progress,site-1);
+          assert.deepEqual(town.lots.slice(0,site+1),world.eras.ancient.lots.slice(0,site+1));
+          assert.deepEqual(town.sites,world.eras.ancient.sites);
+        }finally{await svc.close();}
+      }
+    });
+  }
+});
+
 test('discover real roots across projects and archive, by native millisecond and latest continuation status',async () => {
   const roots = [prompt('old','绑定之前',now-1),prompt('auth','做登录页'),prompt('bill','做订单导出'),prompt('admin','<codex_internal_context>injected</codex_internal_context>'),prompt('no-end','未获核验')];
   roots.at(-1).completedAt = null;
   const continuation = {...prompt('auto','继续'),rootTurnId:'bill',status:'inProgress',completedAt:null};
   const requests = [];
   const reader = {connect:async()=>{},request:async(method,args) => {
-    if (method==='thread/list') return {data:args.archived ? [thread('archive')] : [thread('work'),thread('sub',{source:{subAgent:{}}})]};
+    if (method==='thread/list') {
+      assert.deepEqual(args.sourceKinds, ['vscode','cli','exec','appServer']);
+      return {data:args.archived ? [thread('archive')] : [thread('work',{source:'exec'}),thread('sub',{source:{subAgent:{}}})]};
+    }
     requests.push(args.threadId);
     return {data:args.threadId==='work'?[continuation,...roots]:[prompt('archived','画公园') ]};
   }};

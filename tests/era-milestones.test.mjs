@@ -13,12 +13,33 @@ import {connectSceneMenu} from '../studies/creek-hamlet/source/scene-menu.js';
 import {livePortrait} from '../studies/creek-hamlet/source/live-portrait.js';
 import {selectionPulse} from '../studies/creek-hamlet/source/selection-pulse.js';
 import * as T from 'three';
+import {addOverviewBuilding,townOverview} from '../studies/creek-hamlet/source/town-overview.js';
 import {dailyRoutine,returnProgress,streetCommute,homeWalk,walkingYaw} from '../studies/creek-hamlet/source/daily-routine.js';
 import {groundSurvey} from '../studies/creek-hamlet/source/ground-survey.js';
 import {pavingCoverage,subtractPaving} from '../studies/creek-hamlet/source/paved-strip.js';
 import {advanceClock,climateControls,clockCalendar,clockLabel,jumpTo,readClock} from '../studies/creek-hamlet/source/simulation-clock.js';
 import {outdoorClimate} from '../studies/creek-hamlet/source/outdoor-climate.js';
 import {rainIntensity,snowIntensity} from '../studies/creek-hamlet/source/calendar.js';
+
+test('the far stop frames the current buildings in orthographic and perspective towns',()=>{
+  const camp=new T.Vector3(30,1,-40),points=[camp],axis=new T.Vector3(.18,.84,1);
+  const opening=townOverview(points,axis,1.6,24,35);
+  addOverviewBuilding(points,-64,3,-92,16,24,31,.4);
+  addOverviewBuilding(points,92,0,28,10,35,8,-.7);
+  for(const aspect of [1.42,1.6,2.16]){
+    for(const fov of [0,35]){
+      const frame=townOverview(points,axis,aspect,24,fov);
+      const h=Math.max(frame.height,frame.width/aspect)/2;
+      const camera=fov?new T.PerspectiveCamera(fov,aspect,.1,2000):new T.OrthographicCamera(-h*aspect,h*aspect,h,-h,.1,2000);
+      camera.position.copy(frame.center).addScaledVector(frame.direction,fov?frame.distance:500);
+      camera.lookAt(frame.center);camera.updateMatrixWorld();
+      const screen=points.map(p=>p.clone().project(camera));
+      assert.ok(screen.every(p=>Math.abs(p.x)<=.941&&Math.abs(p.y)<=.891));
+      assert.ok(screen.some(p=>Math.abs(p.x)>.89||Math.abs(p.y)>.85));
+      if(fov)assert.ok(frame.distance>opening.distance);
+    }
+  }
+});
 
 test('a road triangle clears a bank peak between all its surveyed vertices',()=>{
   const terrain=new T.BufferGeometry();
@@ -174,6 +195,14 @@ test('closing walks keep their daytime speed until the entrance across midnight,
     assert.equal(commute(101*direction,0),direction);
     commute(102*direction,.3);
     assert.equal(commute(102*direction,-1,true),null);
+  }
+  // Walkers sharing a block return to, and wake at, their own entrance.
+  for(const direction of [-1,1]){
+    const commute=streetCommute(10,direction,3);
+    commute(6*direction,0);
+    commute(6*direction,.5);
+    assert.equal(commute(20*direction,-1),null);
+    assert.equal(commute(100*direction,0),3);
   }
   const walk=homeWalk([{x:1,z:2},{x:1,z:2},{x:5,z:2},{x:5,z:6}]);
   assert.deepEqual(walk(0),{x:1,z:2,y:0,yaw:Math.PI/2,distance:0,arrived:false});

@@ -53,7 +53,7 @@ export function settlementClimate(scene,plan,landscape,hemi,sun,sunOffset,trees)
     sun.intensity=T.MathUtils.lerp(2.05-.35*dusk,.27,night)*(1-cloud*.71);
     hemi.color.set('#fff4df').lerp(color.set('#d5e3ef'),cloud).lerp(color.set('#97b5e2'),night);
     hemi.intensity=1.42-.52*night;hemi.groundColor.set(next>=2?'#987c61':'#898565');
-    sunOffset.set(-42*Math.cos((hour-6)*Math.PI/12)-28*Math.max(0,altitude),12+42*Math.max(0,altitude),19);
+    sunOffset.set(-96*Math.cos((hour-6)*Math.PI/12)-54*Math.max(0,altitude),24+92*Math.max(0,altitude),44);
     townLamps?.dim(night);
     if(season!==next){
       season=next;landscape.land.material.color.set(next===3?'#e2e9db':next===2?'#efc680':next===0?'#f0ffdd':'#ffffff');

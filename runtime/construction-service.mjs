@@ -13,6 +13,8 @@ import {catalogue, catalogueVersion, eraPlanVersions, currentConstructionRules, 
 export {constructionDataDir};
 export const servicePort = () => Number(process.env.CONSTRUCTION_PORT || 41832);
 const eras = ['ancient','medieval','sailing','industrial','modern'];
+// Last blueprints before the December 5 expansion and its extra addresses.
+const preExpansion = {ancient:1, medieval:3, sailing:2, industrial:3, modern:3};
 const isLoopback = name => ['localhost','127.0.0.1'].includes(name);
 const newSeeds = (previous = {}) => Object.fromEntries(eras.map(era => {
   let seed;
@@ -71,12 +73,31 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       const city = oldWorld?.eras[era];
       const started = city && (city.progress > 0 || city.budget > 0 || city.sites.length > 0);
       const previous = planVersions[era] ?? 1;
-      const version = manifests[era] && started ? previous : Math.max(previous,eraPlanVersions[era]);
+      const latest=eraPlanVersions[era], original=preExpansion[era];
+      let version=manifests[era]&&started?previous:Math.max(previous,latest);
+      if(upgrading && rules===currentConstructionRules && manifests[era] && started &&
+          oldWorld.activeEra===era && city.progress<city.max && [original,original+1].includes(previous)){
+        const last=Math.max(city.progress,...city.sites.map(site=>site.step),
+          city.lots.findLastIndex(lot=>lot.earned>0||lot.taskIds?.length));
+        const committed=manifests[era].slice(0,last+1);
+        // If a new style would replace a delivered model, try the original
+        // compact blueprint. A town already using an expansion lot keeps its blueprint.
+        const options=previous===original+1?[latest,original]:[latest];
+        for(const candidate of options){
+          const blueprint=catalogue(era,seeds[era],candidate,rules);
+          if(committed.every((lot,step)=>{
+            const next=blueprint[step];
+            return next?.id===lot.id && next.name===lot.name && next.kind===lot.kind && next.x===lot.x && next.z===lot.z;
+          })){version=candidate;break;}
+        }
+      }
       if (!manifests[era] || previous !== version) {
-        manifests[era] = catalogue(era,seeds[era],version,rules);
+        const blueprint=catalogue(era,seeds[era],version,rules);
+        const paid=started&&manifests[era]?new Map(manifests[era].map(lot=>[lot.id,lot.required])):null;
+        manifests[era]=paid?blueprint.map(lot=>paid.has(lot.id)?{...lot,required:paid.get(lot.id)}:lot):blueprint;
         revised = true;
-      } else if (upgrading && era === 'industrial') {
-        // Street and railway surveys can move an industrial site. Keep its saved
+      } else if (upgrading && (era === 'industrial' || era === 'ancient')) {
+        // New settlement spacing or railway clearances can move a site. Keep its saved
         // order, object IDs, costs, and task assignments of this blueprint.
         const sites = new Map(catalogue(era,seeds[era],version,rules).map(lot=>[lot.id,lot]));
         for (const lot of manifests[era]) {
@@ -189,7 +210,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       } else if (req.headers['sec-fetch-site'] === 'cross-site') return json(403,{error:'仅允许本机查看器'});
       if (req.method === 'OPTIONS') {res.writeHead(204); return res.end();}
       const url = new URL(req.url,'http://127.0.0.1');
-      if (url.pathname === '/api/construction/health' && req.method === 'GET') return json(200,{product:'three-era-construction',clockStore:2,connected,pid:process.pid});
+      if (url.pathname === '/api/construction/health' && req.method === 'GET') return json(200,{product:'three-era-construction',clockStore:2,desktopCodexLookup:true,connected,pid:process.pid});
       if (url.pathname === '/api/construction/session' && req.method === 'GET') return json(200,{token});
       if (req.headers.authorization !== 'Bearer '+token) return json(401,{error:'请重新连接本机城镇'});
       if (url.pathname === '/api/construction/state' && req.method === 'GET') {

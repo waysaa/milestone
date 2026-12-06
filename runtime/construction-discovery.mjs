@@ -1,10 +1,13 @@
-import {createReadStream, statSync} from 'node:fs';
+import {accessSync, constants, createReadStream, statSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {delimiter, join} from 'node:path';
 import {CodexReader} from './codex-reader.mjs';
 import {taskRequest} from './task-title.mjs';
 import {readTaskUsage} from './task-usage.mjs';
 import {turnKey} from './construction-tasks.mjs';
 
 const ms = n => Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : null;
+const userSources = ['vscode', 'cli', 'exec', 'appServer'];
 
 function nativePrompt(turn) {
   for (const item of turn.items ?? []) {
@@ -61,15 +64,39 @@ async function pages(reader, method, args, visit) {
   } while (cursor);
 }
 
-export function createDiscovery(binary = process.env.CONSTRUCTION_CODEX_BIN || process.env.TOWN_CODEX_BIN || 'codex') {
-  const reader = new CodexReader(binary);
-  let cache, binding;
-  return {close:() => reader.close(), scan(input) {
+export function findCodexBinary(env = process.env, applicationDirs = [join(homedir(), 'Applications'), '/Applications']) {
+  const override = env.CONSTRUCTION_CODEX_BIN || env.TOWN_CODEX_BIN;
+  if (override) return override;
+
+  const candidates = (env.PATH || '').split(delimiter).filter(Boolean).map(dir => join(dir, 'codex'));
+  for (const dir of applicationDirs) {
+    candidates.push(join(dir, 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+      join(dir, 'Codex.app/Contents/Resources/codex'));
+  }
+  for (const path of candidates) {
+    try {
+      accessSync(path, constants.X_OK);
+      if (statSync(path).isFile()) return path;
+    } catch { /* Try the next install location. */ }
+  }
+  throw Error('找不到 Codex。请安装 Codex 桌面应用，或将 codex 命令加入终端 PATH 后重新启动采集器。');
+}
+
+export function createDiscovery(binary) {
+  let reader, cache, binding;
+  return {close:() => reader?.close(), async scan(input) {
+    reader ??= new CodexReader(binary || findCodexBinary());
     if (binding !== input.boundAt) {
       binding = input.boundAt;
       cache = {rollouts:new Map(), threads:new Map()};
     }
-    return discover(reader, input, cache);
+    try {
+      return await discover(reader, input, cache);
+    } catch (error) {
+      reader.close();
+      reader = undefined;
+      throw error;
+    }
   }};
 }
 
@@ -80,10 +107,10 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
   const after = Math.max(boundAt - 1000, since - 15000);
   const threads = new Map();
   for (const archived of [false, true]) {
-    await pages(reader, 'thread/list', {sortKey:'updated_at', limit:50, archived}, threadsPage => {
+    await pages(reader, 'thread/list', {sortKey:'updated_at', limit:50, archived, sourceKinds:userSources}, threadsPage => {
       for (const thread of threadsPage) {
         if (ms(thread.updatedAt) < after) return false;
-        if (thread.ephemeral || thread.parentThreadId || thread.agentRole || !['vscode','cli','exec','appServer'].includes(thread.source)) continue;
+        if (thread.ephemeral || thread.parentThreadId || thread.agentRole || !userSources.includes(thread.source)) continue;
         threads.set(thread.id, thread);
       }
       return true;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {islandFerryLeg} from './city-life.js';
 import {stops,trainCycle,trainPosition} from './transit.js';
 
 test('both legs of the metro call at all three platforms and turn back continuously',()=>{
@@ -394,7 +395,7 @@ test('modern seeds reserve dry parcels and open the road to each facility within
     }
     assert(!plan.lots.some(l=>/道路|公路|步道|街道|高速/.test(l.name)));
     assert(plan.blocks.some(b=>b.region==='island'&&b.i===plan.district[0]&&b.j===plan.district[1]));
-    assert(plan.lots.length>=760&&plan.lots.length<=840);
+    assert(plan.lots.length>=920&&plan.lots.length<=1060,`lot count ${plan.lots.length} for seed ${seed}`);
     assert(plan.lots.filter(l=>l.block).length>=plan.lots.length*.60);
     assert(plan.blocks.reduce((sum,b)=>sum+b.w*b.d,0)>2.9*originalGridArea*2);
     const towers=new Set(plan.lots.map(l=>l.kind).filter(k=>Object.hasOwn(towerNames,k)));
@@ -407,7 +408,7 @@ test('modern seeds reserve dry parcels and open the road to each facility within
     assert.equal(inside(0,1900,plan.shores[0]),plan.family!==2);
     for(const block of plan.blocks){
       for(const dx of [-.45,.45])for(const dz of [-.45,.45]){
-        const xy=surveyed(block.x+dx*block.w,block.z+dz*block.d);
+        const xy=block.field?onBlock(block,block.x+dx*block.w,block.z+dz*block.d):surveyed(block.x+dx*block.w,block.z+dz*block.d);
         assert(inside(...xy,plan.shores[0]),'wet parcel '+seed+'/'+block.id);
       }
     }
@@ -416,10 +417,13 @@ test('modern seeds reserve dry parcels and open the road to each facility within
     }
     for(const {pier,points} of plan.passages){
       assert(plan.stage.get(pier)<plan.stage.get('islet-ferry'));
-      for(let i=1;i<points.length;i++){
-        const [ax,az]=points[i-1],[bx,bz]=points[i],n=Math.ceil(Math.hypot(bx-ax,bz-az)/5);
+      const out=islandFerryLeg(points).path,back=islandFerryLeg([...points].reverse()).path;
+      for(const [arrive,depart] of [[out,back],[back,out]]){
+        assert(arrive.getPoint(1).distanceTo(depart.getPoint(0))<1e-8);
+        assert(arrive.getTangent(1).dot(depart.getTangent(0))>.99,'ferry keeps its heading at the berth');
+        const n=Math.ceil(arrive.getLength()/3);
         for(let k=0;k<=n;k++){
-          const x=ax+(bx-ax)*k/n,z=az+(bz-az)*k/n;
+          const {x,y:z}=arrive.getPoint(k/n);
           assert(!plan.shores.some(s=>inside(x,z,s)),'dry ferry route '+seed+'/'+[x,z]);
         }
       }

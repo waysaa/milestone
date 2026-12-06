@@ -71,18 +71,23 @@ def transport(n):
         for x in (-.56,.56):box(x,0,.36,.09,.92,.10,'876a49')
         weave(0,0,.05,.42,.52)
 
+CREEK_PROFILES = {
+    185: dict(skin='c68757',skinlight='d59868',hair='3e281d',hair_hi='5b3d2d',fabric='8e5c3e',fabric2='b48957',hem='3f5e76',belt='e5d4b1',leather='5e3c26',outfit='apron_wrap',hair_style='short_crop',sleeves='both_short',footwear='wraps',beard='short',broad=1.05),
+    186: dict(skin='d9a476',skinlight='e6b388',hair='2a1f1a',hair_hi='46332a',fabric='4b7f78',fabric2='d8c8a2',hem='b6553e',belt='eddcb6',leather='704a30',outfit='long_dress',hair_style='twin_braids',sleeves='none',footwear='barefoot',necklace=True,broad=0.94),
+    187: dict(skin='bc7d50',skinlight='cc8f62',hair='683d24',hair_hi='855336',fabric='c69744',fabric2='e0d1b0',hem='7c4438',belt='ebd9b2',leather='6b472d',outfit='poncho',hair_style='topknot',sleeves='both_short',footwear='sandals',broad=0.98),
+    188: dict(skin='af6d42',skinlight='c17e53',hair='312119',hair_hi='4c3528',fabric='a44939',fabric2='c99848',hem='3d5d73',belt='f2e1b8',leather='5d3b26',outfit='pelt_vest',hair_style='shaggy',sleeves='none',footwear='fur_boots',necklace=True,broad=1.04),
+}
+
 def people(n):
-    art.person()
+    art.person(CREEK_PROFILES.get(n))
     section('Villager • torso')
-    cloth=['9c704f','688a82','b49b54','a36650'][n-185]
-    loft([ring(0,0,z,r,14,.58) for z,r in [(.68,.17),(.74,.214),(1.06,.144),(1.19,.17)]],cloth,.035)
     if n==185:
         section('Villager • right arm');beam((.23,-.06,.68),(.24,-.22,.89),.035,.032,'9c825c')
         section('Villager • torso');box(-.13,-.09,.78,.14,.10,.21,'855f44')
     if n==186:
         section('Villager • left arm');weave(-.23,-.04,.38,.16,.24)
         section('Villager • head');hoops(0,0,1.58,.18,.065,'b5a070',14,.87)
-    if n==187:weave(.03,.15,.80,.20,.39)
+    if n==187:weave(.03,.17,.82,.20,.39)
     if n==188:
         section('Villager • right arm');beam((.22,-.04,.69),(.25,-.24,.98),.026,.027,'855e3c');bulb(.25,-.24,.97,.051,.08,'d0a06e')
         section('Villager • head');hoops(0,0,1.58,.17,.059,'a85843')

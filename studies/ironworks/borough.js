@@ -9,8 +9,30 @@ const DEG=Math.PI/180;
 const temp=new T.Matrix4(),local=new T.Matrix4(),result=new T.Matrix4();
 const compose=(m,x,y,z,heading)=>m.makeRotationY(heading).setPosition(x,z,-y);
 
+function catalogAsset(item,template){
+  template.removeFromParent();
+  template.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(template,true);
+  return {item,template,bounds,center:bounds.getCenter(new T.Vector3()),size:bounds.getSize(new T.Vector3()),locations:[]};
+}
+
+function fitStyle(model,style,base,cache){
+  const cacheKey=base.item.key+':'+style.key;
+  if(cache.has(cacheKey))return cache.get(cacheKey);
+  const source=model.getObjectByName('IW_'+style.key);
+  const template=source.clone(true);
+  const bounds=new T.Box3().setFromObject(template,true),size=bounds.getSize(new T.Vector3());
+  const scale=Math.min(1.12,base.size.x/size.x,base.size.z/size.z,(base.size.y*1.38)/size.y);
+  const center=bounds.getCenter(new T.Vector3()).multiplyScalar(scale);
+  template.scale.setScalar(scale);
+  template.position.set(base.center.x-center.x,base.bounds.min.y-bounds.min.y*scale,base.center.z-center.z);
+  const fitted=catalogAsset({...base.item,name:style.name,detail:style.name,styleKey:style.key},template);
+  cache.set(cacheKey,fitted);
+  return fitted;
+}
+
 export function borough(model,scene,plan,construction) {
-  const byKey=new Map(),batches=new Map(),live=[],owners=new Map();
+  const byKey=new Map(),batches=new Map(),live=[],owners=new Map(),styleCache=new Map();
   // The packed carrier predates live cargo and includes a permanent coal mound.
   const carrier=model.getObjectByName('IW_district_lorry');
   const fixedCargo=[];
@@ -23,16 +45,14 @@ export function borough(model,scene,plan,construction) {
     const template=item.template?byKey.get(item.template).template.clone(true):item.key==='steel_consignment'?roadStock:item.key==='process_shipment'?processStock:
       model.getObjectByName('IW_'+item.key);
     if(!template)throw Error('图鉴缺少模型 '+item.key);
-    template.removeFromParent();template.updateMatrixWorld(true);
-    const bounds=new T.Box3().setFromObject(template,true),center=bounds.getCenter(new T.Vector3());
-    const size=bounds.getSize(new T.Vector3());
-    const asset={item,template,bounds,center,size,locations:[]};
+    const asset=catalogAsset(item,template);
     byKey.set(item.key,asset);
     for(const [i,[x,y,z,angle,scale=1]] of item.places.entries()){
       const p=plan.pose({x,y,z,angle:angle*DEG});
       const matrix=compose(new T.Matrix4(),p.x,p.y,z,p.angle);
       if(scale!==1)matrix.scale(new T.Vector3(scale,scale,scale));
-      const placed={asset,index:i,stage:construction.stage.get(item.key+'/'+i)??0,built:true,matrix,joints:[],parts:[],pose:null};
+      const style=item.styles?.[i],appearance=style?fitStyle(model,style,asset,styleCache):asset;
+      const placed={asset:appearance,index:i,stage:construction.stage.get(item.key+'/'+i)??0,built:true,matrix,joints:[],parts:[],pose:null};
       if(item.group==='人物'){
         const duty=['stoker','winder_man'].includes(item.key)?'nightWatch':item.key==='pupil'?'student':
           item.key==='marketwife'?'trader':item.key==='rail_traveller'?'passenger':'resident';
@@ -44,7 +64,8 @@ export function borough(model,scene,plan,construction) {
         }
       }
       asset.locations.push(placed);
-      template.traverse(node=>{
+      if(style)appearance.locations.push(placed);
+      appearance.template.traverse(node=>{
         if(!node.isMesh)return;
         const joints=[];
         for(let parent=node;parent;parent=parent.parent)if(parent.userData.joint)joints.unshift(parent);

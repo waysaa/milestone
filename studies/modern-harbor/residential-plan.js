@@ -5,14 +5,44 @@ export const homeStyles = {
   villas: ['poolVilla','patioVilla','butterflyVilla','hipVilla','porchHouse'],
   town: ['rowHouses','galleryFlats','gablePair','patioVilla','midrise'],
 };
+export const housingKinds=new Set(Object.values(homeStyles).flat());
 const villageGardens=['allotment','orchard','villageGreen'];
 const villaGardens=['rainGarden','pergolaCourt','orchard'];
 export const gardens=[...new Set([...villageGardens,...villaGardens])];
-export const residentialDesigns = new Set([...Object.values(homeStyles).flat(),...gardens].filter(k=>k!=='midrise'));
+export const residentialDesigns = new Set([...housingKinds,...gardens].filter(k=>k!=='midrise'));
 export const urbanAlternatives={
   rowHouses:'gableRow',galleryFlats:'courtFlats',midrise:'lanternLofts'
 };
+export const regionalHouseStyles={
+  nordic:{
+    village:['aframeCabin','saltboxHome'],
+    villas:['nordicFjordVilla','nordicPinePavilion'],
+    town:['nordicTimberFlats','nordicSawtoothRow'],
+  },
+  mediterranean:{
+    village:['courtyardFarm','medTerracottaCottage'],
+    villas:['mediterraneanVilla','medArchVilla'],
+    town:['medLoggiaFlats','medTerraceRow'],
+  },
+  japanese:{
+    village:['jpCedarCottage','jpCourtyardMachiya'],
+    villas:['cantileverVilla','pavilionVilla'],
+    town:['jpTimberGridFlats','jpSteppedConcreteRow'],
+  },
+  biophilic:{
+    village:['conservatoryCottage','bioGreenRoofHome'],
+    villas:['steppedHillVilla','bioCanopyVilla'],
+    town:['greenTerraceFlats','skybridgeFlats'],
+  },
+  artdeco:{
+    village:['decoBrickCottage','decoBayHome'],
+    villas:['decoSunburstVilla','decoBrickManor'],
+    town:['artDecoCorner','mansardBrownstone'],
+  },
+};
+export const coastalThemes=Object.keys(regionalHouseStyles);
 for(const design of Object.values(urbanAlternatives))residentialDesigns.add(design);
+for(const theme of Object.values(regionalHouseStyles))for(const list of Object.values(theme))for(const design of list)residentialDesigns.add(design);
 
 export function planWards(blocks, highrise, publicBlocks, core, phase){
   const available=blocks.filter(b=>!highrise.has(b)&&!publicBlocks.includes(b));
@@ -23,7 +53,7 @@ export function planWards(blocks, highrise, publicBlocks, core, phase){
     if(towardTowers.length)b.towerSides=towardTowers;
   }
   const coreDistance=b=>Math.min(...core.map(c=>Math.hypot(c.x-b.x,c.z-b.z)));
-  const outskirts=available.filter(b=>coreDistance(b)>80);
+  const outskirts=available.filter(b=>coreDistance(b)>80&&(available.some(o=>o.j<=12&&coreDistance(o)>80)?b.j<=12:true));
   const direction=b=>Math.cos(phase+.62)*b.x+Math.sin(phase+.62)*b.z;
   outskirts.sort((a,b)=>direction(a)-direction(b));
   const anchors=[outskirts[Math.floor(outskirts.length*.13)],outskirts[Math.floor(outskirts.length*.87)]];

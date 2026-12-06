@@ -173,11 +173,15 @@ export function insideIsland(island,x,z,margin=0){
 
 // Keep exact door and dock endpoints. Opposing walkers pass on their own right.
 export function streetLane(points,index){
-  const offset=.10+(index%4)*.035;
+  // Walkers take a personal line within the street. A gentle, continuous
+  // change in clearance avoids four parallel rows on long shared approaches.
+  const phase=index*2.39996;
+  const middle=.13+.15*Math.sin(phase);
   return points.map((p,i)=>{
     if(i===0||i===points.length-1)return p;
     const before=points[i-1],after=points[i+1];
     const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz);
+    const offset=middle+.09*Math.sin(phase+p.x*.23+p.z*.13);
     return len<.01?p:{...p,x:p.x+offset*dz/len,z:p.z-offset*dx/len};
   });
 }

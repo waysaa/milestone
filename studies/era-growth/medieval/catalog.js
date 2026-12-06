@@ -1,3 +1,4 @@
+import courtyardKit from '../catalogs/medieval-courtyards.json' with {type:'json'};
 import riverCraft from '../catalogs/medieval-boats.json' with {type:'json'};
 import originals from '../catalogs/medieval.json' with {type:'json'};
 import additions from '../catalogs/medieval-additions.json' with {type:'json'};
@@ -27,7 +28,7 @@ export const catalog=[
     habitat:trees.has(a.number)?'tree':wet.has(a.number)?'wet':'meadow'})),
   ...[...additions,...gardens,...regionalKit,...portKit].map(a=>({site:'land',...a,collection:'burgh'})),...paving,
 ];
-export const byId=new Map(catalog.map(a=>[a.id,a]));
+export const byId=new Map([...catalog,...courtyardKit.map(a=>({site:'land',collection:'burgh',...a,courtyard:true}))].map(a=>[a.id,a]));
 export const idFor=n=>originals.find(a=>a.number===n).id;
 export const DOG='burgh-dog',HALL=idFor(1),GATE=idFor(2),BRIDGE=idFor(5),DOCK=idFor(87);
 const baseGoods={

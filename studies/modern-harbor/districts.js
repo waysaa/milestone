@@ -212,7 +212,10 @@ function park(m,x,z,w,d,design='park'){
     }
     return;
   }
-  m.box(x,.59,z,w-.8,.05,1.65,'#d4c9ae');m.box(x,.60,z,1.5,.05,d-.8,'#d4c9ae');
+  // Non-overlapping cross paths prevent coplanar top-face z-fighting at the center.
+  m.box(x,.595,z,w-.8,.05,1.65,'#d4c9ae');
+  const arm=Math.max(.4,(d-.8-1.65)/2);
+  for(const side of [-1,1])m.box(x,.595,z+side*(.825+arm/2),1.5,.05,arm,'#d4c9ae');
   for(const sign of [-1,1])for(const side of [-1,1]){
     for(let i=0;i<3;i++)tree(m,x+sign*(3+rand()*(w/2-6)),z+side*(2+rand()*(d/2-5)),.76+rand()*.43,.5);
     m.box(x+sign*3,.9,z+side*1.65,2.1,.48,.64,'#a07752');

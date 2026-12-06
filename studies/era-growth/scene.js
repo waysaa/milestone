@@ -1,3 +1,5 @@
+import {merchantPost} from './market-post.js';
+import {hash,shuffled} from '../../src/random.ts';
 import {dressRoof} from '../creek-hamlet/source/winter-surface.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
 import {connectInspector,inspectSite,updateInspector} from '../creek-hamlet/source/object-detail.js';
@@ -13,7 +15,7 @@ import {constructionLots} from './construction.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import decoderScript from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url';
 import decoderWasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url';
-import {polygonsOverlap} from '../../src/footprints.ts';
+import {polygonsOverlap,polygonDistance} from '../../src/footprints.ts';
 import {footprint} from './footprint.js';
 import {bridgeStrip} from './medieval/survey.js';
 import {roadSurface} from './road-surface.js';
@@ -22,6 +24,7 @@ import {harborJobs,bindHoist} from './medieval/harbor-work.js';
 import {harborFrame} from './medieval/harbor-view.js';
 import {townsPerson,horseDelivery,portService} from './medieval/life.js';
 import {ground,stream,bankWidth,bankDistance} from './surface.js';
+import {addOverviewBuilding,townOverview} from '../creek-hamlet/source/town-overview.js';
 import {viewAngle,viewElevation} from './medieval/framing.js';
 import {settlementClimate} from './environment.js';
 import {setReviewDragMode} from '../creek-hamlet/source/scene-controls.js';
@@ -34,21 +37,26 @@ import {pasture} from './pasture.js';
 import {wildlife} from '../creek-hamlet/source/wildlife.js';
 import {dressResident,seatRower,craftTools,riverBoatman} from './river-crew.js';
 import {ancientSeats} from './river-motion.js';
-import {dockDepth,dockIds,voyage} from './river-life.js';
+import {dockDepth,dockIds,launchZ,voyage} from './river-life.js';
 
 function disposePrivate(root){
   root?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose();});root?.removeFromParent();
 }
 export function settlementScene(canvas,onInspect,era){
   const city=era.id==='medieval',byId=era.assets,cache=new Map(),loader=new GLTFLoader();
-  if(city){
+  {
     const manager=new T.LoadingManager();
-    // The Blender workshop embeds these same two atlases in every standalone GLB.
-    // Share the decode and GPU texture across the entire active town.
+    // Both Ancient and Medieval Blender kits embed shared grain & normal atlases in each GLB.
+    // Share the decode and GPU texture across the entire active settlement for peak FPS & low VRAM.
     const atlases=new Map();
-    loader.register(parser=>({name:'RiverTownAtlases',loadTexture(index){
+    const sharedNames=new Set([
+      'Material grain baked atlas','Oak, limestone and cloth normal atlas',
+      'ancient_grain_atlas','ancient_normal_atlas',
+      'medieval_grain_atlas','medieval_normal_atlas',
+    ]);
+    loader.register(parser=>({name:'SharedCraftAtlases',loadTexture(index){
       const def=parser.json.textures[index],name=parser.json.images[def.source]?.name;
-      if(!['Material grain baked atlas','Oak, limestone and cloth normal atlas'].includes(name))return null;
+      if(!sharedNames.has(name))return null;
       const key=name+JSON.stringify(parser.json.samplers?.[def.sampler]);
       if(!atlases.has(key))atlases.set(key,parser.loadTexture(index).catch(error=>{atlases.delete(key);throw error;}));
       return atlases.get(key);
@@ -87,8 +95,8 @@ export function settlementScene(canvas,onInspect,era){
   controls.enableDamping=true;controls.maxPolarAngle=1.33;controls.minZoom=.5;controls.maxZoom=9;controls.enableZoom=false;
   controls.target.set(0,0,0);controls.mouseButtons={LEFT:T.MOUSE.ROTATE,MIDDLE:T.MOUSE.DOLLY,RIGHT:T.MOUSE.PAN};
   const sky=new T.HemisphereLight('#fff6de','#908453',1.27);scene.add(sky);
-  const sun=new T.DirectionalLight('#ffebbe',2.05);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
-  Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:.5,far:140});sun.shadow.normalBias=.035;sun.shadow.bias=-.00025;
+  const sun=new T.DirectionalLight('#ffebbe',2.05);sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);
+  Object.assign(sun.shadow.camera,{left:-95,right:95,top:95,bottom:-95,near:2,far:380});sun.shadow.normalBias=.055;sun.shadow.bias=-.00028;
   scene.add(sun,sun.target);
   const fixed=new T.Group(),buildings=new T.Group(),people=new T.Group();scene.add(fixed,buildings,people);
   let plan,terrain,step=-1,version=0,life=0,environment,previousClockOffset,viewTime=0,work=villageWork(era.work),visibleLots=[],workplaces=[],stalls=[],docks=[];
@@ -110,6 +118,23 @@ export function settlementScene(canvas,onInspect,era){
     const object=objects.get(plan.order[index]);if(!object)return false;
     const levels=new T.Box3().setFromObject(object,true);
     return revealBuilt([object],levels.min.y,Math.max(.2,levels.max.y-levels.min.y)+.05);
+  },(entry,start)=>{
+    const lot=constructionLots(plan)[entry.step];
+    if(lot.site==='water'||lot.site==='crossing')return;
+    const home=actors[0]?.home,rest=home??{front:plan.camp,node:plan.campKey};
+    const route=reroute(plan,start,rest,step);
+    if(!route.length && entry.step!==1)return;
+    const points=[];
+    let from=start;
+    for(const to of [...route,rest.front]){
+      const count=Math.ceil(Math.hypot(to.x-from.x,to.z-from.z));
+      for(let i=1;i<=count;i++){
+        const x=T.MathUtils.lerp(from.x,to.x,i/count),z=T.MathUtils.lerp(from.z,to.z,i/count);
+        points.push({x,y:walkingGround(x,z),z});
+      }
+      from=to;
+    }
+    return {points,indoors:!!home};
   });
   let yardJob,handTimber,sceneryBounds=[];
   let pavement,pavementKey='';
@@ -127,6 +152,11 @@ export function settlementScene(canvas,onInspect,era){
   function projectFrame(){
     const h=Math.max(frameHeight,frameWidth/aspect)/2;
     Object.assign(camera,{left:-h*aspect,right:h*aspect,top:h,bottom:-h});camera.updateProjectionMatrix();
+    // The thinnest survey ropes are only a few centimetres wide. Give close
+    // views their own texel density and keep it fixed while orbiting the site.
+    const extent=T.MathUtils.clamp(Math.hypot(h*aspect,h)*1.48,8,city?128:82);
+    Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent});
+    sun.shadow.camera.updateProjectionMatrix();
   }
   function measure(points,minWidth=15,skyline=false){
     // Keep the long axis of each valley readable, as in the original oblique village view.
@@ -153,20 +183,23 @@ export function settlementScene(canvas,onInspect,era){
   function fit(points,minWidth=15,skyline=false){
     far=false;frame(measure(points,minWidth,skyline));notify();
   }
-  function fullFrame(){
-    if(plan.overview)return measure(plan.overview);
-    const extent=plan.island.ring.flatMap(p=>[{...p,y:0},{...p,y:ground(plan.terrain,p.x,p.z)+1.3}]);
-    const ridge=plan.terrain.plain?.ridge;
-    if(city&&ridge){
-      const d=ridge.edge+ridge.depth;
-      const x=d*ridge.nx-ridge.center*ridge.nz,z=d*ridge.nz+ridge.center*ridge.nx;
-      extent.push({x,z,y:ground(plan.terrain,x,z)});
+  let overviewPoints=[],overviewDirection,panBounds;
+  function surveyOverview(lots){
+    const points=[new T.Vector3(plan.camp.x,1,plan.camp.z)];
+    for(const lot of lots){
+      const b=byId.get(lot.asset)?.bounds;
+      if(!b||lot.site==='road')continue;
+      addOverviewBuilding(points,lot.x,ground(plan.terrain,lot.x,lot.z),lot.z,
+        (b[3]-b[0])*lot.scale,(b[5]-b[2])*lot.scale,b[4]*lot.scale,lot.yaw);
     }
-    for(const e of [...plan.elements,...plan.scenery]){
-      const b=byId.get(e.asset??e.id)?.bounds;
-      if(b)extent.push({...e,y:ground(plan.terrain,e.x,e.z)+b[4]*e.scale});
-    }
-    return measure(extent);
+    // The medieval garden lanes extend beyond the original walled-town ring.
+    panBounds.setFromPoints(plan.island.ring.map(p=>new T.Vector3(p.x,0,p.z)));
+    for(const point of points)panBounds.expandByPoint(point);
+    panBounds.expandByScalar(5);
+    overviewPoints=points;
+    if(!overviewDirection)overviewDirection=measure([plan.camp]).direction;
+    whole=townOverview(points,overviewDirection,aspect,city?30:23);
+    if(far)overview();
   }
   controls.addEventListener('start',()=>{followedTransport=null;if(far){far=false;notify();}});
   function opening(){
@@ -178,7 +211,7 @@ export function settlementScene(canvas,onInspect,era){
   function comparison(){overview();}
   function zoom(inward){
     if(!whole)return;
-    // Six intervals with one absolute far stop for this settlement at every stage.
+    // Six intervals with a far stop fitted to this stage of the settlement.
     const ratio=1.49,full=fullHeight(),level=T.MathUtils.clamp(Math.log(full/height())/Math.log(ratio),0,6);
     const next=T.MathUtils.clamp(inward?Math.floor(level+.001)+1:Math.ceil(level-.001)-1,0,6);
     if(!next){overview();return;}
@@ -203,7 +236,12 @@ export function settlementScene(canvas,onInspect,era){
   }
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    renderer.setSize(w,h,false);aspect=w/h;projectFrame();notify();
+    renderer.setSize(w,h,false);aspect=w/h;
+    if(overviewPoints.length){
+      whole=townOverview(overviewPoints,overviewDirection,aspect,city?30:23);
+      if(far)frame(whole);
+    }
+    projectFrame();notify();
   });resize.observe(canvas);
   connectInspector({scene,camera,controls,stopTracking(){followedTransport=null;}},()=>{sites.mark(null);select(null);},(i,present)=>select(constructionLots(plan)[i],false,present),sites);
   function pickObject(caster,targets){
@@ -326,6 +364,10 @@ export function settlementScene(canvas,onInspect,era){
     if(e.site==='road')o=new T.Group();
     else{
       o=source.clone(true);o.position.set(e.x,ground(plan.terrain,e.x,e.z),e.z);o.rotation.y=e.yaw;o.scale.setScalar(e.scale);
+      if(!city&&e.group==='home'){
+        const meta=byId.get(e.asset);
+        if(meta&&!meta.courtyard&&meta.collection!=='new')o.scale.y*=1.26;
+      }
       if(!city&&dockIds.has(e.asset))o.scale.z=dockDepth(plan.terrain,e);
       if(!city&&e.asset==='fire'){
         const firelight=new T.PointLight(0xff923c,4.6,5.4*e.scale);
@@ -364,6 +406,7 @@ export function settlementScene(canvas,onInspect,era){
         o.userData.sail=city?portService(plan,e,byId.get(e.asset)):voyage(plan,{...e,bounds:byId.get(e.asset).bounds});
         if(city)o.userData.row=riverBoatman(o,loaded.get('07-porter'),byId.get(e.asset));
         if(!city){
+          o.position.z=launchZ(plan.terrain,e);
           o.rotation.y+=ancientSeats[e.asset].yaw??0;
           const hold=loaded.get('river-freight').clone(true);
           const deck={cargoCanoe:[0,.16,-.67],reedfloat:[-.54,.28,0],'reed-freighter':[0,.30,-.63],
@@ -451,6 +494,7 @@ export function settlementScene(canvas,onInspect,era){
     people.add(o);Object.assign(actor,{index:i,asset,lookAhead:0,yaw:0,job:{task:'rest',pace:.82+.035*(i%5)},speed:0,loadBlend:0,stridePhase:i*.37,distance:0,hold:0,trip:0,here:null,route:null});
     actor.shell=o;if(!city){dressResident(actor,plan.seed,i);actor.showTools=craftTools(actor);}
     actor.routine=dailyRoutine(era.id,plan.seed+'/'+i,i%2?'trader':'resident');
+    actor.job.pace=.90*actor.routine.pace;
     actor.constructionSource=source;
     o.userData.inhabitant=actor;
     const basket=basketSource?basketSource.clone(true):new T.Mesh(new T.CylinderGeometry(.16,.105,.19,10),new T.MeshStandardMaterial({color:'#b68a50'}));
@@ -470,7 +514,7 @@ export function settlementScene(canvas,onInspect,era){
     const homes=visible.filter(e=>e.group==='home'),food=visible.filter(e=>city?['grain','fruit','milk','fish','bread'].includes(era.work.recipe(e.asset)?.output):e.group==='garden'||e.asset==='fishingShelter');
     const count=city?Math.max(1,Math.min(48,homes.length*2,food.length*3)):
       Math.max(1,Math.min(38,1+Math.min(homes.length-1,food.length)*2));
-    const looks=nextPlan.kit.resident;
+    const looks=city?nextPlan.kit.resident:shuffled([...byId.values()].filter(a=>a.group==='resident'&&a.model).map(a=>a.id),hash(nextPlan.seed+':all-residents'));
     if(city){
       ids.add('detail-handbasket');
       if(visible.some(e=>e.site==='water'&&e.group==='transport'))ids.add('07-porter');
@@ -501,7 +545,8 @@ export function settlementScene(canvas,onInspect,era){
       growScenery(loaded);
       environment=settlementClimate(scene,plan,terrain,sky,sun,sunOffset,fixed);
       environment.clock.sync=notify;setReviewDragMode(controls,environment.clock.state.dragMode);
-      whole=fullFrame();opening();}
+      overviewDirection=null;panBounds=new T.Box3();
+      opening();}
     if(!fresh&&nextStep<step){
       clearResidents();
       for(const o of [...objects.values()])if(o.userData.cart||o.userData.sail){objects.delete(o.userData.lot.id);removeLot(o);}
@@ -509,6 +554,7 @@ export function settlementScene(canvas,onInspect,era){
     if(fresh||nextStep<step){work=villageWork(era.work);clearResidents();select(null);}
     const parked=visible.find(e=>e.harborRole==='cart');
     if(parked&&(fresh||nextStep<step||!visibleLots.some(e=>e.id===parked.id)))work.stock(parked).timber=1;
+    surveyOverview(visible);
     step=nextStep;visibleLots=visible;revealScenery(step);const keys=new Set(visible.map(e=>e.id));
     for(const [id,o] of objects)if(!keys.has(id)){removeLot(o);objects.delete(id);}
     for(const e of visible)if(!objects.has(e.id))addLot(e,loaded.get(e.asset),loaded);
@@ -516,37 +562,67 @@ export function settlementScene(canvas,onInspect,era){
     surfaces.push(...(plan.pavement??[]).filter(e=>e.stage<=step));
     const surfaceKey=surfaces.map(e=>e.id).join('/');
     if(surfaceKey!==pavementKey){
-      disposePrivate(pavement);pavement=roadSurface(plan,surfaces,terrain.roadHeight);buildings.add(pavement);terrain.clearRoadGrass?.(pavement.userData.roadAt);pavementKey=surfaceKey;
+      disposePrivate(pavement);pavement=roadSurface(plan,surfaces,terrain.roadHeight);buildings.add(pavement);
+      const pads=visible.filter(e=>['land','shore'].includes(e.site)&&e.group!=='animal'&&byId.get(e.asset)?.bounds).map(e=>({
+        x:e.x,z:e.z,r:(e.radius??2)+.4,poly:footprint(byId.get(e.asset),e,e.scale,e.yaw),
+      }));
+      const roadAt=pavement.userData.roadAt;
+      terrain.clearRoadGrass?.((x,z)=>{
+        const d=roadAt(x,z);
+        if(d<.10)return d;
+        for(const pad of pads)if(Math.abs(x-pad.x)<pad.r&&Math.abs(z-pad.z)<pad.r&&polygonDistance({x,z},pad.poly)<.08)return 0;
+        return d;
+      });
+      pavementKey=surfaceKey;
     }
     environment.lights(visible);terrain.updateLots?.(visible);
     workplaces=visible.filter(e=>!['road','crossing'].includes(e.site)&&e.group!=='animal'&&(e.site!=='water'||e.group==='garden'));
     yardJob=plan.harborWorks?harborJobs(workplaces,era.work.recipe):null;
-    stalls=visible.filter(e=>e.group==='trade');
+    const neighbors=visible.filter(e=>byId.get(e.asset)?.bounds&&['land','shore'].includes(e.site)&&e.group!=='animal');
+    stalls=visible.filter(e=>e.group==='trade').map(e=>{
+      const shapes=neighbors.filter(n=>n!==e&&Math.hypot(n.x-e.x,n.z-e.z)<n.radius+e.radius+2)
+        .map(n=>footprint(byId.get(n.asset),n,n.scale,n.yaw));
+      return merchantPost(e,byId.get(e.asset),p=>Math.min(bankDistance(plan.terrain,p.x,p.z),...shapes.map(shape=>polygonDistance(p,shape))));
+    });
     docks=visible.filter(e=>city?e.site==='dock':dockIds.has(e.asset));
     const slip=visible.find(e=>e.harborRole==='slip');
     if(slip&&docks.length&&slip.launchWay?.length){
       const tip=slip.launchWay.at(-1),x=tip.x+Math.cos(slip.yaw)*4.4;
       if(Math.abs(tip.z-stream(plan.terrain,x)-slip.side*bankWidth(plan.terrain,x))<5)docks.push({...slip,x});
     }
+    const firstNew=actors.length;
     while(actors.length<count){
       const i=actors.length,id=looks[i%looks.length];inhabit(i,id,loaded.get(id),loaded.get('detail-handbasket'));
-      const home=homes[i%Math.max(1,homes.length)],post=i%2===1?stalls[(i-1)/2]:null;
+      const home=homes[i%Math.max(1,homes.length)];
       const yard=visible.find(e=>i===2?e.harborRole==='cart':i===4&&e.harborRole==='heavy');
-      if(i&&home){const a=actors[i];a.here=post??yard??home;const p=a.here.front;a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);}
+      if(i&&home){const a=actors[i];a.here=yard??home;const p=a.here.front;a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);}
     }
     for(const a of actors){
-      const home=homes.find(h=>h.id===a.home?.id)??homes[a.index%Math.max(1,homes.length)];
+      const home=homes[a.index%Math.max(1,homes.length)];
       if(home!==a.home){a.homeRoute=null;a.home=home;}
     }
     if(!city&&docks.length){
       for(const hull of objects.values()){
         if(!hull.userData.sail||hull.userData.row)continue;
-        const sailor=actors.findLast(a=>a.index>0&&!a.crew&&!a.cargo);
+        const available=a=>a.index>0&&!a.crew&&!a.cargo;
+        const sailor=actors.findLast(a=>available(a)&&!a.post&&a.index%2===0)??actors.findLast(available);
         if(!sailor)break;
-        sailor.showTools(null,false);
+        sailor.post=null;sailor.showTools(null,false);
         const asset=hull.userData.lot.asset;
         hull.userData.row=seatRower(sailor,hull,asset);
       }
+    }
+    const merchants=actors.filter(a=>a.index%2===1&&!a.crew&&a.asset!=='06-baker');
+    const reserves=actors.filter(a=>a.index%2===0&&a.index>0&&!a.crew&&a.asset!=='06-baker');
+    const baker=actors.some(a=>a.asset==='06-baker');
+    const counters=baker?stalls.filter(e=>e.asset!=='03-bakery'):stalls;
+    for(const [i,a] of merchants.concat(reserves).entries())a.post=counters[i];
+    for(const a of actors.slice(firstNew)){
+      if(a.boat||!a.post||returnProgress(a.routine,environment.clock.hour)!==0)continue;
+      if((environment.clock.hour-a.routine.wake+24)%24<.8)continue;
+      const p=a.post.servicePath.at(-1);
+      a.here=a.post;a.root.position.set(p.x,walkingGround(p.x,p.z),p.z);
+      a.yaw=a.root.rotation.y=a.post.yaw;
     }
     const retained=new Set([...ids,...plan.scenery.map(p=>p.id)]);
     for(const [id,source] of cache)if(!retained.has(id)){
@@ -581,23 +657,22 @@ export function settlementScene(canvas,onInspect,era){
   }
   function nextTrip(a){
     const camp={id:'camp',node:plan.campKey,front:plan.camp,...plan.camp};
-    const post=a.index%2===1?stalls[(a.index-1)/2]:null;
+    const post=a.post;
     const bakery=a.asset==='06-baker'&&workplaces.find(e=>e.asset==='03-bakery');
     let job;
     if(post&&!a.cargo&&a.asset!=='06-baker'){
       const good=(era.work?.serves??serves)(post.asset).find(g=>work.stock(post)[g]>0);
-      const side=.45*Math.max(.8,post.scale);
-      const counter={...post,front:{x:post.front.x+Math.cos(post.yaw)*side,z:post.front.z-Math.sin(post.yaw)*side}};
-      job={dest:counter,action:'tend',good,motion:'trade',label:good?'招呼顾客':'整理摊位'};
+      job={dest:post,action:'tend',good,motion:'trade',label:good?'招呼顾客':'整理摊位'};
     }else if(bakery&&!a.cargo){
       const inventory=work.stock(bakery);
       const mill=workplaces.find(e=>era.work.recipe(e.asset)?.output==='flour'&&work.stock(e).flour>0);
-      job=inventory.bread>=4?{dest:bakery,action:'tend',good:'bread',motion:'trade',label:'照看面包柜台'}:
+      job=inventory.bread>=4?{dest:stalls.find(e=>e.id===bakery.id)??bakery,action:'tend',good:'bread',motion:'trade',label:'照看面包柜台'}:
         inventory.flour>0?{dest:bakery,action:'make',motion:'bake',label:'烘烤面包'}:
         mill?{dest:mill,action:'pick',good:'flour',forStall:bakery.id,motion:'carry',label:'为烤炉领取面粉'}:
           {dest:bakery,action:'tend',motion:'bake',label:'照看面包炉'};
     }else job=yardJob?.(a,work)??(workplaces.length?work.next(a,workplaces,camp,actors):null);
     const dest=job?.dest,start=a.here??camp,here={x:a.root.position.x,z:a.root.position.z};let points;
+    a.streetNodes=null;
     if(!dest){
       const sx=plan.camp.x+1.7;
       const turn={x:sx,z:city?plan.camp.z:stream(plan.terrain,sx)+plan.terrain.bank*(bankWidth(plan.terrain,sx)+1.1)};
@@ -605,8 +680,18 @@ export function settlementScene(canvas,onInspect,era){
       else if(Math.hypot(here.x-turn.x,here.z-turn.z)<.1)points=[here,camp.front];
       else {points=reroute(plan,here,camp,step);if(points.length<2)points=[here,camp.front];}
     }
-    else points=start.id===dest.id?[here,dest.front]:walkingRoute(plan,{...start,front:here},dest,step,streetTraffic(a));
-    a.streetNodes=points.streetNodes;points=streetLane(points,a.index);
+    else if(start.id===dest.id&&start.servicePath&&dest.servicePath)points=[here,dest.servicePath.at(-1)];
+    else{
+      const exit=start.servicePath?[...start.servicePath].reverse().concat(start.front):[here];
+      points=start.id===dest.id?[exit.at(-1),dest.front]:walkingRoute(plan,{...start,front:exit.at(-1)},dest,step,streetTraffic(a));
+      if(points.length){
+        a.streetNodes=points.streetNodes;
+        points=streetLane(points,a.index);
+        points.unshift(...exit.slice(0,-1));
+        if(dest.servicePath)points.push(...dest.servicePath);
+      }
+    }
+
     a.here=dest;a.trip++;a.route=points;a.leg=1;a.walked=0;
     a.remaining=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.z-points[i].z),0);
     a.job.task=job?.motion==='fish'?'harvest':job?.motion??'rest';
@@ -625,6 +710,10 @@ export function settlementScene(canvas,onInspect,era){
     const returning=a.offDuty&&!a.resting;
     if(progress===0&&(!returning||clockJump)){
       if(a.offDuty){
+        if(a.resting&&a.prepare>0){
+          a.prepare=Math.max(0,a.prepare-dt);body.visible=!a.home;
+          a.job.label='准备出门';return true;
+        }
         a.here=home;a.route=null;a.hold=0;a.homeRoute=null;a.speed=0;a.job.label='准备出门';
         body.position.set(home.front.x,walkingGround(home.front.x,home.front.z),home.front.z);
         body.rotation.z=0;a.offDuty=a.resting=false;a.parcel.visible=Boolean(a.cargo);
@@ -637,7 +726,10 @@ export function settlementScene(canvas,onInspect,era){
     if(!a.resting&&(progress>=0||returning&&!clockJump)){
       if(!a.homeRoute){
         const here={x:body.position.x,z:body.position.z};
-        const route=Math.hypot(here.x-home.front.x,here.z-home.front.z)<.1?[]:reroute(plan,here,home,step,streetTraffic(a));
+        const counter=a.here?.servicePath;
+        const atPost=counter&&Math.hypot(here.x-counter.at(-1).x,here.z-counter.at(-1).z)<.15;
+        const route=Math.hypot(here.x-home.front.x,here.z-home.front.z)<.1?[]:reroute(plan,atPost?a.here.front:here,home,step,streetTraffic(a));
+        if(atPost&&route.length)route.unshift(...[...counter].reverse());
         a.streetNodes=route.streetNodes;
         a.homeRoute=homeWalk(streetLane(route.length>1?route:[here,home.front],a.index));a.homeDistance=0;
       }
@@ -653,7 +745,7 @@ export function settlementScene(canvas,onInspect,era){
       else poseWorker(a,life,{distance:a.distance,walk,working:0,hold:-1,local:life,sign:1},walkingGround);
       if(!p.arrived)return true;
     }
-    a.resting=true;a.streetNodes=null;a.homeRoute=null;a.speed=0;
+    a.prepare=a.routine.prepare;a.resting=true;a.streetNodes=null;a.homeRoute=null;a.speed=0;
     body.position.set(home.front.x,walkingGround(home.front.x,home.front.z),home.front.z);
     body.visible=!a.home;body.rotation.z=a.home?0:-Math.PI/2;
     if(!a.home)body.position.y+=.19;
@@ -665,7 +757,7 @@ export function settlementScene(canvas,onInspect,era){
     if(!a.route)nextTrip(a);
     let walk=0;
     if(a.hold>0){
-      if(a.dest)a.heading=a.workOrder?.motion==='fish'?(a.dest.side===1?Math.PI:0):Math.atan2(a.dest.x-body.position.x,a.dest.z-body.position.z);
+      if(a.dest)a.heading=a.dest.servicePath?a.dest.yaw:a.workOrder?.motion==='fish'?(a.dest.side===1?Math.PI:0):Math.atan2(a.dest.x-body.position.x,a.dest.z-body.position.z);
       a.hold-=dt;if(a.hold<=0){if(a.workOrder)work.finish(a,a.workOrder);nextTrip(a);}
     }
     else{
@@ -684,7 +776,7 @@ export function settlementScene(canvas,onInspect,era){
       }
       const dx=body.position.x-fromX,dz=body.position.z-fromZ;
       if(dx||dz)a.heading=Math.atan2(dx,dz);
-      if(a.leg>=a.route.length){
+      if(a.leg>=a.route.length||a.remaining<.0001){
         a.speed=0;
         a.hold=a.workOrder?.action==='rest'?4+(a.index%7):2.2;
       }
@@ -707,12 +799,22 @@ export function settlementScene(canvas,onInspect,era){
     if(document.hidden||sceneParked()||!plan)return;
     environment.clock.advance(dt);environment.tick();
     const hour=environment.clock.hour;
-    sites.animate(environment.clock.state.time,hour>=6&&hour<19);
     const elapsed=environment.clock.state.paused?0:dt*Number(environment.clock.state.speed);
     life=environment.clock.state.time;
+    sites.animate(life,hour>=6&&hour<19,elapsed);
     const clockJump=previousClockOffset!==environment.clock.state.offset;
     previousClockOffset=environment.clock.state.offset;
     for(const a of actors){
+      const builder=a.index===0 && sites.get(1);
+      if(builder){
+        // Keep the resident at the visible carpenter's feet until the first
+        // commission hands control back to the resident simulation.
+        builder.worker.getWorldPosition(a.root.position);
+        a.root.parent.worldToLocal(a.root.position);
+        a.root.visible=false;a.route=null;a.homeRoute=null;a.hold=0;a.speed=0;
+        a.offDuty=hour<6||hour>=19;a.resting=false;
+        continue;
+      }
       a.root.visible=true;if(a.boat)continue;
       if(evening(a,returnProgress(a.routine,hour),elapsed,clockJump)||elapsed<=0)continue;
       if(a.crew?.dock){
@@ -728,7 +830,6 @@ export function settlementScene(canvas,onInspect,era){
         if(p.arrived){a.crew.dock=null;a.crew.board();}
       }else tickActor(a,elapsed);
     }
-    if(actors[0]&&sites.get(1)&&sites.get(1).crew.visible)actors[0].root.visible=false;
     for(const o of objects.values()){
       o.userData.setClock?.(hour);
       if(!environment.clock.state.paused){
@@ -760,8 +861,8 @@ export function settlementScene(canvas,onInspect,era){
     if(owner&&(dog||companion?.userData.followDog)){
       const target=owner.root.position,resting=owner.offDuty&&!owner.homeRoute;
       const dx=target.x-companion.position.x,dz=target.z-companion.position.z;
-      const moving=!resting&&Math.hypot(dx,dz)>1.05&&Boolean(owner.route||owner.homeRoute);
-      if(resting){companion.position.x=target.x+.72;companion.position.z=target.z+.30;}
+      const moving=Math.hypot(dx,dz)>1.05&&Boolean(sites.get(1)||!resting&&(owner.route||owner.homeRoute));
+      if(resting&&!sites.get(1)){companion.position.x=target.x+.72;companion.position.z=target.z+.30;}
       else if(moving){
         const gain=Math.min(1,elapsed);
         companion.position.x+=dx*gain;companion.position.z+=dz*gain;
@@ -780,8 +881,8 @@ export function settlementScene(canvas,onInspect,era){
       lastTransportPosition.copy(followedTransport.position);
     }
     controls.update();
-    const center=controls.target,dx=T.MathUtils.clamp(center.x,plan.island.x-whole.width*.64,plan.island.x+whole.width*.64)-center.x;
-    const dz=T.MathUtils.clamp(center.z,plan.island.z-whole.width*.52,plan.island.z+whole.width*.52)-center.z;
+    const center=controls.target,dx=T.MathUtils.clamp(center.x,panBounds.min.x,panBounds.max.x)-center.x;
+    const dz=T.MathUtils.clamp(center.z,panBounds.min.z,panBounds.max.z)-center.z;
     const dy=T.MathUtils.clamp(center.y,-1,25)-center.y;
     center.x+=dx;center.z+=dz;center.y+=dy;camera.position.x+=dx;camera.position.z+=dz;camera.position.y+=dy;
     cameraRay.copy(camera.position).sub(center).normalize();
@@ -789,7 +890,7 @@ export function settlementScene(canvas,onInspect,era){
     const distance=Math.max(320,(halfLens*Math.sqrt(1-rise*rise)+46)/rise);
     camera.position.copy(center).addScaledVector(cameraRay,distance);
     scene.fog.near=distance+(environment.foggy?-105:53);scene.fog.far=distance+(environment.foggy?135:360);
-    shadowFocus(sun,controls.target,sunOffset);
+    shadowFocus(sun,controls.target,sunOffset,sites.activeSite);
     updateInspector();
     terrain.updateGrass?.(camera);
     renderer.render(scene,camera);
@@ -889,7 +990,7 @@ export function settlementScene(canvas,onInspect,era){
       far=false;frame({center:new T.Vector3(e.x,y+.75,e.z),direction:across.normalize(),width,height:width*.53});
       notify();return;
     }
-    if(subject&&['landmark','trade'].includes(subject.group)){
+    if(subject&&(['landmark','trade'].includes(subject.group)||byId.get(subject.asset)?.courtyard)){
       const view=houseView(subject);
       far=false;frame(view);notify();return;
     }

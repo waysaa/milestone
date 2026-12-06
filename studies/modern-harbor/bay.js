@@ -12,7 +12,9 @@ import {pavingCoverage} from '../creek-hamlet/source/paved-strip.js';
 export function land(m,outline,color){
   const shape=new T.Shape(outline.map(([x,z])=>new T.Vector2(x,-z)));
   const geo=new T.ShapeGeometry(shape);geo.rotateX(-Math.PI/2);
-  m.surface(geo,winterPaint(weathering(new T.MeshStandardMaterial({color,roughness:1}),.12),'land'));
+  const mat=winterPaint(weathering(new T.MeshStandardMaterial({color,roughness:1}),.12),'land');
+  mat.userData.noCastShadow=true;
+  m.surface(geo,mat);
 }
 function yacht(mesh,x,z,yaw,design){
   const frame=new T.Matrix4().makeRotationY(yaw).setPosition(x,-1.25,z);
@@ -56,7 +58,9 @@ export function shoreStrip(m,loop,rows){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
-  m.surface(g,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}));
+  const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1});
+  mat.userData.noCastShadow=true;
+  m.surface(g,mat);
 }
 function shoreChart(islands){
   const c=document.createElement('canvas');c.width=2048;c.height=1536;

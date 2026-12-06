@@ -1,3 +1,4 @@
+import {courtyardGrowth,occupyExistingCourtyards} from '../courtyard-growth.js';
 import {connectEntrances} from '../automatic-roads.js';
 import {onPlain} from '../plain-survey.js';
 import {hash,random,shuffled} from '../../../src/random.ts';
@@ -312,6 +313,8 @@ export function surveyBorough(seed,riverTrade=false){
   return onPlain(plan,byId);
 }
 
-export function generateMedieval(seed,version=3){
-  return connectEntrances(extendBorough(surveyBorough(seed,version>=3),false,version>=2));
+export function generateMedieval(seed,version=5){
+  const plan=connectEntrances(extendBorough(surveyBorough(seed,version>=3),false,version>=2));
+  if(version===4)return courtyardGrowth(plan,byId,90);
+  return version>4?occupyExistingCourtyards(plan,byId):plan;
 }

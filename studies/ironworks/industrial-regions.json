@@ -1,0 +1,1042 @@
+[
+  {
+    "key": "lan_row_a",
+    "region": "lan",
+    "role": "row_a",
+    "name": "兰开夏凸窗红砖排屋",
+    "group": "住宅",
+    "size": [
+      9.11,
+      7.8,
+      6.96
+    ],
+    "tris": 2004
+  },
+  {
+    "key": "lan_row_b",
+    "region": "lan",
+    "role": "row_b",
+    "name": "维多利亚砖烟囱连栋屋",
+    "group": "住宅",
+    "size": [
+      19.59,
+      7.15,
+      5.57
+    ],
+    "tris": 3564
+  },
+  {
+    "key": "lan_loft",
+    "region": "lan",
+    "role": "loft",
+    "name": "锯齿天窗织工公寓",
+    "group": "住宅",
+    "size": [
+      13.0,
+      8.9,
+      6.67
+    ],
+    "tris": 2376
+  },
+  {
+    "key": "lan_flats_a",
+    "region": "lan",
+    "role": "flats_a",
+    "name": "红砖圆塔工人公寓",
+    "group": "住宅",
+    "size": [
+      18.6,
+      13.1,
+      10.09
+    ],
+    "tris": 4220
+  },
+  {
+    "key": "lan_flats_b",
+    "region": "lan",
+    "role": "flats_b",
+    "name": "双凸窗砖砌宿舍",
+    "group": "住宅",
+    "size": [
+      15.8,
+      13.09,
+      9.18
+    ],
+    "tris": 3324
+  },
+  {
+    "key": "lan_villa",
+    "region": "lan",
+    "role": "villa",
+    "name": "工艺美术派花园宅",
+    "group": "住宅",
+    "size": [
+      7.66,
+      7.5,
+      7.43
+    ],
+    "tris": 1376
+  },
+  {
+    "key": "lan_mill",
+    "region": "lan",
+    "role": "mill",
+    "name": "曼彻斯特红砖纺纱厂",
+    "group": "工矿",
+    "size": [
+      26.3,
+      17.95,
+      11.02
+    ],
+    "tris": 2172
+  },
+  {
+    "key": "lan_forge",
+    "region": "lan",
+    "role": "forge",
+    "name": "陶窑砖拱锻造厂",
+    "group": "工矿",
+    "size": [
+      22.75,
+      10.74,
+      9.7
+    ],
+    "tris": 2108
+  },
+  {
+    "key": "lan_furnace",
+    "region": "lan",
+    "role": "furnace",
+    "name": "考伯热风炉高炉组",
+    "group": "工矿",
+    "size": [
+      7.8,
+      20.6,
+      14.8
+    ],
+    "tris": 656
+  },
+  {
+    "key": "lan_power",
+    "region": "lan",
+    "role": "power",
+    "name": "红砖拱窗汽轮机电厂",
+    "group": "工矿",
+    "size": [
+      22.67,
+      15.7,
+      12.8
+    ],
+    "tris": 1748
+  },
+  {
+    "key": "lan_silo",
+    "region": "lan",
+    "role": "silo",
+    "name": "三联红砖谷物筒仓",
+    "group": "工矿",
+    "size": [
+      15.6,
+      18.86,
+      8.4
+    ],
+    "tris": 524
+  },
+  {
+    "key": "lan_mine",
+    "region": "lan",
+    "role": "mine",
+    "name": "双轮铁架煤矿井楼",
+    "group": "工矿",
+    "size": [
+      5.78,
+      19.83,
+      13.89
+    ],
+    "tris": 448
+  },
+  {
+    "key": "lan_shop_a",
+    "region": "lan",
+    "role": "shop_a",
+    "name": "维多利亚凸窗商铺",
+    "group": "商铺",
+    "size": [
+      7.7,
+      9.03,
+      8.36
+    ],
+    "tris": 1160
+  },
+  {
+    "key": "lan_shop_b",
+    "region": "lan",
+    "role": "shop_b",
+    "name": "铜顶合作社百货楼",
+    "group": "商铺",
+    "size": [
+      13.4,
+      14.51,
+      8.24
+    ],
+    "tris": 2752
+  },
+  {
+    "key": "lan_civic_a",
+    "region": "lan",
+    "role": "civic_a",
+    "name": "红砖列柱市政会堂",
+    "group": "城镇",
+    "size": [
+      20.0,
+      14.39,
+      11.55
+    ],
+    "tris": 2608
+  },
+  {
+    "key": "lan_station",
+    "region": "lan",
+    "role": "station",
+    "name": "红砖钟塔中央车站",
+    "group": "铁路",
+    "size": [
+      27.6,
+      16.59,
+      12.15
+    ],
+    "tris": 3148
+  },
+  {
+    "key": "ruh_row_a",
+    "region": "ruh",
+    "role": "row_a",
+    "name": "鲁尔釉砖阶梯排屋",
+    "group": "住宅",
+    "size": [
+      8.8,
+      7.7,
+      6.49
+    ],
+    "tris": 2028
+  },
+  {
+    "key": "ruh_row_b",
+    "region": "ruh",
+    "role": "row_b",
+    "name": "砖表现主义矿工连栋",
+    "group": "住宅",
+    "size": [
+      19.4,
+      7.01,
+      5.27
+    ],
+    "tris": 3164
+  },
+  {
+    "key": "ruh_loft",
+    "region": "ruh",
+    "role": "loft",
+    "name": "玻璃梯塔工匠楼",
+    "group": "住宅",
+    "size": [
+      13.17,
+      9.07,
+      7.76
+    ],
+    "tris": 2936
+  },
+  {
+    "key": "ruh_flats_a",
+    "region": "ruh",
+    "role": "flats_a",
+    "name": "鲁尔砖拱合院宿舍",
+    "group": "住宅",
+    "size": [
+      18.6,
+      12.42,
+      8.72
+    ],
+    "tris": 5880
+  },
+  {
+    "key": "ruh_flats_b",
+    "region": "ruh",
+    "role": "flats_b",
+    "name": "叠层阳台钢砖公寓",
+    "group": "住宅",
+    "size": [
+      15.8,
+      13.96,
+      8.72
+    ],
+    "tris": 3600
+  },
+  {
+    "key": "ruh_villa",
+    "region": "ruh",
+    "role": "villa",
+    "name": "表现主义花房工长宅",
+    "group": "住宅",
+    "size": [
+      7.6,
+      6.83,
+      7.0
+    ],
+    "tris": 804
+  },
+  {
+    "key": "ruh_mill",
+    "region": "ruh",
+    "role": "mill",
+    "name": "鲁尔钢架天窗重工厅",
+    "group": "工矿",
+    "size": [
+      26.3,
+      17.66,
+      10.76
+    ],
+    "tris": 2412
+  },
+  {
+    "key": "ruh_forge",
+    "region": "ruh",
+    "role": "forge",
+    "name": "外露钢肋锯齿铸造厂",
+    "group": "工矿",
+    "size": [
+      25.2,
+      9.55,
+      10.75
+    ],
+    "tris": 2360
+  },
+  {
+    "key": "ruh_furnace",
+    "region": "ruh",
+    "role": "furnace",
+    "name": "钢笼斜桥提升高炉",
+    "group": "工矿",
+    "size": [
+      7.8,
+      20.8,
+      14.8
+    ],
+    "tris": 400
+  },
+  {
+    "key": "ruh_power",
+    "region": "ruh",
+    "role": "power",
+    "name": "釉砖双囱动力大厅",
+    "group": "工矿",
+    "size": [
+      22.3,
+      14.76,
+      12.6
+    ],
+    "tris": 1296
+  },
+  {
+    "key": "ruh_silo",
+    "region": "ruh",
+    "role": "silo",
+    "name": "红铁外架双联煤气罐",
+    "group": "工矿",
+    "size": [
+      15.74,
+      16.8,
+      8.4
+    ],
+    "tris": 836
+  },
+  {
+    "key": "ruh_mine",
+    "region": "ruh",
+    "role": "mine",
+    "name": "双斜撑钢铁井架楼",
+    "group": "工矿",
+    "size": [
+      5.6,
+      20.9,
+      13.8
+    ],
+    "tris": 268
+  },
+  {
+    "key": "ruh_shop_a",
+    "region": "ruh",
+    "role": "shop_a",
+    "name": "阶梯山墙釉砖商铺",
+    "group": "商铺",
+    "size": [
+      7.6,
+      9.08,
+      8.28
+    ],
+    "tris": 1412
+  },
+  {
+    "key": "ruh_shop_b",
+    "region": "ruh",
+    "role": "shop_b",
+    "name": "砖肋高窗商业大厦",
+    "group": "商铺",
+    "size": [
+      13.4,
+      11.41,
+      8.23
+    ],
+    "tris": 3128
+  },
+  {
+    "key": "ruh_civic_a",
+    "region": "ruh",
+    "role": "civic_a",
+    "name": "方塔砖构实业会馆",
+    "group": "城镇",
+    "size": [
+      20.0,
+      14.79,
+      10.36
+    ],
+    "tris": 2472
+  },
+  {
+    "key": "ruh_station",
+    "region": "ruh",
+    "role": "station",
+    "name": "大拱玻顶砖砌车站",
+    "group": "铁路",
+    "size": [
+      27.6,
+      13.59,
+      10.2
+    ],
+    "tris": 2612
+  },
+  {
+    "key": "pen_row_a",
+    "region": "pen",
+    "role": "row_a",
+    "name": "奔宁灰石通窗排屋",
+    "group": "住宅",
+    "size": [
+      9.01,
+      7.6,
+      7.4
+    ],
+    "tris": 2308
+  },
+  {
+    "key": "pen_row_b",
+    "region": "pen",
+    "role": "row_b",
+    "name": "山墙灰石矿工排屋",
+    "group": "住宅",
+    "size": [
+      19.69,
+      7.1,
+      5.79
+    ],
+    "tris": 3020
+  },
+  {
+    "key": "pen_loft",
+    "region": "pen",
+    "role": "loft",
+    "name": "吊货石砌织布阁楼",
+    "group": "住宅",
+    "size": [
+      13.21,
+      9.44,
+      7.51
+    ],
+    "tris": 2720
+  },
+  {
+    "key": "pen_flats_a",
+    "region": "pen",
+    "role": "flats_a",
+    "name": "灰石拱廊多层公寓",
+    "group": "住宅",
+    "size": [
+      18.6,
+      13.0,
+      8.95
+    ],
+    "tris": 5312
+  },
+  {
+    "key": "pen_flats_b",
+    "region": "pen",
+    "role": "flats_b",
+    "name": "圆石梯塔山谷宿舍",
+    "group": "住宅",
+    "size": [
+      15.8,
+      13.41,
+      10.09
+    ],
+    "tris": 4104
+  },
+  {
+    "key": "pen_villa",
+    "region": "pen",
+    "role": "villa",
+    "name": "四坡板岩灰石宅",
+    "group": "住宅",
+    "size": [
+      7.6,
+      7.5,
+      7.39
+    ],
+    "tris": 1200
+  },
+  {
+    "key": "pen_mill",
+    "region": "pen",
+    "role": "mill",
+    "name": "奔宁粗石双脊纺纱厂",
+    "group": "工矿",
+    "size": [
+      27.38,
+      17.86,
+      10.73
+    ],
+    "tris": 2496
+  },
+  {
+    "key": "pen_forge",
+    "region": "pen",
+    "role": "forge",
+    "name": "石拱双囱锻铁车间",
+    "group": "工矿",
+    "size": [
+      25.2,
+      10.2,
+      9.97
+    ],
+    "tris": 2332
+  },
+  {
+    "key": "pen_furnace",
+    "region": "pen",
+    "role": "furnace",
+    "name": "方锥石砌冶铁高炉",
+    "group": "工矿",
+    "size": [
+      7.8,
+      20.6,
+      14.8
+    ],
+    "tris": 476
+  },
+  {
+    "key": "pen_power",
+    "region": "pen",
+    "role": "power",
+    "name": "灰石锯齿泵房电厂",
+    "group": "工矿",
+    "size": [
+      22.3,
+      14.06,
+      12.84
+    ],
+    "tris": 1220
+  },
+  {
+    "key": "pen_silo",
+    "region": "pen",
+    "role": "silo",
+    "name": "碉堡式粗石储粮塔",
+    "group": "工矿",
+    "size": [
+      15.6,
+      18.62,
+      8.42
+    ],
+    "tris": 980
+  },
+  {
+    "key": "pen_mine",
+    "region": "pen",
+    "role": "mine",
+    "name": "马拉科夫石砌井塔",
+    "group": "工矿",
+    "size": [
+      6.0,
+      20.31,
+      13.87
+    ],
+    "tris": 392
+  },
+  {
+    "key": "pen_shop_a",
+    "region": "pen",
+    "role": "shop_a",
+    "name": "灰石板岩街角铺",
+    "group": "商铺",
+    "size": [
+      7.68,
+      9.0,
+      8.29
+    ],
+    "tris": 1204
+  },
+  {
+    "key": "pen_shop_b",
+    "region": "pen",
+    "role": "shop_b",
+    "name": "石雕山花合作商行",
+    "group": "商铺",
+    "size": [
+      13.4,
+      11.53,
+      8.35
+    ],
+    "tris": 2968
+  },
+  {
+    "key": "pen_civic_a",
+    "region": "pen",
+    "role": "civic_a",
+    "name": "古典灰石拱廊交易所",
+    "group": "城镇",
+    "size": [
+      20.0,
+      11.64,
+      10.43
+    ],
+    "tris": 2816
+  },
+  {
+    "key": "pen_station",
+    "region": "pen",
+    "role": "station",
+    "name": "双山墙灰石客运站",
+    "group": "铁路",
+    "size": [
+      27.6,
+      11.58,
+      11.89
+    ],
+    "tris": 3132
+  },
+  {
+    "key": "neg_row_a",
+    "region": "neg",
+    "role": "row_a",
+    "name": "新英格兰白廊木板屋",
+    "group": "住宅",
+    "size": [
+      9.13,
+      7.8,
+      6.18
+    ],
+    "tris": 1808
+  },
+  {
+    "key": "neg_row_b",
+    "region": "neg",
+    "role": "row_b",
+    "name": "洛厄尔老虎窗砖排屋",
+    "group": "住宅",
+    "size": [
+      19.73,
+      7.3,
+      5.59
+    ],
+    "tris": 3764
+  },
+  {
+    "key": "neg_loft",
+    "region": "neg",
+    "role": "loft",
+    "name": "白亭钟楼工匠楼",
+    "group": "住宅",
+    "size": [
+      13.16,
+      11.19,
+      6.75
+    ],
+    "tris": 2944
+  },
+  {
+    "key": "neg_flats_a",
+    "region": "neg",
+    "role": "flats_a",
+    "name": "古典白柱厂办宿舍楼",
+    "group": "住宅",
+    "size": [
+      18.6,
+      15.0,
+      9.55
+    ],
+    "tris": 4712
+  },
+  {
+    "key": "neg_flats_b",
+    "region": "neg",
+    "role": "flats_b",
+    "name": "白檐转角旅舍楼",
+    "group": "住宅",
+    "size": [
+      15.8,
+      13.02,
+      8.74
+    ],
+    "tris": 3992
+  },
+  {
+    "key": "neg_villa",
+    "region": "neg",
+    "role": "villa",
+    "name": "维多利亚八角亭廊宅",
+    "group": "住宅",
+    "size": [
+      7.77,
+      7.15,
+      7.05
+    ],
+    "tris": 928
+  },
+  {
+    "key": "neg_mill",
+    "region": "neg",
+    "role": "mill",
+    "name": "洛厄尔白钟塔织布厂",
+    "group": "工矿",
+    "size": [
+      26.73,
+      20.04,
+      12.91
+    ],
+    "tris": 2688
+  },
+  {
+    "key": "neg_forge",
+    "region": "neg",
+    "role": "forge",
+    "name": "白脊高窗红砖铸造厂",
+    "group": "工矿",
+    "size": [
+      25.2,
+      10.57,
+      9.78
+    ],
+    "tris": 2392
+  },
+  {
+    "key": "neg_furnace",
+    "region": "neg",
+    "role": "furnace",
+    "name": "三联红砖瓶式窑塔",
+    "group": "工矿",
+    "size": [
+      7.8,
+      20.55,
+      14.8
+    ],
+    "tris": 540
+  },
+  {
+    "key": "neg_power",
+    "region": "neg",
+    "role": "power",
+    "name": "花岗岩基高窗电厂",
+    "group": "工矿",
+    "size": [
+      22.6,
+      13.22,
+      12.8
+    ],
+    "tris": 1032
+  },
+  {
+    "key": "neg_silo",
+    "region": "neg",
+    "role": "silo",
+    "name": "白廊多管谷物电梯仓",
+    "group": "工矿",
+    "size": [
+      15.6,
+      18.96,
+      8.4
+    ],
+    "tris": 836
+  },
+  {
+    "key": "neg_mine",
+    "region": "neg",
+    "role": "mine",
+    "name": "白顶木构选煤井塔",
+    "group": "工矿",
+    "size": [
+      5.93,
+      21.58,
+      13.8
+    ],
+    "tris": 692
+  },
+  {
+    "key": "neg_shop_a",
+    "region": "neg",
+    "role": "shop_a",
+    "name": "飞檐百叶街面铺",
+    "group": "商铺",
+    "size": [
+      7.6,
+      8.62,
+      8.28
+    ],
+    "tris": 1292
+  },
+  {
+    "key": "neg_shop_b",
+    "region": "neg",
+    "role": "shop_b",
+    "name": "新英格兰钟亭商楼",
+    "group": "商铺",
+    "size": [
+      13.4,
+      14.7,
+      8.27
+    ],
+    "tris": 3100
+  },
+  {
+    "key": "neg_civic_a",
+    "region": "neg",
+    "role": "civic_a",
+    "name": "白柱尖顶市政学堂",
+    "group": "城镇",
+    "size": [
+      20.0,
+      14.62,
+      11.2
+    ],
+    "tris": 2752
+  },
+  {
+    "key": "neg_station",
+    "region": "neg",
+    "role": "station",
+    "name": "白钟塔联合客运站",
+    "group": "铁路",
+    "size": [
+      27.6,
+      17.67,
+      10.35
+    ],
+    "tris": 3112
+  },
+  {
+    "key": "bel_row_a",
+    "region": "bel",
+    "role": "row_a",
+    "name": "巴黎孟莎石灰岩排屋",
+    "group": "住宅",
+    "size": [
+      8.8,
+      7.4,
+      6.47
+    ],
+    "tris": 2052
+  },
+  {
+    "key": "bel_row_b",
+    "region": "bel",
+    "role": "row_b",
+    "name": "铸铁阳台孟莎连栋屋",
+    "group": "住宅",
+    "size": [
+      19.46,
+      7.2,
+      5.27
+    ],
+    "tris": 3212
+  },
+  {
+    "key": "bel_loft",
+    "region": "bel",
+    "role": "loft",
+    "name": "拱廊孟莎画室公寓",
+    "group": "住宅",
+    "size": [
+      13.0,
+      9.22,
+      6.92
+    ],
+    "tris": 3572
+  },
+  {
+    "key": "bel_flats_a",
+    "region": "bel",
+    "role": "flats_a",
+    "name": "奥斯曼铜顶转角公寓",
+    "group": "住宅",
+    "size": [
+      18.6,
+      12.63,
+      9.06
+    ],
+    "tris": 5000
+  },
+  {
+    "key": "bel_flats_b",
+    "region": "bel",
+    "role": "flats_b",
+    "name": "铜穹孟莎高窗宿舍",
+    "group": "住宅",
+    "size": [
+      15.8,
+      16.03,
+      8.47
+    ],
+    "tris": 4564
+  },
+  {
+    "key": "bel_villa",
+    "region": "bel",
+    "role": "villa",
+    "name": "美好年代铜穹别墅",
+    "group": "住宅",
+    "size": [
+      7.6,
+      9.05,
+      7.0
+    ],
+    "tris": 1484
+  },
+  {
+    "key": "bel_mill",
+    "region": "bel",
+    "role": "mill",
+    "name": "美好年代铁玻拱顶厂",
+    "group": "工矿",
+    "size": [
+      26.3,
+      18.0,
+      10.52
+    ],
+    "tris": 2144
+  },
+  {
+    "key": "bel_forge",
+    "region": "bel",
+    "role": "forge",
+    "name": "铜穹三亭拱顶铸钢厅",
+    "group": "工矿",
+    "size": [
+      25.2,
+      11.58,
+      9.7
+    ],
+    "tris": 2696
+  },
+  {
+    "key": "bel_furnace",
+    "region": "bel",
+    "role": "furnace",
+    "name": "八角石灰岩冶炼塔",
+    "group": "工矿",
+    "size": [
+      7.8,
+      20.6,
+      14.8
+    ],
+    "tris": 448
+  },
+  {
+    "key": "bel_power",
+    "region": "bel",
+    "role": "power",
+    "name": "大铜穹轮机动力厅",
+    "group": "工矿",
+    "size": [
+      22.32,
+      14.0,
+      12.5
+    ],
+    "tris": 1020
+  },
+  {
+    "key": "bel_silo",
+    "region": "bel",
+    "role": "silo",
+    "name": "双铜穹廊桥储粮塔",
+    "group": "工矿",
+    "size": [
+      15.7,
+      17.8,
+      8.4
+    ],
+    "tris": 396
+  },
+  {
+    "key": "bel_mine",
+    "region": "bel",
+    "role": "mine",
+    "name": "八角铜顶石砌井塔",
+    "group": "工矿",
+    "size": [
+      5.9,
+      20.6,
+      13.8
+    ],
+    "tris": 228
+  },
+  {
+    "key": "bel_shop_a",
+    "region": "bel",
+    "role": "shop_a",
+    "name": "孟莎老虎窗街角铺",
+    "group": "商铺",
+    "size": [
+      7.6,
+      9.25,
+      8.25
+    ],
+    "tris": 1468
+  },
+  {
+    "key": "bel_shop_b",
+    "region": "bel",
+    "role": "shop_b",
+    "name": "铜尖塔拱廊百货厦",
+    "group": "商铺",
+    "size": [
+      13.4,
+      12.09,
+      9.09
+    ],
+    "tris": 2736
+  },
+  {
+    "key": "bel_civic_a",
+    "region": "bel",
+    "role": "civic_a",
+    "name": "铜穹双亭市政宫殿",
+    "group": "城镇",
+    "size": [
+      20.0,
+      13.69,
+      10.86
+    ],
+    "tris": 2560
+  },
+  {
+    "key": "bel_station",
+    "region": "bel",
+    "role": "station",
+    "name": "大钟铜穹铁艺车站",
+    "group": "铁路",
+    "size": [
+      27.6,
+      18.42,
+      10.19
+    ],
+    "tris": 3304
+  }
+]

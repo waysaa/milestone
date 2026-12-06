@@ -18,16 +18,18 @@ def lean_roof(w,x,y,z,dx,dy,rise,cols):
     shingles=cols
     def point(u,t,offset):
         return (x+(u-.5)*dx,y+(t-.5)*dy,z+rise*t+offset)
-    w.mesh([point(0,0,-.045),point(1,0,-.045),point(1,1,-.045),point(0,1,-.045)],[(0,1,2,3),(3,2,1,0)],OAK[0])
+    w.mesh([point(0,0,-.045),point(1,0,-.045),point(1,1,-.045),point(0,1,-.045)],[(0,1,2,3)],OAK[0])
+    w.mesh([point(0,0,-.062),point(1,0,-.062),point(1,1,-.062),point(0,1,-.062)],[(3,2,1,0)],OAK[0])
     rows=max(4,round(math.hypot(dy,rise)/.36));cols=max(4,round(dx/.41))
     for j in range(rows):
         shift=.5*(j%2)
         for k in range(-1,cols):
             a=max(0,(k+shift)/cols);b=min(1,(k+1+shift)/cols)
             if b<=a:continue
-            t=j/rows;end=min(1,(j+1.14)/rows)
-            v=[point(a+.0018,t,.048),point(b-.0018,t,.048),point(b-.0018,end,.016),point(a+.0018,end,.016)]
-            w.mesh(v,[(0,1,2,3),(3,2,1,0)],palette(shingles))
+            t=j/rows;end=(j+1.0)/rows
+            c=palette(shingles)
+            v=[point(a+.003,t,.052+j*.003),point(b-.003,t,.052+j*.003),point(b-.003,end,.020+j*.003),point(a+.003,end,.020+j*.003)]
+            w.mesh(v,[(0,1,2,3)],c)
     box(w,x,y-dy/2,z,dx,.105,.13,OAK[1])
 
 def balcony(w,x,y,z,width):
@@ -46,10 +48,14 @@ def stall_canvas(w,x,y,z,width,depth,color,cream='e7d6ac'):
             t=j/5;v=(j+1)/5
             warp=lambda u:z-.27*u-.16*math.sin(math.pi*u)
             p=[(a,y-depth*t,warp(t)),(b,y-depth*t,warp(t)),(b,y-depth*v,warp(v)),(a,y-depth*v,warp(v))]
-            w.mesh(p,[(3,2,1,0),(0,1,2,3)],col)
+            p_under=[(px,py,pz-.016) for px,py,pz in p]
+            w.mesh(p,[(3,2,1,0)],col)
+            w.mesh(p_under,[(0,1,2,3)],col)
         front=y-depth;h=z-.27
         pts=[(a,front,h),(b,front,h),(b-.028,front,h-.12),((a+b)/2,front-.015,h-.19),(a+.028,front,h-.12)]
-        w.mesh(pts,[(0,1,2,3,4),(4,3,2,1,0)],col)
+        pts_back=[(px,py+.015,pz) for px,py,pz in pts]
+        w.mesh(pts,[(0,1,2,3,4)],col)
+        w.mesh(pts_back,[(4,3,2,1,0)],col)
     for u in (x-width/2+.06,x+width/2-.06):
         rod(w,(u,y-depth,.04),(u,y-depth,z-.23),.047,OAK[2])
         rod(w,(u,y,z),(u,y-depth,z-.23),.035,OAK[1])

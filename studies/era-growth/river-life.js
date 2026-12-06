@@ -1,6 +1,6 @@
 import {byId} from './ancient-catalog.js';
 import {stream,bankWidth} from './surface.js';
-import {advanceRowboat,ancientSeats} from './river-motion.js';
+import {advanceRowboat,departureCourse,ancientSeats} from './river-motion.js';
 export const dockIds=new Set(['canoeLanding','stake-jetty','reed-pontoon','haul-ramp','mooring-piles']);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -9,6 +9,13 @@ export function dockDepth(terrain,dock){
   // Shorten the ramp in shallow reaches while keeping its shore anchor.
   const room=dock.side*(dock.z-stream(terrain,dock.x))-.88*bankWidth(terrain,dock.x);
   return Math.min(dock.scale,Math.max(.14,room/b[5]));
+}
+
+// A bank can shift locally around a building after the boat site was surveyed.
+export function launchZ(terrain,boat){
+  const center=stream(terrain,boat.x),half=bankWidth(terrain,boat.x);
+  const lane=boat.z-center;
+  return Math.abs(lane)<half?boat.z:center+Math.sign(lane)*half*.45;
 }
 
 export function voyage(plan,boat){
@@ -28,8 +35,8 @@ export function voyage(plan,boat){
     const margin=Math.min(hullRadius+.30,bankWidth(t,x)*.84);
     return {x,z:stream(t,x)+dock.side*(bankWidth(t,x)-margin)};
   }
-  function route(start,end,docks){
-    const p=[start],n=Math.max(5,Math.ceil(Math.abs(end.x-start.x)/.60));
+  function route(hull,end,docks){
+    const start=hull.position,p=[],n=Math.max(5,Math.ceil(Math.abs(end.x-start.x)/.60));
     const banks=docks.map(dock=>{
       const b=byId.get(dock.asset).bounds;
       const extent=Math.max(Math.abs(b[0]),Math.abs(b[3]))*dock.scale;
@@ -49,7 +56,17 @@ export function voyage(plan,boat){
       }
       p.push({x,z:center+Math.max(-limit,Math.min(limit,lane))});
     }
-    p.push(end);return p;
+    p.push(end);
+    return departureCourse(hull,p,bow,.90,(x,z)=>{
+      const lane=z-stream(t,x);
+      const toBank=bankWidth(t,x)-Math.abs(lane);
+      if(toBank<.08)return -4+toBank;
+      let room=toBank-halfBeam;
+      for(const {dock,reach,clearance} of banks){
+        if(Math.abs(x-dock.x)<reach)room=Math.min(room,clearance-dock.side*lane);
+      }
+      return room;
+    });
   }
   return (o,dt,time,docks,work,retiring=false)=>{
     if(!docks.length)return;
@@ -61,7 +78,7 @@ export function voyage(plan,boat){
         o.userData.freight=null;berth=target=dock;points=[];index=0;rest=0;
         return dock;
       }
-      if(target!==dock||index>=points.length){target=dock;points=route(o.position,end,docks);index=1;rest=0;}
+      if(target!==dock||index>=points.length){target=dock;points=route(o,end,docks);index=0;rest=0;}
     }
     if(rest>0){rest-=dt;return;}
     if(index>=points.length){
@@ -79,7 +96,7 @@ export function voyage(plan,boat){
         if(!fishingHull&&peers.length&&good){
           inventory[good]--;cargo=good;target=peers[calls++%peers.length];
         }else if(fishingHull||boat.asset==='cargoCanoe'){
-          const x=berth.x+(calls++%2?1:-1)*(fishingHull?5.4:8.5);
+          const x=mooring(berth).x+(calls++%2?1:-1)*(fishingHull?5.4:8.5);
           target={x,z:stream(t,x)};
         }else if(peers.length){
           target=peers[calls++%peers.length];
@@ -92,10 +109,10 @@ export function voyage(plan,boat){
         const shape=cargo==='wood'?'timber':cargo==='fish'?'catch':['pottery','salt'].includes(cargo)?'jar':'bundle';
         for(const part of hold.children)part.visible=part.name===shape;
       }
-      points=route(o.position,target.id?mooring(target):target,docks);
-      index=1;rest=target.id?1.3:2.4;
+      points=route(o,target.id?mooring(target):target,docks);
+      index=0;rest=target.id?1.3:2.4;return;
     }
-    index=advanceRowboat(o,points,index,dt,pace,bow,1.7);
+    index=advanceRowboat(o,points,index,dt,pace,bow);
     o.position.y=-.023+.018*Math.sin(time*1.4);
     o.rotation.z=(raft?.009:.024)*Math.sin(time*(raft?1.02:1.42));
   };

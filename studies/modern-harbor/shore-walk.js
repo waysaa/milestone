@@ -31,7 +31,7 @@ export function planShoreWalk(blocks,shore){
   }
   const candidates=[];
   for(const b of northern){
-    if(addresses.has(b.i+','+(b.j-1)))continue;
+    if(b.z>-115||addresses.has(b.i+','+(b.j-1)))continue;
     const starts=[];
     for(const side of [2,1,3]){
       const s=b.streetSides[side];if(!s.type)continue;

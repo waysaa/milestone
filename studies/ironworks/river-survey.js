@@ -17,7 +17,7 @@ function sample(rows,y){
   const [a,x,w]=rows[i-1],[b,xx,ww]=rows[i],t=smooth((y-a)/(b-a));
   return [x+(xx-x)*t,w+(ww-w)*t];
 }
-export function surveyRiver(family,random){
+export function surveyRiver(family,random,enhanced=false){
   const basin=basins[family],phase=random()*Math.PI*2,scale=.85+random()*.3;
   const upper=86,lower=179;
   function stations(start,distances,values){
@@ -45,11 +45,21 @@ export function surveyRiver(family,random){
     return (bend+(width-9.7)*inChannel)*(1-smooth((distance-18)/322));
   }
   function relief(x,y){
-    const uphill=smooth((Math.abs(y)-235)/95);
-    if(!uphill)return 0;
     const d=Math.abs(x-originalChannel(y));
-    const shoulder=smooth((d-22)/92),crest=.55+.25*Math.sin(x*.017+phase)+.2*Math.cos(.027*y-.009*x+phase);
-    return uphill*shoulder*basin.ridge*crest;
+    const shoulder=smooth((d-22)/92);
+    const crest=.55+.25*Math.sin(x*.017+phase)+.2*Math.cos(.027*y-.009*x+phase);
+    const uphill=smooth((Math.abs(y)-235)/95);
+    let h=uphill*shoulder*basin.ridge*crest;
+    if(enhanced){
+      // Flanking east/west valley hillsides well clear of all yards & tracks (|x| > 405),
+      // plus richer northern/outer valley ridges so hills cast authentic sunlight shadows.
+      const flank=smooth((Math.abs(x)-405)/105)*smooth((d-40)/85);
+      const ridgeH=Math.max(36,basin.ridge*1.12);
+      const flankCrest=.52+.28*Math.sin(y*.014+phase*1.3)+.20*Math.cos(x*.019-y*.011+phase);
+      h=Math.max(h,flank*ridgeH*.78*flankCrest);
+      if(uphill>0)h=Math.max(h,uphill*shoulder*ridgeH*crest);
+    }
+    return h;
   }
   // Islands occupy only the widened natural reaches, clear of every bridge
   // and the working barges in the lower canal.

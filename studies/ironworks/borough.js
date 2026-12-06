@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {buildingPlanting} from '../creek-hamlet/source/building-planting.js';
+import {buildingLawn} from '../creek-hamlet/source/building-lawn.js';
 import {animateJoint} from './joints.js';
 import {trafficClock} from './traffic.js';
 import {freightLoad} from './operations.js';
@@ -11,8 +13,21 @@ const compose=(m,x,y,z,heading)=>m.makeRotationY(heading).setPosition(x,z,-y);
 
 function catalogAsset(item,template){
   template.removeFromParent();
+  // A catalogue copy can already carry the source building’s frontage.
+  for(const node of [...template.children])if(node.userData.frontage||node.userData.residentialGround)node.removeFromParent();
   template.updateMatrixWorld(true);
   const bounds=new T.Box3().setFromObject(template,true);
+  if(['住宅','商铺','城镇','工矿'].includes(item.group)){
+    const key=item.key+(item.styleKey??'');
+    const seed=[...key].reduce((value,c)=>Math.imul(value,31)+c.charCodeAt(0),0);
+    const dimensions=[...bounds.min.toArray(),...bounds.max.toArray()],residential=item.group==='住宅';
+    const planting=buildingPlanting('industrial',dimensions,seed,{residential});
+    const lawn=residential?buildingLawn('industrial',dimensions,seed):null;
+    if(planting){
+      const model=new T.Group();model.add(template,planting);if(lawn)model.add(lawn);
+      template=model;template.updateMatrixWorld(true);
+    }
+  }
   return {item,template,bounds,center:bounds.getCenter(new T.Vector3()),size:bounds.getSize(new T.Vector3()),locations:[]};
 }
 
@@ -94,7 +109,7 @@ export function borough(model,scene,plan,construction) {
     for(const g of geometry){vertices+=g.attributes.position.count;indices+=g.index.count;}
     const batch=new T.BatchedMesh(parts.length,vertices,indices,mat);
     batch.sortObjects=false;batch.frustumCulled=false;
-    batch.castShadow=true;batch.receiveShadow=true;scene.add(batch);targets.push(batch);
+    batch.castShadow=mat.name!=='residential-lawn';batch.receiveShadow=true;scene.add(batch);targets.push(batch);
     const ids=new Map(),slots=[];
     for(const g of geometry)ids.set(g,batch.addGeometry(g));
     for(const p of parts){

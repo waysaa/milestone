@@ -162,7 +162,7 @@ def homes(w,root):
     box(w,x-.82,-1.56,.93,.79,.11,1.86,'77614a');window(w,x+.99,-1.56,1.42,.69,.67,shutters=True)
     box(w,x+.86,1.10,3.51,.56,.66,2.60,BRICK[0]);box(w,x+.86,1.1,4.84,.68,.77,.15,BRICK[1])
     for u,y in [(-2.65,-1.95),(1.91,-1.87),(5.90,-1.83)]:pot(w,u,y,.04,.22,.37);basket(w,u+.40,y,.04,.19,.26)
-    w.build('Stepped stair house, jettied gable and straw cottage').parent=root
+    w.build('Stepped stair house, jettied gable and straw cottage',resolve_overlaps=True).parent=root
 
 def garden_lodge(w,root):
     stone_band(w,0,2.41,.14);stone_band(w,.14,2.24,.14)
@@ -195,7 +195,7 @@ def cloth_loggia(w,root):
         cloth(w,x-.34,-1.61,2.95,.68,.59,col)
         table(w,x,.23,1.48,.76,.91)
         for j in range(3):rod(w,(x-.46,.01+j*.18,1.04),(x+.43,.01+j*.18,1.04),.093,[col,'cbb88d',col][j],n=12)
-    w.build('Four bay cloth exchange loggia').parent=root
+    w.build('Four bay cloth exchange loggia',resolve_overlaps=True).parent=root
 
 # Place records are also the source for the catalogue and thumbnail studio.
 from abbey import abbey_church,rose_walk

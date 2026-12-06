@@ -3,6 +3,7 @@ import {surveyedRoute} from './surveyed-route.js';
 import {originalChannel} from './river-survey.js';
 import region from './region.json' with {type:'json'};
 import {fairRailAlignment} from './rail-circuits.js';
+import {railDirection,railGrade,railLink,railRadius,railSpan} from './rail-links.js';
 import stockBounds from './footprints.json' with {type:'json'};
 import processBounds from './process-footprints.json' with {type:'json'};
 import {overlaps} from './factory-estates.js';
@@ -94,6 +95,33 @@ function lengthTable(points){
   let last=0;
   return points.map((p,i)=>i?(last+=Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])):0);
 }
+function withDeparture(points,direction){
+  let distance=0,best,score=-Infinity;
+  function consider(i,tangent,reach,arrival,cost){
+    const lead=railLink(points[0],points[i],direction,tangent,reach,arrival);
+    const sample=i+1<points.length?[...lead,points[i+1]]:lead;
+    const radius=Math.min(...sample.slice(1,-1).map((p,j)=>railRadius(sample[j],p,sample[j+2])));
+    const fit=radius<14?radius-100:Math.min(radius,32)-cost;
+    if(fit>score){best=[...lead,...points.slice(i+1)];score=fit;}
+  }
+  for(let i=1;i+1<points.length;i++){
+    distance+=railSpan(points[i-1],points[i]);
+    if(distance<14)continue;
+    if(distance>75)break;
+    const tangent=railDirection(points[i-1],points[i+1]);
+    const span=railSpan(points[0],points[i]);
+    for(const handle of [.33,.46,.59])consider(i,tangent,span*handle,span*.38,distance*.06);
+  }
+  const last=points.length-1,span=railSpan(points[0],points[last]);
+  const target=railDirection(points[0],points[last]),angle=Math.atan2(target[1],target[0]);
+  for(const turn of [0,.36,-.36,.72,-.72,1.08,-1.08,1.44,-1.44,1.8,-1.8]){
+    const tangent=[Math.cos(angle+turn),Math.sin(angle+turn)];
+    for(const reach of [.33,.50,.68,.88])for(const arrival of [.33,.54]){
+      consider(last,tangent,span*reach,span*arrival,span*.03+4+Math.abs(turn));
+    }
+  }
+  return best??points;
+}
 function boxAt(x,y,angle,bounds){
   const c=Math.cos(angle),s=Math.sin(angle);
   const [l,b,r,t]=bounds,u=(l+r)/2,v=(b+t)/2;
@@ -107,28 +135,80 @@ function corridor(points,width){
 }
 
 export function surveyProcessDistricts(plan,industries,primary,alternate){
-  const {map,pose,seed}=plan,kind=industrialTopology(seed),design=industrialLayouts[kind];
+  const {map,pose,seed,version}=plan,kind=industrialTopology(seed),base=industrialLayouts[kind];
+  const keepV7Plots=version>=7;
+  let design=base;
+  if(keepV7Plots&&kind===3)design={...base,edges:base.edges.slice(0,3),trip:['a','b','c','b','a']};
   let state=mixIndustry(seed^0x54c7261);
   const random=()=>mixIndustry(state=(state+0x9e3779b9)>>>0)/4294967296;
   const scaleX=.88+random()*.25,scaleY=.90+random()*.18,deltaX=(random()-.5)*12,deltaY=(random()-.5)*9;
   // Stretch the western and eastern plains independently of the surveyed banks.
   const chart=([x,y])=>[48+(x-48)*scaleX+deltaX,-282+(y+282)*scaleY+deltaY];
   const nodes=Object.fromEntries(Object.entries(design.nodes).map(([key,p])=>[key,chart(p)]));
-  const bridgeHeight=(x,y)=>kind===1?.67+3.35*smooth((81-Math.abs(x-originalChannel(y)))/51):.67;
+  const bridgeHeight=(x,y)=>kind===1&&!keepV7Plots?.67+3.35*smooth((81-Math.abs(x-originalChannel(y)))/51):.67;
   const surveyedEdges=design.edges.map(([a,b,via])=>{
     const raw=fillet([nodes[a],...via.map(chart),nodes[b]]);
     return {a,b,raw,points:sampleTrack(raw,map,bridgeHeight)};
   });
   const surveyedSidings=design.sidings.map(([start,via])=>sampleTrack(fillet([nodes[start],...via.map(chart)]),map,bridgeHeight));
-  const edges=surveyedEdges.map(e=>({...e,points:fairRailAlignment(e.points)}));
-  const sidings=surveyedSidings.map(fairRailAlignment);
+  const edges=surveyedEdges.map(e=>({...e,points:fairRailAlignment(e.points,keepV7Plots?14:4)}));
+  if(keepV7Plots){
+    const [first,second,third]=edges;
+    const incoming=railDirection(first.points.at(-2),first.points.at(-1));
+    if(kind===1){
+      second.points=withDeparture(second.points,incoming);
+      const [riverX]=map(originalChannel(nodes.a[1]),nodes.a[1]);
+      const mid=first.points.reduce((best,p,i)=>Math.abs(p[0]-riverX)<Math.abs(first.points[best][0]-riverX)?i:best,0);
+      const metres=lengthTable(first.points),span=17;
+      first.points=first.points.map(([x,y],i)=>{
+        const side=i<mid?metres[mid]:metres.at(-1)-metres[mid];
+        const run=Math.min(84,side-span);
+        const approach=1-Math.max(0,Math.abs(metres[i]-metres[mid])-span)/Math.max(1,run);
+        return [x,y,.67+3.35*railGrade(clamp(approach))];
+      });
+    }else if(kind===2){
+      const [a,b]=[second,third].map(e=>railDirection(e.points[0],e.points.at(-1)));
+      const heading=unit(incoming[0]+(a[0]+b[0])*.58,incoming[1]+(a[1]+b[1])*.58);
+      first.points=withDeparture(first.points.slice().reverse(),heading.map(v=>-v)).reverse();
+      second.points=withDeparture(second.points,heading);
+      third.points=withDeparture(third.points,heading);
+    }else{
+      const onward=railDirection(second.points[0],second.points[1]);
+      const heading=unit(incoming[0]+onward[0],incoming[1]+onward[1]);
+      first.points=withDeparture(first.points.slice().reverse(),heading.map(v=>-v)).reverse();
+      second.points=withDeparture(second.points,heading);
+      if(third){
+        const arrive=railDirection(second.points.at(-2),second.points.at(-1));
+        third.points=withDeparture(third.points,arrive.map(v=>-v));
+      }
+    }
+  }
+  const sidings=surveyedSidings.map((p,i)=>{
+    const path=fairRailAlignment(p,keepV7Plots?12:4);
+    if(!keepV7Plots)return path;
+    const [node]=design.sidings[i],towards=railDirection(path[0],path.at(-1));
+    const directions=edges.filter(e=>e.a===node||e.b===node).map(e=>e.a===node?
+      railDirection(e.points[0],e.points[1]):railDirection(e.points.at(-1),e.points.at(-2)));
+    const heading=directions.flatMap(d=>[d,d.map(v=>-v)]).sort((a,b)=>
+      (b[0]-a[0])*towards[0]+(b[1]-a[1])*towards[1])[0];
+    return withDeparture(path,heading);
+  });
+  // Facility placement still uses the v7 survey below. The motor and its
+  // freight use the original routes, including the full lock-basin circuit.
+  const runningHeight=(x,y)=>kind===1?.67+3.35*smooth((81-Math.abs(x-originalChannel(y)))/51):.67;
+  const runningEdges=keepV7Plots?base.edges.map(([a,b,via])=>{
+    const raw=fillet([nodes[a],...via.map(chart),nodes[b]]);
+    return {a,b,raw,points:fairRailAlignment(sampleTrack(raw,map,runningHeight))};
+  }):edges;
+  const runningSidings=keepV7Plots?base.sidings.map(([start,via])=>
+    fairRailAlignment(sampleTrack(fillet([nodes[start],...via.map(chart)]),map,runningHeight))):sidings;
   const sections=new Map();
-  for(const edge of edges){sections.set(edge.a+edge.b,edge.points);sections.set(edge.b+edge.a,edge.points.slice().reverse());}
-  const route=[],calls=[0],callNodes=[design.trip[0]];
-  const reversal=[design.trip[1]===design.trip.at(-2)];
+  for(const edge of runningEdges){sections.set(edge.a+edge.b,edge.points);sections.set(edge.b+edge.a,edge.points.slice().reverse());}
+  const route=[],calls=[0],callNodes=[base.trip[0]];
+  const reversal=[base.trip[1]===base.trip.at(-2)];
   let mileage=0;
-  for(let i=1;i<design.trip.length;i++){
-    const key=design.trip[i],next=sections.get(design.trip[i-1]+key);
+  for(let i=1;i<base.trip.length;i++){
+    const key=base.trip[i],next=sections.get(base.trip[i-1]+key);
     for(const p of (i===1?next:next.slice(1))){
       if(route.length)mileage+=Math.hypot(p[0]-route.at(-1)[0],p[1]-route.at(-1)[1]);
       route.push(p);
@@ -136,7 +216,7 @@ export function surveyProcessDistricts(plan,industries,primary,alternate){
     // At a stub the two-cab flat motor stops before its other cab takes over.
     if(key!=='j'){
       calls.push(mileage);callNodes.push(key);
-      reversal.push(design.trip[i-1]===(design.trip[i+1]??design.trip[1]));
+      reversal.push(base.trip[i-1]===(base.trip[i+1]??base.trip[1]));
     }
   }
   const track=surveyedRoute(route),schedule=timetable(calls,4.2,8,2);
@@ -174,7 +254,8 @@ export function surveyProcessDistricts(plan,industries,primary,alternate){
   const lighter=register('process_lighter','厂港短途货驳','水运','vessel',{service:'processBoat',template:'river_lighter'});
   const quay=register('process_quay','工业驳运栈埠','水运','dock');
   const bounds={...stockBounds,...processBounds};
-  const reserved=surveyedEdges.map(e=>e.points).concat(surveyedSidings).flatMap(line=>corridor(line,2.45));
+  const reserved=(keepV7Plots?edges:surveyedEdges).map(e=>e.points)
+    .concat(keepV7Plots?sidings:surveyedSidings).flatMap(line=>corridor(line,2.45));
   const dockY=nodes[design.dock][1],bank=kind===1?1:-1;
   const dockRows=kind===3?[-21,5,31]:[0];
   const firstDock=[originalChannel(dockY)+bank*14,dockY+dockRows[0]];
@@ -295,11 +376,11 @@ export function surveyProcessDistricts(plan,industries,primary,alternate){
     const p=stops.c.stock;return {...train,x:p[0],y:p[1],z:p[2],visible:true};
   }
 
-  const bridge=kind===1?edges[0].points.filter(p=>p[2]>3.97):[];
+  const bridge=kind===1?runningEdges[0].points.filter(p=>p[2]>3.97):[];
   const maxX=Math.max(...route.map(p=>p[0])),minX=Math.min(...route.map(p=>p[0]));
   const maxY=Math.max(...route.map(p=>p[1])),minY=Math.min(...route.map(p=>p[1]));
   const center=[(maxX+minX)/2,(maxY+minY)/2];
-  return {kind,name:design.name,nodes,edges,sidings,bridge,parts,works,stops,waterfront,lane,approach,haulRoads,aprons,clearances:reserved,barge,boatId,center,
+  return {kind,name:design.name,nodes,edges:runningEdges,sidings:runningSidings,reservedTracks:keepV7Plots?{edges,sidings}:null,bridge,parts,works,stops,waterfront,lane,approach,haulRoads,aprons,clearances:reserved,barge,boatId,center,
     span:Math.max(118,maxX-minX+82,maxY-minY+74),motorId,cargoId,service,freight,period:schedule.duration,primary,alternate};
 }
 

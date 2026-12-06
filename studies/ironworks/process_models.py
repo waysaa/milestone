@@ -289,7 +289,7 @@ def export():
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete()
     for key,draw in MODELS.items():
-        m=Mesh('IW_'+key);draw(m);m.finish()
+        m=Mesh('IW_'+key);draw(m);m.finish(building=key != 'process_motor')
     bpy.context.view_layer.update()
     extents={}
     for key in MODELS:

@@ -1,11 +1,16 @@
 """Mesh workshop for the river-town Blender study. Dimensions are in metres."""
 import math
 import random
+import sys
+from pathlib import Path
 from functools import lru_cache
 import bpy
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'era-growth'))
+from coplanar_faces import partition_surfaces
 
 TAU = math.tau
 rng = random.Random(4207)
@@ -99,23 +104,27 @@ class Workshop:
         for face in faces:
             self.faces.append(tuple(base+i for i in face))
             self.paint.append(col);self.smooth.append(smooth)
-    def build(self,name,pivot=(0,0,0),ambient=True):
+    def build(self,name,pivot=(0,0,0),ambient=True,resolve_overlaps=False):
+        faces, owners = (partition_surfaces(self.verts, self.faces) if resolve_overlaps
+                         else (self.faces, range(len(self.faces))))
         mesh=bpy.data.meshes.new(name)
-        mesh.from_pydata(self.verts,[],self.faces);mesh.update()
+        mesh.from_pydata(self.verts,[],faces);mesh.update()
         mesh.materials.append(self.material)
         uv=mesh.uv_layers.new(name='Workshop atlas')
         pigment=mesh.color_attributes.new(name='Pigment',type='BYTE_COLOR',domain='CORNER')
         mesh.color_attributes.active_color=pigment
         tree=BVHTree.FromPolygons(self.verts,self.faces) if ambient else None
-        for face,c,smooth in zip(mesh.polygons,self.paint,self.smooth):
+        for face,owner in zip(mesh.polygons,owners):
+            c,smooth=self.paint[owner],self.smooth[owner]
             face.use_smooth=smooth
             nx,ny,nz=map(abs,face.normal)
             points=[mesh.vertices[i].co for i in face.vertices]
             axes=(0,1) if nz>max(nx,ny) else ((0,2) if ny>nx else (1,2))
             a,b=axes
-            if max(v[a] for v in points)-min(v[a] for v in points)<max(v[b] for v in points)-min(v[b] for v in points):a,b=b,a
-            u0=min(v[a] for v in points);v0=min(v[b] for v in points)
-            du=max(.25,max(v[a] for v in points)-u0);dv=max(.25,max(v[b] for v in points)-v0)
+            extent=[self.verts[i] for i in self.faces[owner]]
+            if max(v[a] for v in extent)-min(v[a] for v in extent)<max(v[b] for v in extent)-min(v[b] for v in extent):a,b=b,a
+            u0=min(v[a] for v in extent);v0=min(v[b] for v in extent)
+            du=max(.25,max(v[a] for v in extent)-u0);dv=max(.25,max(v[b] for v in extent)-v0)
             col,row=surface(c);rgb=color(c)
             shade=1
             if tree:

@@ -44,7 +44,10 @@ def shell(w,width,dep,eave,ridge,tiles=RED,wall=PLASTER,timber=True,front_gable=
                 if xx+.25<side:box(w,xx,front-.011,base+.50+row*.24,.505,.048,.214,BRICK,.009)
     else:
         masonry(w,0,front-.025,base+.35,width,eave-.43,max(4,round(eave/.4)))
-    if entrances:door(w,-width*.24,front-.09,base)
+    if entrances:
+        # Recess the door on narrow bays where its planks meet the glazing.
+        reveal = .045 if width * .46 < (.96 + .78) / 2 else .09
+        door(w,-width*.24,front-reveal,base)
     if eave>=3.45:
         for x in (-width*.24,width*.22):window(w,x,front-.10,base+eave-.68,.63,.81,shutters=timber)
     if entrances:window(w,width*.22,front-.10,base+1.25,.78,.77)
@@ -158,7 +161,7 @@ def new_building(w,i):
     y=-dd/2-.16;right=sx+ww/2+.19
     if i==11:
         table(w,.78,y-.16,1.9,.65,1.00);sign(w,-1.88,y,2.75,'coin')
-        roof(w,.77,y,2.41,1.1,2.2,.33,SLATE,False)
+        roof(w,.77,y,2.41,1.1,2.2,.33,SLATE,False,eave_gap=.012)
         roof(w,-.65,.5,3.97,1.1,1.25,.66,SLATE)
     elif i==14:
         stepped(w,y,ww,eave,top-.1)
@@ -304,24 +307,32 @@ def street_details(w,i):
 def hip_roof(w,x,y,eave,width,depth,rise,tiles):
     # Four tiled faces taper exactly to the hip rafters.
     half_x,half_y=width/2,depth/2;ridge=max(.12,half_x-half_y*.78)
+    def surface(points,shade,thickness=0):
+        a,b,c=points[:3]
+        if (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])<0:
+            points=points[::-1]
+        n=len(points)
+        faces=[tuple(range(n))]
+        if thickness:
+            faces.append(tuple(reversed(range(n,2*n))))
+            points=points+[(u,v,h-thickness) for u,v,h in points]
+        w.mesh(points,faces,shade)
     for side in (-1,1):
-        e=eave-.047;top=eave+rise-.047
-        w.mesh([(x-half_x,y+side*half_y,e),(x+half_x,y+side*half_y,e),(x+ridge,y,top),(x-ridge,y,top)],
-               [(0,1,2,3),(3,2,1,0)],OAK[0])
-        w.mesh([(x+side*half_x,y-half_y,e),(x+side*half_x,y+half_y,e),(x+side*ridge,y,top)],
-               [(0,1,2),(2,1,0)],OAK[0])
+        e=eave-.018;top=eave+rise-.018
+        surface([(x-half_x,y+side*half_y,e),(x+half_x,y+side*half_y,e),(x+ridge,y,top),(x-ridge,y,top)],OAK[0],.065)
+        surface([(x+side*half_x,y-half_y,e),(x+side*half_x,y+half_y,e),(x+side*ridge,y,top)],OAK[0],.065)
         for end in (False,True):
             rows=max(5,round(math.hypot(half_y,rise)/.39))
             def point(t,u,lip):
                 if end:return (x+side*(half_x+(ridge-half_x)*t),y+(2*u-1)*half_y*(1-t),eave+rise*t+lip)
                 return (x+(2*u-1)*(half_x+(ridge-half_x)*t),y+side*half_y*(1-t),eave+rise*t+lip)
             for j in range(rows):
-                t=j/rows;next_t=(j+1)/rows
+                t=j/rows;next_t=(j+1-.008)/rows
                 count=max(1,round((depth*(1-t) if end else width*(1-t)+2*ridge*t)/.43))
                 for k in range(count):
                     left=k/count;right=(k+1)/count
                     pts=[point(t,left+.002,.043),point(t,right-.002,.043),point(next_t,right-.002,.019),point(next_t,left+.002,.019)]
-                    w.mesh(pts,[(0,1,2,3),(3,2,1,0)],palette(tiles))
+                    surface(pts,palette(tiles))
         for b in (-1,1):
             rod(w,(x+side*half_x,y+b*half_y,eave+.04),(x+side*ridge,y,eave+rise+.04),.09,tiles[1],n=8)
     rod(w,(x-ridge,y,eave+rise+.06),(x+ridge,y,eave+rise+.06),.10,tiles[1],n=8)

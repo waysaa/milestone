@@ -14,6 +14,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from coplanar_faces import partition_surfaces
 
 TAU = math.tau
 rng = random.Random(2026)
@@ -315,9 +316,13 @@ class CraftWorkshop:
             self.quads.append(quad)
             self.smooth.append(smooth)
 
-    def build(self, name: str, pivot=(0.0, 0.0, 0.0), ambient: bool = True, uv_scale: float = 2.6):
+    def build(self, name: str, pivot=(0.0, 0.0, 0.0), ambient: bool = True, uv_scale: float = 2.6,
+              resolve_overlaps: bool = False):
+        original_faces = self.faces
+        faces, owners = (partition_surfaces(self.verts, self.faces) if resolve_overlaps
+                         else (self.faces, range(len(self.faces))))
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(self.verts, [], self.faces)
+        mesh.from_pydata(self.verts, [], faces)
         mesh.update()
 
         mat_index_map = {}
@@ -337,7 +342,8 @@ class CraftWorkshop:
         tree = BVHTree.FromPolygons(self.verts, self.faces) if ambient and self.faces else None
         rays = [Vector(r).normalized() for r in self.AO_RAYS]
 
-        for poly, c, quad, smooth in zip(mesh.polygons, self.paint, self.quads, self.smooth):
+        for poly, owner in zip(mesh.polygons, owners):
+            c, quad, smooth = self.paint[owner], self.quads[owner], self.smooth[owner]
             poly.use_smooth = smooth
             nx, ny, nz = abs(poly.normal.x), abs(poly.normal.y), abs(poly.normal.z)
             pts = [mesh.vertices[i].co for i in poly.vertices]
@@ -372,10 +378,12 @@ class CraftWorkshop:
                     uv.data[li].uv = (v[a] / tile, v[b] / tile)
                     pigment.data[li].color = (rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1.0)
             else:
-                u0 = min(v[a] for v in pts)
-                v0 = min(v[b] for v in pts)
-                du = max(0.35, max(v[a] for v in pts) - u0)
-                dv = max(0.35, max(v[b] for v in pts) - v0)
+                # Keep subdivided walls registered to their authored atlas rectangle.
+                extent = [self.verts[i] for i in original_faces[owner]]
+                u0 = min(v[a] for v in extent)
+                v0 = min(v[b] for v in extent)
+                du = max(0.35, max(v[a] for v in extent) - u0)
+                dv = max(0.35, max(v[b] for v in extent) - v0)
                 span_u = max(du, uv_scale)
                 span_v = max(dv, uv_scale)
                 col_q, row_q = quad if quad[0] < 2 else self.TRIM
@@ -699,9 +707,9 @@ def arcade_row(w: CraftWorkshop, x, y, z0, total_w, depth, arch_h, bays, pier_co
     for i in range(bays + 1):
         px = x - total_w * 0.5 + i * step
         bbox(w, px, y + s * (depth * 0.36), z0 + arch_h * 0.48, pier_w, pier_w * 1.15, arch_h * 0.96, pier_col, quad=CraftWorkshop.MASONRY, bevel=0.025)
-        qbox(w, px, y + s * (depth * 0.36), z0 + 0.14, pier_w + 0.10, pier_w + 0.10, 0.26, pier_col, quad=CraftWorkshop.MASONRY)
+        qbox(w, px, y + s * (depth * 0.36), z0 + 0.14, pier_w + 0.10, pier_w * 1.15 + 0.10, 0.26, pier_col, quad=CraftWorkshop.MASONRY)
     # Upper spandrel beam + keystone accents over each bay
-    qbox(w, x, y + s * (depth * 0.36), z0 + arch_h - 0.18, total_w + 0.12, pier_w + 0.08, 0.38, pier_col, quad=CraftWorkshop.MASONRY)
+    qbox(w, x, y + s * (depth * 0.36), z0 + arch_h - 0.18, total_w + 0.12, pier_w * 1.15 + 0.08, 0.38, pier_col, quad=CraftWorkshop.MASONRY)
     for i in range(bays):
         bx = x - total_w * 0.5 + (i + 0.5) * step
         # Chamfered arch spandrel haunches

@@ -3,7 +3,6 @@ import {solveLeg} from '../creek-hamlet/source/worker-motion.js';
 import {ancientSeats} from './river-motion.js';
 
 const rounded=new T.SphereGeometry(1,10,7);
-const reedHat=new T.ConeGeometry(1,1,12);
 const band=new T.CylinderGeometry(1,1,1,12);
 const plank=new T.BoxGeometry(1,1,1);
 const colors=new Map();
@@ -12,17 +11,8 @@ function fitting(parent,geometry,color,position,size){
   const mesh=new T.Mesh(geometry,colors.get(color));
   mesh.position.set(...position);mesh.scale.set(...size);mesh.castShadow=true;parent.add(mesh);return mesh;
 }
-export function dressResident(a,seed,index){
-  const n=(Math.imul(seed^0x7353,1597334677)+index*17)>>>0,look=n%7;
-  const bandCol=['#b5543c','#456b7a','#c89948','#7c5338','#dfd2b3'][Math.floor(n/5)%5];
-  const peltCol=['#8a5e3f','#6b4832','#a57c52','#52473f'][Math.floor(n/3)%4];
-  const head=a.b.head;
-  if(look===0)fitting(head,reedHat,'#c2a367',[0,.20,0],[.25,.14,.24]);
-  if(look===1||look===5)fitting(head,band,bandCol,[0,.105,0],[.148,.044,.148]);
-  if(look===2)fitting(a.b.torso,rounded,peltCol,[-.11,.19,0],[.15,.11,.17]);
-  if(look===3)fitting(a.b.torso,band,'#b9925a',[0,.05,-.13],[.125,.21,.10]);
-  if(look===4)fitting(a.b.pelvis,rounded,'#96663d',[.15,.02,-.045],[.085,.10,.065]);
-  if(look===6)fitting(a.b.torso,rounded,bandCol,[.11,.19,0],[.13,.095,.15]);
+export function scaleResident(a,seed,index){
+  const n=(Math.imul(seed^0x7353,1597334677)+index*17)>>>0;
   const height=.84+.030*(n%5),width=.92+.028*((n>>>3)%5);
   a.root.scale.multiply(new T.Vector3(width,height,width*.98));
 }

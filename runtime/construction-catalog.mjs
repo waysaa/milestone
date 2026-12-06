@@ -4,7 +4,7 @@ import {constructionLots} from '../studies/era-growth/construction.js';
 import {towns} from '../studies/era-growth/eras.js';
 import harbor from '../studies/sail-harbor/port/catalog.json' with {type:'json'};
 import {surveyHarbor,harborConstruction} from '../studies/sail-harbor/port/harbor-plan.js';
-import {surveyIndustry,industrialConstruction} from '../studies/ironworks/industrial-plan.js';
+import {surveyIndustry,industrialConstruction,industrialPlanVersion} from '../studies/ironworks/industrial-plan.js';
 import {surveyModern} from '../studies/modern-harbor/modern-plan.js';
 import {surveyBusStops} from '../studies/modern-harbor/road-network.js';
 import {gardens,residentialDesigns} from '../studies/modern-harbor/residential-plan.js';
@@ -13,8 +13,8 @@ import {towerNames} from '../studies/modern-harbor/metropolitan-districts.js';
 import {surveyFrame} from '../studies/modern-harbor/survey.js';
 import {Vector3} from 'three';
 
-export const catalogueVersion = 11;
-export const eraPlanVersions = Object.freeze({ancient:3, medieval:5, sailing:4, industrial:6, modern:6});
+export const catalogueVersion = 13;
+export const eraPlanVersions = Object.freeze({ancient:3, medieval:5, sailing:4, industrial:industrialPlanVersion, modern:6});
 export const legacyConstructionRules = 1;
 export const currentConstructionRules = 2;
 const legacyCosts = {

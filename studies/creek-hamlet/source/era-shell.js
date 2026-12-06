@@ -16,7 +16,7 @@
   };
   const eraOrder=Object.keys(eras);
   const nextEra=era=>eraOrder[eraOrder.indexOf(era)+1];
-  const currentPlans={ancient:3,medieval:5,sailing:4,industrial:6,modern:6};
+  const currentPlans={ancient:3,medieval:5,sailing:4,industrial:7,modern:6};
   const reviewSeeds={ancient:4,medieval:137,sailing:9,industrial:2979798718,modern:2};
   const origin=location.protocol==='file:'?'*':location.origin;
   const key='milestone.townReview.era';

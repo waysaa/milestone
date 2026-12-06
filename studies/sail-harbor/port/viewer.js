@@ -1,6 +1,8 @@
 import {addOverviewBuilding,townOverview} from '../../creek-hamlet/source/town-overview.js';
 import {fireflies} from '../../creek-hamlet/source/fireflies.js';
 import {shadowFocus} from '../../creek-hamlet/source/shadow-focus.js';
+import {buildingPlanting} from '../../creek-hamlet/source/building-planting.js';
+import {buildingLawn} from '../../creek-hamlet/source/building-lawn.js';
 import {campTrail,groundFigure} from '../../creek-hamlet/source/ground-survey.js';
 import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../../creek-hamlet/source/construction-sites.js';
@@ -249,7 +251,10 @@ async function start(){
     const object=instance??byId.get(r.id);let subject=object;
     const offshore=!isolated&&r.route&&(!object.visible||object.position.z>120);
     if(isolated){
-      solo=byId.get(r.id).clone(false);solo.visible=true;solo.layers.set(0);solo.geometry=geometry.get(r.id);solo.material=paint.get(r.id);solo.scale.setScalar(1);solo.position.set(0,0,0);solo.rotation.set(0,0,0);
+      const source=byId.get(r.id);
+      solo=source.clone(false);
+      for(const name of ['住宅草地','墙脚花草']){const part=source.getObjectByName(name);if(part)solo.add(part.clone());}
+      solo.visible=true;solo.layers.set(0);solo.geometry=geometry.get(r.id);solo.material=paint.get(r.id);solo.scale.setScalar(1);solo.position.set(0,0,0);solo.rotation.set(0,0,0);
       studio.add(solo);studio.visible=true;world.visible=false;controls.screenSpacePanning=true;subject=solo;light();
     }else {
       focus=object;
@@ -457,6 +462,22 @@ async function start(){
   const groves=model.getObjectByName('Mainland_groves').geometry.userData.groveFloor;
   const insects=fireflies(world,groves,seed);
   climate=portClimate({world,model,sky,sea,scene,sun,fill,direction,items,insects});
+  for(const r of items){
+    if(!(r.plan||r.constructionKind==='building')||r.plan==='gate'||r.dockModel||r.frontModel?.endsWith('Quay'))continue;
+    const obj=byId.get(r.id),{min,max}=obj.geometry.boundingBox;
+    const residential=/宅|住宅|民居|住屋|宿院|客栈|宿舍|农舍|村舍|学徒院|救济院/.test(r.name);
+    const bounds=[...min.toArray(),...max.toArray()];
+    const planting=buildingPlanting('sailing',bounds,seed+r.id,{residential});
+    if(planting)obj.add(planting);
+    if(residential){
+      const sample=vec();obj.updateMatrix();
+      const lawn=buildingLawn('sailing',bounds,seed+r.id,r.landward?{groundAt(x,z){
+        sample.set(x,0,z).applyMatrix4(obj.matrix);
+        return (land.height(sample.x,sample.z)-obj.position.y)/obj.scale.y;
+      }}:{});
+      if(lawn)obj.add(lawn);
+    }
+  }
   const groupBerths=groupFinishedBerths(model,data.terminals,byId);
   function placement(index){
     const id=lots[index]?.members[0],r=items[id-1];if(!r)return null;

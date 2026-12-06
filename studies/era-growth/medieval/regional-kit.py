@@ -641,7 +641,7 @@ if '--courtyards' in sys.argv:
     for key,name,build,group,product,region in COURTYARDS:
         rng.seed(key)
         build()
-        ob = w.build(key)
+        ob = w.build(key, resolve_overlaps=True)
         # Scale courtyard models up to authentic Medieval parcel & doorway proportions (~1.38x -> 1.7-2.0m doors)
         for v in ob.data.vertices:
             v.co *= 1.38
@@ -654,7 +654,7 @@ else:
     for reach,(key,name,build) in enumerate(HOUSES):
         rng.seed(key)
         build()
-        save(key,name,'home',w.build(key),family=8+reach)
+        save(key,name,'home',w.build(key, resolve_overlaps=True),family=8+reach)
     for good,name in [('flour','青篷面粉马车'),('fiber','束麻高栏马车')]:
         key=good+'-cart'
         rng.seed(key)

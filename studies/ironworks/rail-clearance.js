@@ -21,7 +21,7 @@ function grid(){
 }
 export function railwayClearance(plan){
   const lines=[...plan.trains.lines.map(l=>l.points),plan.rail.points,...plan.rail.turns,
-    ...(plan.process?.edges??[]).map(e=>e.points),...(plan.process?.sidings??[])];
+    ...(plan.process?.edges??[]).map(e=>e.points),...(plan.process?.sidings??[]),...Object.values(plan.railLinks??{})];
   const rails=grid();
   for(const points of lines){
     for(let i=1;i<points.length;i++){
@@ -53,6 +53,15 @@ export function buildingVolume(item,place,pose){
 // ledgers. Fit their physical footprints against the final track in survey metres.
 export function fitTracksideBuildings(plan,extend){
   const rails=railwayClearance(plan),occupied=grid(),buildings=grid(),streets=[],moved=[];
+  if(plan.version>=7){
+    const trees=plan.items.find(item=>item.key==='tree'),places=[],wards={};
+    trees.places.forEach((p,i)=>{
+      const box=mappedParcel('tree',p,plan.pose);
+      if(rails.intersects({...box,bottom:p[2],top:p[2]+6*(p[4]??1)}))return;
+      wards[places.length]=trees.wards[i];places.push(p);
+    });
+    trees.places=places;trees.wards=wards;
+  }
   function street(points,width){
     for(let i=1;i<points.length;i++){
       const band=strip(points[i-1],points[i],width);if(band){band.street=points;streets.push(band);occupied.add(band);}

@@ -195,13 +195,14 @@ def gas_holder(m,x,y):
         m.lathe(x,y,[(z,r+.075),(z+.11,r+.075)],'iron',48)
     for i in range(16):
         t=i*math.tau/16; u=(i+1)*math.tau/16
-        def p(angle,z): return (x+(r+.45)*math.cos(angle),y+(r+.45)*math.sin(angle),z)
+        def p(angle,z,offset=.45): return (x+(r+offset)*math.cos(angle),y+(r+offset)*math.sin(angle),z)
         m.beam(p(t,.7),p(t,14.5),.27,'iron')
         m.box(*p(t,13.95),.56,.55,.45,'oxide')
         for z in (1,5.3,9.6,13.9): m.beam(p(t,z),p(u,z),.2,'iron')
         for z in (1,5.3,9.6):
             m.beam(p(t,z),p(u,z+4.3),.1,'iron')
-            m.beam(p(u,z),p(t,z+4.3),.1,'iron')
+            # Riveted diagonal braces sit on opposite faces of the ring frame.
+            m.beam(p(u,z,.56),p(t,z+4.3,.56),.1,'iron')
 
 
 def pipe_rack(m,a,b,y,z):

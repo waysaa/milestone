@@ -1,23 +1,30 @@
 from meshcraft import *
 
-def roof(w,x,y,wall,width,length,rise,tiles,along_y=True):
+def roof(w,x,y,wall,width,length,rise,tiles,along_y=True,eave_gap=0):
     half=width/2
     def pos(u,v,z):return (x+u,y+v,z) if along_y else (x+v,y+u,z)
-    corners=[pos(u,v,z) for v in (-length/2,length/2) for u,z in ((-half,wall),(half,wall),(0,wall+rise))]
-    w.mesh(corners,[(0,3,4,1),(2,5,3,0),(1,4,5,2)],DARK)
+    def faced(vertices,faces,shade,side):
+        # Mirroring a slope or turning the ridge across the lot changes its winding.
+        w.mesh(vertices,[tuple(reversed(f)) for f in faces] if (side<0)==along_y else faces,shade)
     rows=max(4,round(math.hypot(half,rise)/.37));cols=max(4,round(length/.45))
     for side in (-1,1):
+        # Two solid slopes preserve open gables and present a real soffit from below.
+        def slope(v,t,h):return pos(side*(half*(1-t)),v,wall+rise*t+h)
+        board=[slope(v,t,h) for h in (0,-.07) for v,t in
+               ((-length/2,0),(length/2,0),(length/2,1),(-length/2,1))]
+        faced(board,[(0,1,2,3),(7,6,5,4),(1,0,4,5),(2,1,5,6),(0,3,7,4)],DARK,side)
         for r in range(rows):
             for j in range(-1,cols):
                 left=max(0,(j+.5*(r%2))/cols);right=min(1,(j+1+.5*(r%2))/cols)
                 if left>=right:continue
                 v0=(left-.5)*length+.008;v1=(right-.5)*length-.008
-                a=r/rows;b=min(1,(r+1.26)/rows)
-                def tile(v,t,h):return pos(side*(half*(1-t)),v,wall+rise*t+h)
+                a=max((r+.008)/rows,eave_gap/half);b=(r+1-.008)/rows
                 lip=.055+rng.uniform(-.012,.012)
-                pts=[tile(v0+.035,a,lip),tile(v1-.035,a,lip),tile(v1,a+.010,lip),tile(v1,b,.03),tile(v0,b,.03),tile(v0,a+.010,lip)]
-                low=[(u,v,h-.055) for u,v,h in pts]
-                w.mesh(pts+low,[tuple(range(6)),*[(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)]],palette(tiles))
+                chamfer=min(.035,(v1-v0)*.20)
+                pts=[(v0+chamfer,a,lip),(v1-chamfer,a,lip),(v1,a+.010,lip),(v1,b,.03),(v0,b,.03),(v0,a+.010,lip)]
+                top=[slope(*p) for p in pts]
+                buried=[slope(v,t,-.018) for v,t,_ in pts]
+                faced(top+buried,[tuple(range(6)),*[(j,i,i+6,j+6) for i in range(6) for j in [(i+1)%6]]],palette(tiles),side)
     rod(w,pos(0,-length/2-.035,wall+rise+.05),pos(0,length/2+.035,wall+rise+.05),.092,tiles[1],n=10)
     for v in (-length/2,length/2):
         for side in (-1,1):rod(w,pos(side*half,v,wall-.02),pos(0,v,wall+rise),.075,OAK[2],n=4)

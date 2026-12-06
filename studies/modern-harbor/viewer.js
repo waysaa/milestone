@@ -1,4 +1,5 @@
 import {signatureTowers} from './skyline-district.js';
+import {distantSky,distantSkyVertex} from '../creek-hamlet/source/distant-sky.js';
 import {addOverviewBuilding,townOverview} from '../creek-hamlet/source/town-overview.js';
 import {fireflies} from '../creek-hamlet/source/fireflies.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
@@ -54,7 +55,7 @@ const presets={
 };
 function sky(scene){
   const uniform={dusk:{value:0},night:{value:0},cloud:{value:0},horizon:{value:new T.Color()}};
-  const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:uniform,vertexShader:`varying vec3 dir;void main(){dir=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`
+  const mat=new T.ShaderMaterial({uniforms:uniform,vertexShader:distantSkyVertex,fragmentShader:`
   varying vec3 dir; uniform float dusk,night,cloud;uniform vec3 horizon;
   void main(){vec3 n=normalize(dir);float h=smoothstep(-.07,.47,n.y);
   vec3 col=mix(mix(vec3(.50,.75,.88),vec3(.085,.36,.65),h),mix(vec3(.65,.47,.40),vec3(.081,.15,.32),h),dusk);
@@ -65,7 +66,7 @@ function sky(scene){
   #include <colorspace_fragment>
   gl_FragColor.rgb=mix(linearToOutputTexel(vec4(horizon,1.)).rgb,gl_FragColor.rgb,smoothstep(0.,.15,n.y));
   }`});
-  const mesh=new T.Mesh(new T.SphereGeometry(3200,30,18),mat);scene.add(mesh);return uniform;
+  scene.add(distantSky(mat));return uniform;
 }
 // Capture each endpoint once per weather and construction stage. The two maps
 // share the same CubeUV layout, so their linear radiance can blend texel by texel.

@@ -31,7 +31,7 @@ import {borough} from './borough.js';
 import {guide,makeStudio} from './guide.js';
 import {networkMap} from './network-map.js';
 import {region} from './region-traffic.js';
-import {surveyIndustry,industrialFamily,industrialTopology,industrialConstruction} from './industrial-plan.js';
+import {surveyIndustry,industrialFamily,industrialTopology,industrialConstruction,industrialPlanVersion} from './industrial-plan.js';
 import {fitValley,terminalWorks,railBridgeSpans} from './industrial-ground.js';
 import dogUrl from '../creek-hamlet/models/dog.glb?url';
 
@@ -93,7 +93,7 @@ async function start() {
   const rawSeed=params.get('seed'),visit=sceneVisit(rawSeed);
   const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const seed=/^\d{1,10}$/.test(rawSeed??'')&&Number(rawSeed)<=0xffffffff?Number(rawSeed):visit?.seed??randomSeed();
-  const version=Number(params.get('planVersion'))||6;
+  const version=Number(params.get('planVersion'))||industrialPlanVersion;
   const plan=surveyIndustry(seed,version),construction=industrialConstruction(plan),{mineralPose}=plan.rail;
   const world=new T.Group(),running=new T.Group(),effects=new T.Group(),stops=new T.Group();
   world.rotation.y=plan.angle;scene.add(world);world.add(running,effects,stops);

@@ -1,7 +1,8 @@
 import {mappedParcel,overlaps} from './factory-estates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {surveyIndustry} from './industrial-plan.js';
+import {industrialConstruction,industrialPlanVersion,surveyIndustry} from './industrial-plan.js';
+import {createHash} from 'node:crypto';
 import {railwayGeometry} from './rail-track.js';
 import {stripSections} from '../creek-hamlet/source/paved-strip.js';
 import region from './region.json' with {type:'json'};
@@ -128,6 +129,46 @@ test('homes, shops and factories clear the final surveyed tracks, with stable co
       const before=[...plan.originalPlots.get(id),...item.places[5].slice(2)];
       assert.ok(clearance.intersects(buildingVolume(item,before,plan.pose)));
       assert.ok(plan.localRoads.find(road=>road.id===id)?.points.length>=2);
+    }
+  }
+});
+
+test('locomotive-hauled trains use the original end loops throughout a full timetable on the current town layout',async()=>{
+  const {railwayClearance,tracksideBuilding,buildingVolume}=await import('./rail-clearance.js');
+  const cities=[
+    [1,'c747d0485d7810b62d982994b1ad0cb704fd357e7040399a15a716c420d9bcbd'],
+    [63,'89298ed15ceedc37c92acf6ff530fed4d7cd95fa423fb1bf7565871ecdb73659'],
+    [45,'fca0653083f8186377b289df7d1c7c34f484e3e1815003aa9ab29ae5b19da1c0'],
+    [2,'ee5289e6df3915664b94ea18c045b339dcfdfed0afc740313994e4c7a108fc7b']
+  ];
+  for(const [seed,before] of cities){
+    const p=surveyIndustry(seed,industrialPlanVersion),original=surveyIndustry(seed,6);
+    const lots=industrialConstruction(p).lots.map(lot=>[lot.id,lot.name]);
+    assert.equal(createHash('sha256').update(JSON.stringify(lots)).digest('hex'),before);
+    assert.deepEqual(p.trains.lines,original.trains.lines);
+    assert.deepEqual(p.rail.points,original.rail.points);
+    assert.deepEqual(p.rail.turns,original.rail.turns);
+    assert.deepEqual(p.process.edges,original.process.edges);
+    const clearance=railwayClearance(p);
+    for(const item of p.items.filter(tracksideBuilding))for(const place of item.places){
+      assert.ok(!clearance.intersects(buildingVolume(item,place,p.pose)),seed+' '+item.key);
+    }
+    for(const [pose,period,lines,tail] of [
+      [p.trains.main,p.trains.mainPeriod,p.trains.lines.slice(0,3),36.65],
+      [p.trains.passenger,p.trains.schedule.duration,p.trains.lines.slice(3,6),17.7],
+      [p.rail.mineralPose,p.rail.period,[p.rail,...p.rail.turns.map(points=>({points}))],24.81]
+    ]){
+      for(let t=0;t<period;t+=.83){
+        const head=pose(t),next=pose(t+.04),dx=next.x-head.x,dy=next.y-head.y;
+        const movement=Math.hypot(dx,dy);
+        if(movement>1e-6)assert.ok(dx*Math.cos(head.angle)+dy*Math.sin(head.angle)>.9*movement);
+        for(const part of [head,pose(t,tail)])assert.ok(lines.some(line=>trackDistance(part,line)<1e-5));
+      }
+      for(const offset of [0,tail]){
+        const a=pose(0,offset),b=pose(period,offset);
+        assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-6);
+        assert.ok(Math.cos(a.angle-b.angle)>.99999);
+      }
     }
   }
 });

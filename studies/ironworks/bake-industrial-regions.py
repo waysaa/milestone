@@ -14,7 +14,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / 'era-growth'))
+
 
 import bpy
 from era_craft import (
@@ -503,7 +505,7 @@ def build_flats_a(reg, p):
         bbox(w, 0, 0, 0.8 + hh * 0.46, wd, dp, hh * 0.92, p['wall'])
         qbox(w, 0, 0, 0.8 + hh * 0.92, wd + 0.3, dp + 0.3, 0.28, p['trim'])
         hip_roof(w, 0, 0, 0.8 + hh * 0.92 + 0.14, wd, dp, 2.15, p['roof_alt'], overhang=0.30, courses=5)
-        cupola_belfry(0, -0.5, 0.8 + hh * 0.92 + 1.95, 2.15, 2.15, p, dome=True)
+        cupola_belfry(0, -0.46, 0.8 + hh * 0.92 + 1.95, 2.15, 2.15, p, dome=True)
         for px in (-1.9, -0.7, 0.7, 1.9):
             cyl(w, px, -dp * 0.5 - 0.75, 0.8, 3.5, 0.18, 0.16, p['trim'], n=8, quad=CraftWorkshop.TRIM)
         qbox(w, 0, -dp * 0.5 - 0.42, 3.62, 4.4, 1.25, 0.32, p['trim'])
@@ -1205,7 +1207,7 @@ for reg, p in PALETTES.items():
         key = f'{reg}_{role}'
         rng.seed(key)
         builder(reg, p)
-        obj = w.build(f'IW_{key}', ambient=True, uv_scale=2.8)
+        obj = w.build(f'IW_{key}', ambient=True, uv_scale=2.8, resolve_overlaps=True)
         obj['industrialAsset'] = key
         obj['worksGroup'] = group
         tris = sum(max(1, len(poly.vertices) - 2) for poly in obj.data.polygons)

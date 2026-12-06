@@ -48,7 +48,8 @@ def building(r):
     if plan in ('court','shed'):w+=.51
     if plan=='stepped':wall='b27861'
     front=-d/2
-    box(0,0,.13,w+.23,d+.25,.26,STONE,.09)
+    plinth=.26
+    box(0,0,plinth/2,w+.23,d+.25,plinth,STONE,.09)
     if plan=='beacon':
         tower(0,0,0,2.04,15.1,'beacon')
         for j in range(4):
@@ -134,7 +135,7 @@ def building(r):
             face([(-w*.32,front-.16,h-.09),(w*.32,front-.16,h-.09),(0,front-.16,h+1.03)],STONE)
             for s in [-1,1]:round_stack(s*w*.29,front-.27,0,[(0,.22),(.15,.19),(h-.22,.14),(h,.21)],STONE,9)
         if plan=='timber':
-            for i in [-1,0,1]:box(i*w*.46,front-.06,h/2,.13,.14,h,DARK)
+            for i in [-1,0,1]:box(i*w*.46,front-.06,(h+plinth)/2,.13,.14,h-plinth,DARK)
             for s in [-1,1]:
                 rail((0,front-.1,h*.62),(s*w*.44,front-.1,h-.08),.063,DARK)
             box(0,front-.08,h*.58,w,.14,.12,DARK)
@@ -186,8 +187,8 @@ def building(r):
                     box(y,-.124,h*.43-.025,.76,.24,.12,STONE,.026)
                 if plan in ('timber','warehouse'):
                     for y in (-d*.41,0,d*.41):
-                        box(y,-.055,h*.50,.12,.12,h-.10,DARK)
-                    box(0,-.073,h*.39,d-.16,.13,.12,DARK)
+                        box(y,-.047,(h-.05+plinth)/2,.12,.12,h-.05-plinth,DARK)
+                    box(0,-.082,h*.39,d-.16,.13,.12,DARK)
                 elif plan in ('chapel','hall'):
                     for y in (-d*.42,d*.42):
                         box(y,-.16,h*.32,.33,.37,h*.64,STONE,.055)

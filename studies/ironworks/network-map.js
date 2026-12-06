@@ -91,6 +91,8 @@ export function networkMap(town,{plan,visit,canVisit,follow,changed,rail,railRea
     for(const road of plan.localRoads)trace(road.points??road.raw,!road.points);
     for(const r of plan.connections)trace(r.points,false);for(const e of plan.estates)trace(e.road);
     const mineral=selector.value==='mineral';
+    ctx.strokeStyle='#d9d2c2';ctx.lineWidth=1.8;
+    for(const line of plan.trains.lines)trace(line.points,false);
     ctx.strokeStyle=mineral?'#f5be76':'#d9d2c2';ctx.lineWidth=mineral?3.5:1.8;ctx.setLineDash([5,3]);trace(plan.rail.points,false);for(const loop of plan.rail.turns)trace(loop,false);ctx.setLineDash([]);
     if(plan.process){
       ctx.strokeStyle=selector.value==='process_motor'?'#f6c280':'#c99468';ctx.lineWidth=selector.value==='process_motor'?3.3:1.8;

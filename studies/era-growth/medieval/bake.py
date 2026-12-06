@@ -51,7 +51,7 @@ def save(group, key, name, make, **extra):
         return
     rng.seed(key)
     pieces = make()
-    ob = w.build(key)
+    ob = w.build(key, resolve_overlaps=group in ('home', 'industry', 'civic', 'landmark', 'trade'))
     if pieces:
         root = empty(key)
         for piece in [ob, *pieces]: piece.parent = root
@@ -445,7 +445,7 @@ def workshop(g,n):
         hip_roof(w,0,0,2.25,3.95,3.05,1.25,RED)
         for sx in (-.95,.95):
             loft(w,[(sx,-1.52,0,.74,.68),(sx,-1.52,.82,.72,.66),(sx,-1.52,1.52,.22,.20)],BRICK[0],12)
-            box(sx,-2.12,.42,.48,.10,.48,DARK)
+            box(w,sx,-2.12,.42,.48,.10,.48,DARK)
         chimney(w,0,.45,3.85,.48)
     elif g=='fruit':
         # Slatted timber fruit-drying oast tower + sunny hipped sorting porch

@@ -97,7 +97,7 @@ def abbey_church(w,root):
     rod(w,(-.33,2.34,17.32),(.33,2.34,17.32),.051,GOLD)
     for k in range(5):
         box(w,0,-8.76-k*.32,.67-k*.12,3.55+k*.15,.33,.24,STONE[2],.035)
-    w.build('Lancets, rose, buttresses and crossing spire').parent=root
+    w.build('Lancets, rose, buttresses and crossing spire',resolve_overlaps=True).parent=root
 
 def rose_walk(w,root):
     # Six oak ribs frame a public walk. The stone sills enclose the planted edges

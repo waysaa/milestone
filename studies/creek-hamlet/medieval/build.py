@@ -19,7 +19,7 @@ for i,(key,maker) in enumerate(specs):
         (HERE/'references').mkdir(exist_ok=True)
         image=bpy.data.images.load(str(ref),check_existing=False);image.filepath_raw=str(HERE/'references'/(key+'.jpg'));image.file_format='JPEG';image.save();bpy.data.images.remove(image)
     if maker:
-        maker(w);w.build('fabric-'+key).parent=root
+        maker(w);w.build('fabric-'+key,resolve_overlaps=True).parent=root
     elif i<8:
         fm=portrait_material(key,refs/(key+'.png') if refs else None,TEXTURES);person(w,i-5,root,fm)
         if refs:pack_tailoring(root,fm,TEXTURES/(key+'-fabric.jpg'))

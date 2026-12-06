@@ -6,7 +6,8 @@ import {surveyRiver} from './river-survey.js';
 import region from './region.json' with {type:'json'};
 import catalog from './catalog.json' with {type:'json'};
 import {roadsideWorks,mappedParcel,overlaps,fitTerminals,fitStreetFrontages,plantValley,planCentralWorks} from './factory-estates.js';
-import {circuit,fairRailAlignment,mineralBedSurvey,surveyCityTrains} from './rail-circuits.js';
+import {circuit,fairRailAlignment,mineralApproach,mineralBedSurvey,surveyCityTrains} from './rail-circuits.js';
+import {connectRailways} from './rail-links.js';
 import {timetable} from './timetable.js';
 import {fitTracksideBuildings} from './rail-clearance.js';
 import {districtStreets} from './district-streets.js';
@@ -39,7 +40,9 @@ function hash(n){
 }
 const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
 export const industrialFamily=seed=>hash(seed) % profiles.length;
-export function surveyIndustry(seed,version=6){
+export const industrialPlanVersion=7;
+export function surveyIndustry(seed,version=industrialPlanVersion){
+  const keepV7Plots=version>=7;
   let state=seed>>>0;
   const rnd=()=>hash(state=(state+0x9e3779b9)>>>0)/4294967296;
   const range=(lo,hi)=>lo+(hi-lo)*rnd();
@@ -245,7 +248,7 @@ export function surveyIndustry(seed,version=6){
       yards.push({name:ward,x,y:trackY,bank,width,parts,center:[cx,cy],side,type:siteTypes[n]});
     }
     // The terminal approach either runs along the valley rim or cuts the open
-    // foreland diagonally. The loaded train reverses via a balloon at the mill.
+    // foreland diagonally, with enough headroom beyond each loading platform.
     const reach=Math.abs(trackY-y0),r=Math.min(range(17,24),reach*.49);
     const skew=range(-11,13),via=[[x0,y0],[outer-side*r,y0]];
     for(let i=1;i<=24;i++){
@@ -269,12 +272,13 @@ export function surveyIndustry(seed,version=6){
     const prev=points.at(-2),heading=Math.atan2(ey-prev[1],ex-prev[0]);
     const turn=balloon(0,0,1,-bank*(-side),ez,range(11.7,14)).map(([u,v,z])=>
       [ex+u*Math.cos(heading)-v*Math.sin(heading),ey+u*Math.sin(heading)+v*Math.cos(heading),z]);
-    return {points,turn,stop:yards.at(-1).name};
+    return {points,turn,end:points.at(-1),stop:yards.at(-1).name};
   }
   const west=terminal(-1,westBank,westType),east=terminal(1,eastBank,eastType);
   const mineralChart=densify(region.rail.points,2);
   const surveyedTrunk=mineralChart.map(([x,y,z])=>[...map(x,y),z]);
-  const alignment=fairRailAlignment(surveyedTrunk.map((p,i)=>[...p,mineralChart[i][0]]));
+  const chart=surveyedTrunk.map((p,i)=>[...p,mineralChart[i][0]]);
+  const alignment=fairRailAlignment(chart);
   const original=alignment.map(p=>p.slice(0,3));
   const points=[...west.points.slice(1).reverse(),...original,...east.points.slice(1)];
   const stops=[west.stop,'西岭收料台','中央'+primary.town+'收发台','东原卸料台',east.stop];
@@ -289,7 +293,15 @@ export function surveyIndustry(seed,version=6){
     return {...track.sample(lap*track.length+s.distance-behind),from:stationNames[s.index],to:stationNames[s.index+1],stopped:s.stopped,eta:s.eta};
   }
   const trains=surveyCityTrains(stationGround,!modern);
-  const routes=[west.points,east.points,...turns,surveyedTrunk];
+  // v7 assigned building types and construction steps against the former
+  // connecting tracks. Replay those reservations before fitting the live loops.
+  const reservedTrunk=keepV7Plots?fairRailAlignment(chart,14).map(p=>p.slice(0,3)):null;
+  const reservedMineral=keepV7Plots?[
+    ...mineralApproach(reservedTrunk[0],reservedTrunk[1],west.end,-1).slice(1).reverse(),
+    ...reservedTrunk,...mineralApproach(reservedTrunk.at(-1),reservedTrunk.at(-2),east.end,1).slice(1)
+  ]:null;
+  const formerRail=keepV7Plots?{points:reservedMineral,trunk:reservedTrunk,turns:[]}:null;
+  const routes=keepV7Plots?[reservedMineral]:[west.points,east.points,...turns,surveyedTrunk];
   const connections=fitTerminals(items,yards,map,pose,routes);
   const estates=roadsideWorks(items,industries,westType,eastType,rnd,register,place,map,pose,routes,connections);
   const pads=[...yards,...estates].flatMap(y=>y.parts.map(id=>{
@@ -306,7 +318,7 @@ export function surveyIndustry(seed,version=6){
   rail.bedSurvey=mineralBedSurvey(mineralChart,alignment);
   const plan={name,family,seed,version,angle,biome,map,unmap,pose,river:riverSurvey,items,yards,estates,rail,connections,surveyedCounts,coreHall,centralRoles};
   if(modern){
-    plan.modules=planCentralWorks(plan,topology);
+    plan.modules=planCentralWorks(keepV7Plots?{...plan,rail:formerRail}:plan,topology);
     const gate=plan.modules.hall.road[0],street=plan.modules.hall.road[1];
     const front=Math.hypot(street[0]-gate[0],street[1]-gate[1])||1;
     plan.camp=gate.map((v,j)=>v+(street[j]-v)*Math.min(.42,2.8/front));
@@ -332,10 +344,21 @@ export function surveyIndustry(seed,version=6){
   plan.originalPlots=fitStreetFrontages(plan,routes);
   plan.localRoads=districtStreets(plan);
   plan.trains=trains;
+
   plan.waterAndTram=surveyWaterAndTram(stationGround);
   const extra=version===4?Math.round(industrialConstruction(plan).lots.length*.30):version>=6?64:0;
-  plan.railAdjusted=fitTracksideBuildings(plan,extra?survey=>extendWorks(plan,extra,survey,version>=6):null);
+  const extend=extra?survey=>extendWorks(plan,extra,survey,version>=6):null;
+  if(keepV7Plots){
+    const formerTrains=surveyCityTrains(stationGround,false,true);
+    const formerProcess={...plan.process,...plan.process.reservedTracks};
+    const railLinks=connectRailways(formerTrains,formerRail,formerProcess);
+    const priorSurvey={...plan,trains:formerTrains,rail:formerRail,process:formerProcess,railLinks};
+    fitTracksideBuildings(priorSurvey,extend);
+  }else{
+    plan.railAdjusted=fitTracksideBuildings(plan,extend);
+  }
   if(version>=5)refitWorks(plan);
+  if(keepV7Plots)plan.railAdjusted=fitTracksideBuildings(plan);
   return plan;
 }
 

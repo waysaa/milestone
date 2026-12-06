@@ -70,6 +70,16 @@ function weights(type,x,y,z,region){
   return ['root','wing'+side,smooth(abs(x),hen?.075:.095,hen?.12:.155)*smooth(-z,-.10,-.01)];
 }
 const rigGeometry=new WeakMap();
+const residentPaint=new WeakMap();
+function opaqueResidentPaint(source){
+  if(!residentPaint.has(source)){
+    const material=source.clone();
+    material.side=T.FrontSide;material.shadowSide=T.BackSide;
+    residentPaint.set(source,material);
+    source.addEventListener('dispose',()=>{material.dispose();residentPaint.delete(source);});
+  }
+  return residentPaint.get(source);
+}
 export function bindActor(mesh,type){
   const {joints,byName}=skeletonFor(type);
   let geometry=rigGeometry.get(mesh.geometry);
@@ -78,13 +88,21 @@ export function bindActor(mesh,type){
     if(type==='villager'&&!region)throw Error('Missing authored resident body regions');
     const indices=new Uint16Array(p.count*4),w=new Float32Array(p.count*4);
     for(let i=0;i<p.count;i++){
-      const [a,b,t]=weights(type,p.getX(i),p.getY(i),p.getZ(i),region?Math.round(region.getX(i)):-1);
+      const part=region?Math.round(region.getX(i)):-1;
+      const [a,b,t]=weights(type,p.getX(i),p.getY(i),p.getZ(i),part);
       indices[i*4]=byName[a].index;indices[i*4+1]=byName[b].index;w[i*4]=1-t;w[i*4+1]=t;
+      if(type==='villager'&&part>0){
+        // The torso, sleeves and legs are separate closed voxel shells on
+        // the same grid. Separate their coincident faces before posing them.
+        const inset=part*.0015,x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        p.setXYZ(i,x+inset,y+inset*smooth(y,.12,.52),z-inset);
+      }
     }
     geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(indices,4));geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(w,4));rigGeometry.set(mesh.geometry,geometry);
     const source=mesh.geometry;source.addEventListener('dispose',()=>{geometry.dispose();rigGeometry.delete(source);});
   }
-  const body=new T.SkinnedMesh(geometry,mesh.material);body.add(joints[0].bone);body.bind(new T.Skeleton(joints.map(j=>j.bone)));body.castShadow=body.receiveShadow=true;body.geometry.computeBoundingSphere();
+  const material=type==='villager'?opaqueResidentPaint(mesh.material):mesh.material;
+  const body=new T.SkinnedMesh(geometry,material);body.add(joints[0].bone);body.bind(new T.Skeleton(joints.map(j=>j.bone)));body.castShadow=body.receiveShadow=true;body.geometry.computeBoundingSphere();
   body.boundingSphere=body.geometry.boundingSphere.clone();body.boundingSphere.radius+=.85;
   const root=new T.Group();root.position.copy(mesh.position);root.quaternion.copy(mesh.quaternion);root.scale.copy(mesh.scale);root.name=mesh.name;root.userData.sourceGeometry=mesh.geometry;
   mesh.parent.add(root);mesh.removeFromParent();root.add(body);

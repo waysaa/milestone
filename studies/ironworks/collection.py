@@ -12,7 +12,7 @@ def add(key,title,group,ward,description,placements,draw,service=None,wards=None
     KEYS.add(key)
     mesh=Mesh('IW_'+key)
     draw(mesh)
-    obj=mesh.finish()
+    obj=mesh.finish(building=group in ('住宅','工矿','商铺','城镇','铁路') or key in ('road_bridge','boiler'))
     obj['industrialAsset']=key
     places=[list(p)+[0]*(4-len(p)) for p in placements]
     record=dict(id=len(RECORDS)+1,key=key,name=title,group=group,ward=ward,

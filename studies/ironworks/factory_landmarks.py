@@ -113,7 +113,7 @@ def erecting(m):
         if i==1:lantern(m,0,y,h+2.18,24,2.4)
         m.box(18.12,y,.22,.18,5.15,h*.7,'iron')
         for j in range(8):m.box(18.26,y-2.39+j*.68,.24,.12,.075,h*.69,'teal')
-    drive_wheel(m,-12,-12.12,3.5,2.68)
+    drive_wheel(m,-12,-12.16,3.5,2.68)
     sign(m,'ENGINE WORKS',0,-12.25,5.7,14,1)
 
 
@@ -137,4 +137,4 @@ def coke_ovens(m):
 def factory_templates():
     for key,draw in [('cooling_tower',cooling_tower),('coal_washery',washery),('spinning_block',spinning),
                      ('glass_cone',glass_cone),('erecting_shop',erecting),('coke_ovens',coke_ovens)]:
-        mesh=Mesh('IW_'+key);draw(mesh);mesh.finish()
+        mesh=Mesh('IW_'+key);draw(mesh);mesh.finish(building=True)

@@ -1,4 +1,6 @@
 import {merchantPost} from './market-post.js';
+import {buildingPlanting} from '../creek-hamlet/source/building-planting.js';
+import {buildingLawn} from '../creek-hamlet/source/building-lawn.js';
 import {hash,shuffled} from '../../src/random.ts';
 import {dressRoof} from '../creek-hamlet/source/winter-surface.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
@@ -35,7 +37,7 @@ import {landscape,ancientOuterGroves} from './landscape.js';
 import {villageWork,serves} from './work.js';
 import {pasture} from './pasture.js';
 import {wildlife} from '../creek-hamlet/source/wildlife.js';
-import {dressResident,seatRower,craftTools,riverBoatman} from './river-crew.js';
+import {scaleResident,seatRower,craftTools,riverBoatman} from './river-crew.js';
 import {ancientSeats} from './river-motion.js';
 import {dockDepth,dockIds,launchZ,voyage} from './river-life.js';
 
@@ -284,6 +286,7 @@ export function settlementScene(canvas,onInspect,era){
     objects.clear();select(null);
   }
   function removeLot(o){
+    o.getObjectByName('住宅草地')?.geometry.dispose();
     if(followedTransport===o)followedTransport=null;
     if(o.userData.launchRails)disposePrivate(o.userData.launchRails);
     if(o.userData.court){
@@ -462,6 +465,24 @@ export function settlementScene(canvas,onInspect,era){
         }
       }
       o.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
+      if(e.site==='land'&&['home','civic','industry','landmark'].includes(e.group)){
+        const planting=buildingPlanting(era.id,byId.get(e.asset).bounds,hash(plan.seed+':'+e.id),{residential:e.group==='home'});
+        if(planting){
+          o.updateMatrix();
+          const p=planting.position.clone().applyMatrix4(o.matrix);
+          planting.position.y+=(ground(plan.terrain,p.x,p.z)-o.position.y)/o.scale.y;
+          o.add(planting);
+        }
+        if(e.group==='home'){
+          o.updateMatrix();
+          const sample=new T.Vector3();
+          const lawn=buildingLawn(era.id,byId.get(e.asset).bounds,hash(plan.seed+':'+e.id),{groundAt(x,z){
+            sample.set(x,0,z).applyMatrix4(o.matrix);
+            return (ground(plan.terrain,sample.x,sample.z)-o.position.y)/o.scale.y;
+          }});
+          if(lawn)o.add(lawn);
+        }
+      }
     }
     if(e.launchWay?.length>1){
       const rails=launchRails(e);o.updateMatrixWorld(true);o.attach(rails);o.userData.launchRails=rails;
@@ -492,7 +513,7 @@ export function settlementScene(canvas,onInspect,era){
     const o=source.clone(true),actor=city?townsPerson(o):bindActor(o.getObjectByProperty('isMesh',true),'villager');
     o.traverse(part=>{if(part.isMesh){part.castShadow=true;part.receiveShadow=true;}});
     people.add(o);Object.assign(actor,{index:i,asset,lookAhead:0,yaw:0,job:{task:'rest',pace:.82+.035*(i%5)},speed:0,loadBlend:0,stridePhase:i*.37,distance:0,hold:0,trip:0,here:null,route:null});
-    actor.shell=o;if(!city){dressResident(actor,plan.seed,i);actor.showTools=craftTools(actor);}
+    actor.shell=o;if(!city){scaleResident(actor,plan.seed,i);actor.showTools=craftTools(actor);}
     actor.routine=dailyRoutine(era.id,plan.seed+'/'+i,i%2?'trader':'resident');
     actor.job.pace=.90*actor.routine.pace;
     actor.constructionSource=source;

@@ -1026,7 +1026,7 @@ COURTYARD_SPECS = [
 def bake_single(key: str, builder, envelope=None, xy_scale=1.0, z_scale=1.0):
     rng.seed(key)
     builder()
-    obj = w.build(key, ambient=True, uv_scale=2.2)
+    obj = w.build(key, ambient=True, uv_scale=2.2, resolve_overlaps=True)
     if abs(xy_scale - 1.0) > 1e-4 or abs(z_scale - 1.0) > 1e-4:
         for v in obj.data.vertices:
             v.co.x *= xy_scale

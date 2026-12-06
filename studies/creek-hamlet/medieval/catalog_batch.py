@@ -26,7 +26,7 @@ def make(w,index,root):
     else:
         new_building(w,index);street_details(w,index)
         if index==16:round_apse(w)
-    if w.verts:w.build('Mesh-'+str(index)).parent=root
+    if w.verts:w.build('Mesh-'+str(index),resolve_overlaps=index<38).parent=root
 
 items=json.loads((HERE/'expansion.json').read_text())
 for item in items:

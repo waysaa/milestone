@@ -594,7 +594,7 @@ for reg, p in PORTS.items():
         key = f'{reg}_{role}'
         rng.seed(key)
         builder(reg, p)
-        obj = w.build(f'PORT_{key}', ambient=True, uv_scale=2.4)
+        obj = w.build(f'PORT_{key}', ambient=True, uv_scale=2.4, resolve_overlaps=True)
         tris = sum(max(1, len(poly.vertices) - 2) for poly in obj.data.polygons)
         total_tris += tris
         exported_objs.append(obj)

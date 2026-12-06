@@ -1,6 +1,7 @@
 """Batched Blender meshes with metre-scaled UVs and tileable industrial surfaces."""
 import math
 import struct
+import sys
 import tempfile
 import zlib
 from pathlib import Path
@@ -9,6 +10,9 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'era-growth'))
+from coplanar_faces import partition_surfaces
 
 
 # Artist colours in sRGB, surface type, texture period in metres, metalness.
@@ -193,7 +197,10 @@ class Mesh:
                 faces.append((a,b,b+n,a+n))
         self.solid(pts,faces,mat)
 
-    def finish(self):
+    def finish(self, building=False):
+        if building:
+            self.faces, owners = partition_surfaces(self.vertices, self.faces)
+            self.indices = [self.indices[i] for i in owners]
         mesh=bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.vertices,[],self.faces)
         mesh.update()
@@ -230,6 +237,6 @@ class Mesh:
         obj=bpy.data.objects.new(self.name,mesh)
         bpy.context.collection.objects.link(obj)
         for kind,pivot,child in self.joints:
-            part=child.finish()
+            part=child.finish(building=building)
             part.parent=obj;part.location=pivot;part['joint']=kind
         return obj

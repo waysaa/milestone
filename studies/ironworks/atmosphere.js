@@ -1,4 +1,5 @@
 import {rainRingsGLSL} from '../creek-hamlet/source/rain-field.js';
+import {distantSky,distantSkyVertex} from '../creek-hamlet/source/distant-sky.js';
 import * as T from 'three';
 import {riverIslands} from './river-islands.js';
 import {activeShunter} from './operations.js';
@@ -15,9 +16,8 @@ float fbm(vec2 p) {return .52*noise(p)+.27*noise(p*2.07+5.)+.14*noise(p*4.19+13.
 const colourOutput = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 
 function makeSky(scene,shift,cover) {
-  const sky=new T.Mesh(new T.SphereGeometry(1850,40,20),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{shift,cover},
-    vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  const sky=distantSky(new T.ShaderMaterial({
+    uniforms:{shift,cover},vertexShader:distantSkyVertex,
     fragmentShader:`uniform float shift,cover;varying vec3 dir;${noiseGLSL}
       void main(){
         vec3 d=normalize(dir);float h=clamp(d.y,0.,1.);
@@ -32,7 +32,7 @@ function makeSky(scene,shift,cover) {
         gl_FragColor=vec4(c,1.);${colourOutput}
       }`
   }));
-  sky.renderOrder=-20;scene.add(sky);
+  scene.add(sky);
   // A directional sky reflection preserves the contrast of cast iron and riveted steel.
   const cv=document.createElement('canvas');cv.width=256;cv.height=128;
   const c=cv.getContext('2d'),g=c.createLinearGradient(0,0,0,128);

@@ -716,6 +716,20 @@
     };
   }
   let active,frame,ready=false;
+  let visitDay='';
+  async function reportVisit(){
+    if (includeDebug || !localHost || !ready || !official() || previewStage || document.hidden) return;
+    const day=new Date().toDateString();
+    if (visitDay===day) return;
+    visitDay=day;
+    try{
+      const response=await fetch('/api/construction/analytics/visit',{method:'POST'});
+      if (!response.ok) visitDay='';
+    }catch{visitDay='';}
+  }
+  if(localHost && !includeDebug){
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void reportVisit();});
+  }
   function selected(){
     const choice=new URL(location.href).searchParams.get('era');
     if(Object.hasOwn(eras,choice))return choice;
@@ -935,6 +949,7 @@
     }
     if(e.data?.type!=='era-controls')return;
     const justReady=!ready;ready=true;scenePaused=!!e.data.paused||e.data.live===false;lastControls=e.data;update(e.data);if(justReady)taskPanel?.render();
+    if(justReady)void reportVisit();
     checkEvolution();maybeCelebrate();
     if(e.data.live!==false&&e.data.climate?.enabled&&Object.keys(preferences).some(key=>
       preferences[key]!==((key==='drag'||key==='paused')?e.data[key]:e.data.climate[key])))applyPreferences();

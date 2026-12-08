@@ -1,6 +1,6 @@
 {
   "name": "@visawang/milestone",
-  "version": "0.5.0-rc.0",
+  "version": "0.5.2",
   "description": "让完成的本机 Codex 和 Antigravity 任务建设五代三维城镇。",
   "type": "module",
   "license": "UNLICENSED",
@@ -8,5 +8,9 @@
   "engines": {"node": ">=22.18.0"},
   "scripts": {"postinstall": "node runtime/construction-install.mjs"},
   "bin": {"ms": "./runtime/viewer.mjs"},
-  "files": ["client/", "runtime/", "licenses/"]
+  "files": ["install.mjs", "client/", "runtime/", "licenses/"],
+  "milestoneAnalytics": {
+    "region": "US",
+    "token": "phc_oMSxmhmKXycS6eBiFEybvrDdia2UtfnZFSKLh4e7Rrkf"
+  }
 }

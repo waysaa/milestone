@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import {createServer} from 'node:http';
-import {open,stat,rm} from 'node:fs/promises';
-import {disabledMarker,recordInstallation} from './construction-install.mjs';
+import {execFile} from 'node:child_process';
+import {open,readFile,stat,rm} from 'node:fs/promises';
+import {constructionDataDir,disabledMarker,recordInstallation} from './construction-install.mjs';
+import {openAnalytics} from './analytics.mjs';
 import {createGzip} from 'node:zlib';
 import {Readable} from 'node:stream';
 import {openPackedAssets} from './packed-assets.mjs';
@@ -72,23 +74,72 @@ async function sendAsset(req, res, packed) {
   } finally { await file?.close(); }
 }
 
-if (process.argv.length === 3 && process.argv[2] === 'uninstall') {
+async function isRunningViewer(url) {
+  try {
+    const response = await fetch(url, {redirect:'error', signal:AbortSignal.timeout(2000)});
+    try {
+      if (!response.ok) return false;
+      if (response.headers.get('x-milestone-viewer') === '1') return true;
+      // The 0.5.0 viewer serves the same entry page without the identity header.
+      const home = await readFile(resolve(root, 'index.html'));
+      return Number(response.headers.get('content-length')) === home.length &&
+        home.equals(Buffer.from(await response.arrayBuffer()));
+    } finally {
+      if (!response.bodyUsed) await response.body?.cancel();
+    }
+  } catch {
+    return false;
+  }
+}
+
+function openTown(url) {
+  execFile('open', [url], error => {
+    if (error) console.error('无法自动打开浏览器，请访问 ' + url);
+  });
+}
+
+if (process.argv.length === 3 && process.argv[2] === 'update') {
+  await import('../install.mjs');
+} else if (process.argv.length === 3 && process.argv[2] === 'uninstall') {
   const {uninstallConstruction} = await import('./construction-cli.mjs');
   await uninstallConstruction();
   console.log('本机采集已停止，城镇存档已保留。');
 } else if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== 'start')) {
-  console.error('使用 ms start 启动五代城镇，ms uninstall 解除本机接入');
+  console.error('使用 ms start 启动五代城镇，ms update 下载并升级，ms uninstall 解除本机接入');
   process.exitCode = 1;
 } else {
   await rm(disabledMarker(),{force:true});
-  const api = constructionViewerMiddleware();
   // npm can suppress lifecycle scripts. macOS retains the installed file's creation time.
   const created=(await stat(fileURLToPath(import.meta.url))).birthtimeMs;
   recordInstallation(created>0 ? Math.min(Date.now(),Math.floor(created)) : Date.now());
+  const manifest=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+  const analytics=process.env.DO_NOT_TRACK === '1' ? null : openAnalytics({dataDir:constructionDataDir(),version:manifest.version,
+    token:process.env.MILESTONE_POSTHOG_TOKEN ?? manifest.milestoneAnalytics?.token,
+    region:process.env.MILESTONE_POSTHOG_REGION ?? manifest.milestoneAnalytics?.region});
+  const api = constructionViewerMiddleware(undefined,analytics);
   const packed = openPackedAssets(fileURLToPath(new URL('./assets/', import.meta.url)));
-  const server = createServer((req,res) => api(req,res,() => sendAsset(req,res,packed)));
-  server.once('error', error => { console.error(error.message); process.exitCode = 1; });
-  server.listen(Number(process.env.MILESTONE_VIEWER_PORT ?? 41833), '127.0.0.1', () => {
-    console.log('五代城镇 http://127.0.0.1:' + server.address().port + '/');
+  const port = Number(process.env.MILESTONE_VIEWER_PORT ?? 41833);
+  const urlFor = port => 'http://127.0.0.1:' + port + '/';
+  const server = createServer((req,res) => api(req,res,() => {
+    if (req.url === '/') res.setHeader('X-Milestone-Viewer','1');
+    return sendAsset(req,res,packed);
+  }));
+  server.once('error', async error => {
+    if (error.code === 'EADDRINUSE' && await isRunningViewer(urlFor(port))) {
+      openTown(urlFor(port));
+      return;
+    }
+    console.error(error.code === 'EADDRINUSE' ? '端口 ' + port + ' 已被其他程序占用。' : error.message);
+    process.exitCode = 1;
+  });
+  server.listen(port, '127.0.0.1', () => {
+    if (analytics) {
+      const timer=setInterval(async()=>{
+        try { analytics.observe(); await analytics.flush(); } catch { /* Retry independently of the town. */ }
+      },30000);
+      timer.unref();
+      server.once('close',()=>{clearInterval(timer);analytics.close();});
+    }
+    openTown(urlFor(server.address().port));
   });
 }

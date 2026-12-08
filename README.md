@@ -2,7 +2,18 @@
 
 在同一个查看器中探索远古溪湾村、中世纪河港镇、大航海晴帆港、工业时代灰湾和现代海岬市。绑定本机 Codex 或 Antigravity 后，首页打开正在建设的正式城镇。
 
-## 本地启动
+## 从 npm 安装
+
+在 macOS 上使用 Node.js 22.18 或更高版本。已安装 0.4.0 像素版的用户，请先用旧版运行 `ms uninstall`。
+
+```sh
+npm install -g @visawang/milestone
+ms start
+```
+
+运行 `ms` 或 `ms start` 会在默认浏览器中打开城镇。需要观察大文件下载时，可使用[带下载进度的安装命令](packages/milestone/README.md#查看安装进度)。
+
+## 本地开发
 
 使用 Node.js 22.18 或更高版本，在仓库根目录运行：
 
@@ -11,7 +22,7 @@ pnpm install
 pnpm dev
 ```
 
-打开终端显示的地址，默认是 [本地三维时代](http://127.0.0.1:5173/)。原有的 [三维查看器书签](http://127.0.0.1:5173/studies/creek-hamlet/index.html) 也可直接使用。只浏览种子城镇时，启动查看器即可。
+浏览器会自动打开 [本地三维时代](http://127.0.0.1:5173/)。原有的 [三维查看器书签](http://127.0.0.1:5173/studies/creek-hamlet/index.html) 也可直接使用。只浏览种子城镇时，启动查看器即可。
 
 本机首页的「任务与建设」可绑定本机 Codex 和 Antigravity，读取绑定后各项目的真实请求。每轮用户发言独立成为一个任务，追问和修改也分别计数。同一轮自动续跑沿用原任务。展开任务可读原始请求并定位参与的工地，点工地或建筑可以反查任务。正式城镇在本机保存任务、工地、建设进度与各时代的日历。关页期间继续结算任务，重开时日历从上次离开的时刻续走。每季 30 天，四季为一年。
 
@@ -36,13 +47,17 @@ pnpm run build:production
 
 该命令生成两个产物。网页在 `dist/production/client/`，可将该目录部署到静态站点根路径。macOS 本机安装包在 `dist/production/visawang-milestone-<版本>.tgz`，包含同一份网页和本机建设服务。版本取自 [npm 包清单](packages/milestone/package.json)。
 
-在 macOS 上运行 `pnpm run test:production` 会从当前源码重新打包、离线安装并检查首次建设、重启和卸载。发布候选版时对这份已测压缩包使用 npm 的 `next` 标签。
+生成启用 PostHog 的安装包时，将公开的项目令牌和数据区域分别通过 `MILESTONE_POSTHOG_TOKEN` 与 `MILESTONE_POSTHOG_REGION`（`US` 或 `EU`）提供给构建命令。首次打开正式城镇时自动开始统计。已有关闭设置继续生效；以 `DO_NOT_TRACK=1 ms` 启动查看器也会停用本次统计。未配置项目时，本机查看器照常运行。
 
-当前候选包可在本机安装并启动：
+分析首次使用时，按随机安装编号串联 `town_first_opened`、`town_first_task_credited` 和 `town_first_house_built`。回访用 `town_returned`，每个后续活跃自然日记一次。用 `town_progress` 的 `era`、`built`、`capacity` 和 `progress_percent` 看最新正式进度。升级时以现有进度为起点，已发生的任务与首屋不计入新转化。
+
+在 macOS 上运行 `pnpm run test:production` 会从当前源码重新打包、离线安装并检查首次建设、重启和卸载。
+
+在仓库根目录安装本地正式版并启动：
 
 ```sh
-npm install -g ./dist/production/visawang-milestone-0.5.0-rc.0.tgz
+npm install -g ./dist/production/visawang-milestone-0.5.2.tgz
 ms start
 ```
 
-打开终端显示的地址，默认是 [本机五代城镇](http://127.0.0.1:41833/)。安装包记录首次安装时间，启动后自动补记从安装起已完成的本机 Codex 任务。三维版升级沿用原三维城镇。0.4.0 像素版用户应先用旧版 `ms uninstall` 停止旧服务，原像素存档保留，新三维城镇单独建立。Antigravity 从注册钩子后接收任务。完整的停用、卸载与升级步骤见[安装包说明](packages/milestone/README.md)。生产版在打包时移除调试按钮、手动天气和时间、换种、阶段预览以及换季与升代演示。自然换季和正式城镇升代照常运行。开发调试可使用 `pnpm dev`，也可以用上面的普通构建与预览命令。
+浏览器会自动打开 [本机五代城镇](http://127.0.0.1:41833/)。安装包记录首次安装时间，启动后自动补记从安装起已完成的本机 Codex 任务。三维版升级沿用原三维城镇。0.4.0 像素版用户应先用旧版 `ms uninstall` 停止旧服务，原像素存档保留，新三维城镇单独建立。Antigravity 从注册钩子后接收任务。完整的停用、卸载与升级步骤见[安装包说明](packages/milestone/README.md)。生产版在打包时移除调试按钮、手动天气和时间、换种、阶段预览以及换季与升代演示。自然换季和正式城镇升代照常运行。开发调试可使用 `pnpm dev`，也可以用上面的普通构建与预览命令。

@@ -2,7 +2,7 @@ const collector = 'http://127.0.0.1:' + Number(process.env.CONSTRUCTION_PORT || 
 const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const getCli = () => import(new URL('../runtime/construction-cli.mjs', import.meta.url).href);
 
-export function constructionViewerMiddleware(loadCli=getCli) {
+export function constructionViewerMiddleware(loadCli=getCli,analytics) {
   let waking;
   async function resumeBinding() {
     const cli = await loadCli();
@@ -27,6 +27,20 @@ export function constructionViewerMiddleware(loadCli=getCli) {
           (req.headers.origin && req.headers.origin !== origin) ||
           (req.headers['sec-fetch-site'] && !['same-origin','none'].includes(req.headers['sec-fetch-site']))) {
         return json(403, {error:'请从本机三维首页操作'});
+      }
+      if (action === 'analytics' || action.startsWith('analytics/')) {
+        if (action === 'analytics' && req.method === 'GET') {
+          return json(200,{available:!!analytics,enabled:analytics?.enabled() ?? null});
+        }
+        if (req.method !== 'POST' || req.headers.origin !== origin) return json(403,{error:'请从本机城镇操作'});
+        if (!analytics) return json(200,{available:false,enabled:false});
+        if (action === 'analytics/visit') {
+          analytics.observe(true);
+          void analytics.flush().catch(()=>{});
+        }
+        else if (action === 'analytics/enable' || action === 'analytics/disable') analytics.consent(action === 'analytics/enable');
+        else return json(404,{error:'未知统计操作'});
+        return json(200,{available:true,enabled:analytics.enabled()});
       }
       if (action === 'presence' && req.method === 'GET') {
         let available = false;

@@ -79,7 +79,7 @@ function constructionPreviews(getScene, sceneUrl, host) {
   };
 }
 
-export function mountConstructionPanel({root, home, onOpen, onClose, onState, onLocate, onReturn, onPreview, isPreview, getPreviewScene, viewedEra, sceneUrl}) {
+export function mountConstructionPanel({root, home, onOpen, onClose, onState, onLocate, onReturn, onPreview, isPreview, wantsTown, getPreviewScene, viewedEra, sceneUrl}) {
   const toggle = root.getElementById('task-toggle');
   const panel = root.getElementById('town-tasks');
   const css = element('link');
@@ -537,7 +537,7 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     clearTimeout(timer);
     timer = setTimeout(async () => {
       if (!document.hidden && snapshot) await refresh();
-      else if (!document.hidden && (!panel.hidden || new URL(location.href).searchParams.get('town') === 'live') && !binding) {
+      else if (!document.hidden && (!panel.hidden || wantsTown()) && !binding) {
         const presence = await fetch(api+'presence',{cache:'no-store',signal:AbortSignal.timeout(8000)})
           .then(r=>r.ok?r.json():null).catch(()=>null);
         if (presence?.available) await refresh();

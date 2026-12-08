@@ -586,11 +586,10 @@ async function start(){
   }
   syncBar=connectSceneControls(()=>({drag:clock.dragMode,atFar:atOverview&&!solo&&!focus,paused:clock.paused,live:orbit,climate:climateControls(clock,climateText,orbit&&!solo,climate.season)}),{
     climate(field,value){
-      if(field==='season'||field==='weather')climate.cancelSeasonPreview();
       clock[field]=value;light();redrawStill();saveClock(clock);
     },
-    previewSeason(season){climate.previewSeason(clock,season);light();},
-    jump(hour,day){climate.cancelSeasonPreview();jumpTo(clock,hour,day);light();redrawStill();saveClock(clock);},
+    switchSeason(season){climate.switchSeason(clock,season);light();saveClock(clock);},
+    jump(hour,day){jumpTo(clock,hour,day);light();redrawStill();saveClock(clock);},
     drag(mode){clock.dragMode=mode;setReviewDragMode(controls,mode);syncCameraTools();saveClock(clock);},
     pause(){clock.paused=!clock.paused;redrawStill();saveClock(clock);},
     zoom(closer){zoom(closer?1/1.28:1.28);}

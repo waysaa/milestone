@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFile, execFileSync, spawn} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {createHash} from 'node:crypto';
 import {createServer as createHttpServer} from 'node:http';
@@ -14,16 +14,19 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 
-test('the installed production tarball serves all five scenes and the local construction API without debug controls', {
+test('ms returns after opening the viewer and both task sources keep working with the viewer stopped', {
   skip:process.platform !== 'darwin', timeout:60000,
 }, async t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const {name, version} = JSON.parse(readFileSync(join(root, 'packages/milestone/package.json')));
   const packed = name.slice(1).replace('/', '-') + '-' + version + '.tgz';
   const prefix = mkdtempSync(join(tmpdir(), 'milestone-install-'));
-  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
-  const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
-  const env = {...process.env,MILESTONE_VIEWER_PORT:'0',CONSTRUCTION_PORT:String(port),CONSTRUCTION_DATA_DIR:join(prefix,'town'),
+  const probes = [createServer(),createServer()];
+  await Promise.all(probes.map(async probe => { probe.listen(0,'127.0.0.1'); await once(probe,'listening'); }));
+  const [port,viewerPort] = probes.map(probe => probe.address().port);
+  await Promise.all(probes.map(probe => new Promise(resolve => probe.close(resolve))));
+  const env = {...process.env,MILESTONE_VIEWER_PORT:String(viewerPort),CONSTRUCTION_PORT:String(port),
+    CONSTRUCTION_DATA_DIR:join(prefix,'town'),DO_NOT_TRACK:'1',
     CONSTRUCTION_AGY_HOOKS_PATH:join(prefix,'hooks.json'),CONSTRUCTION_DISABLE_AGY_HOOKS:'0',
     CONSTRUCTION_CODEX_BIN:join(root,'tests/fixtures/construction-codex.mjs'),TOWN_FIXTURE_TURNS:join(prefix,'turns.json')};
   const opened = join(prefix,'opened');
@@ -39,7 +42,9 @@ test('the installed production tarball serves all five scenes and the local cons
   const times=[installedAt-1000,Date.now()];
   const writeTurns=()=>writeFileSync(env.TOWN_FIXTURE_TURNS,JSON.stringify(times));
   writeTurns();
-  let child,stopped,base;
+  const ms = join(prefix,'bin/ms');
+  const runMs = (args, options={}) => promisify(execFile)(ms,args,{env,timeout:12000,...options});
+  const base = new URL('http://127.0.0.1:'+viewerPort);
   const health='http://127.0.0.1:'+port+'/api/construction/health';
   async function stopCollector(){
     const info=await fetch(health).then(r=>r.json()).catch(()=>null);
@@ -56,25 +61,18 @@ test('the installed production tarball serves all five scenes and the local cons
     }
     assert.fail('collector did not stop');
   }
-  async function stopViewer(){if(child){child.kill();await stopped;child=null;}}
+  async function stopViewer(){ await runMs(['stop']); }
   t.after(async()=>{await stopViewer();await stopCollector();rmSync(prefix,{recursive:true,force:true});});
   async function openViewer(){
     rmSync(opened,{force:true});
-    child=spawn(join(prefix,'bin/ms'),['start'],{env,cwd:prefix,stdio:['ignore','pipe','inherit']});
-    stopped=once(child,'exit');
-    for(let i=0;i<100;i++){
-      if(existsSync(opened) && readFileSync(opened,'utf8').trim()) break;
-      assert.equal(child.exitCode,null);
-      await delay(50);
-    }
-    base=new URL(readFileSync(opened,'utf8').trim());
+    assert.equal((await runMs([])).stdout,'');
+    assert.equal(readFileSync(opened,'utf8').trim(),base.href);
   }
   const get=path=>fetch(new URL(path,base));
-  async function readWorld(n){
-    assert.deepEqual(await (await get('/api/construction/presence')).json(),{available:true});
-    const {token}=await (await get('/api/construction/session')).json();
-    for(let i=0;i<100;i++){
-      const state=await fetch(new URL('/api/construction/state',base),{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());
+  async function readWorld(n, target=base){
+    const {token}=await (await fetch(new URL('/api/construction/session',target))).json();
+    for(let i=0;i<150;i++){
+      const state=await fetch(new URL('/api/construction/state',target),{headers:{Authorization:'Bearer '+token}}).then(r=>r.json());
       if(state.tasks.length===n){
         assert.equal(state.boundAt,installedAt);
         const house=state.world.eras.ancient.lots[1];
@@ -88,16 +86,13 @@ test('the installed production tarball serves all five scenes and the local cons
     assert.fail('offline tasks were not recovered');
   }
   await openViewer();
-  for(const args of [[],['start']]){
-    const output=execFileSync(join(prefix,'bin/ms'),args,{
-      env:{...env,MILESTONE_VIEWER_PORT:base.port},encoding:'utf8',timeout:5000,
-    });
-    assert.equal(output,'');
-  }
+  await Promise.all([runMs([]),runMs(['start'])]);
   assert.deepEqual(readFileSync(opened,'utf8').trim().split('\n'),Array(3).fill(base.href));
   const home = await (await get('/')).text();
-  const entry = home.match(/href="([^"]+)"/)[1];
-  assert.match(await (await get(entry)).text(), /era-shell\.js/);
+  assert.doesNotMatch(home,/location\.replace/);
+  const entry = home.match(/<script src="([^"]+)"/)[1];
+  assert.match(entry,/era-shell\.js$/);
+  assert.match(await (await get(entry)).text(), /townEraShell/);
   for (const dir of ['era-growth','sail-harbor/port','ironworks','modern-harbor']) {
     assert.match(await (await get('studies/'+dir+'/index.html')).text(), /<canvas/);
   }
@@ -123,16 +118,65 @@ test('the installed production tarball serves all five scenes and the local cons
   const regional = readdirSync(staticAssets).find(name => name.startsWith('industrial-regions.glb-'));
   const encoded = await fetch(new URL('assets/' + regional, base), {headers:{Accept:'model/gltf-binary','Accept-Encoding':'br'}});
   assert.ok(gunzipSync(readFileSync(join(staticAssets, regional))).equals(Buffer.from(await encoded.arrayBuffer())));
+  const collector = new URL(health);
+  let initialHealth;
+  for (let i=0;i<150;i++) {
+    initialHealth = await fetch(health).then(response=>response.json()).catch(()=>null);
+    if (initialHealth?.product === 'three-era-construction') break;
+    await delay(100);
+  }
+  assert.equal(initialHealth?.product,'three-era-construction');
+  assert.deepEqual(await (await get('/api/construction/presence')).json(),{available:true});
   const first=await readWorld(1);
-  const priorOpens=readFileSync(opened,'utf8');
-  const conflict=spawn(join(prefix,'bin/ms'),[],{env:{...env,MILESTONE_VIEWER_PORT:String(port)},stdio:'ignore'});
-  assert.equal((await once(conflict,'exit'))[0],1);
-  assert.equal(readFileSync(opened,'utf8'),priorOpens);
+  const occupied = createHttpServer((req,res) => res.end('other application'));
+  occupied.listen(0,'127.0.0.1');
+  await once(occupied,'listening');
+  const occupiedPort = occupied.address().port;
+  const conflictEnv = {...env,MILESTONE_VIEWER_PORT:String(occupiedPort)};
+  const lastOpened = () => readFileSync(opened,'utf8').trim().split('\n').at(-1);
+  try {
+    await Promise.all([runMs([],{env:conflictEnv}),runMs(['start'],{env:conflictEnv})]);
+    const fallback = lastOpened();
+    assert.deepEqual(readFileSync(opened,'utf8').trim().split('\n').slice(-2),[fallback,fallback]);
+    assert.notEqual(new URL(fallback).port,String(occupiedPort));
+    const response = await fetch(fallback);
+    assert.equal(response.headers.get('x-milestone-viewer-version'),version);
+    await response.body.cancel();
+    assert.equal(await fetch('http://127.0.0.1:'+occupiedPort).then(response=>response.text()),'other application');
+    await new Promise(resolve=>occupied.close(resolve));
+    await runMs([],{env:conflictEnv});
+    assert.equal(lastOpened(),fallback);
+    await runMs(['stop'],{env:conflictEnv});
+    assert.equal(await fetch(fallback).then(()=>true,()=>false),false);
+  } finally {
+    if(occupied.listening) await new Promise(resolve=>occupied.close(resolve));
+    await runMs(['stop'],{env:conflictEnv});
+  }
   assert.deepEqual(first.tokenUsage,{total:0,missing:1,measured:0});
   assert.equal(first.sources.agy.connected,false);
   assert.equal(first.sources.agy.hooksInstalled,true);
   await stopViewer();
-  times.push(Date.now(),Date.now()+1);writeTurns();
+  assert.equal(await get('/').then(()=>true,()=>false),false);
+  times.push(Date.now());writeTurns();
+  const transcript = join(prefix,'transcript.jsonl');
+  const created = new Date().toISOString();
+  const rows = [
+    {step_index:0,source:'USER_EXPLICIT',type:'USER_INPUT',created_at:created,content:'<USER_REQUEST>\nAntigravity 建设请求\n</USER_REQUEST>'},
+    {step_index:1,source:'MODEL',type:'PLANNER_RESPONSE',created_at:created,input_tokens:10,output_tokens:5},
+  ];
+  writeFileSync(transcript,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const agyDb = new DatabaseSync(join(prefix,'conversation_summaries.db'));
+  agyDb.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, status TEXT, parent_conversation_id TEXT,
+    nesting_depth INTEGER, killed INTEGER, workspace_uris TEXT);
+    INSERT INTO conversation_summaries VALUES ('install-agy','CASCADE_RUN_STATUS_IDLE','',0,0,'');`);
+  agyDb.close();
+  const hook = JSON.parse(readFileSync(env.CONSTRUCTION_AGY_HOOKS_PATH))['three-era-town'].Stop[0].command;
+  assert.deepEqual(JSON.parse(execFileSync('/bin/sh',['-c',hook],{env,input:JSON.stringify({
+    hookEventName:'Stop',conversationId:'install-agy',transcriptPath:transcript,terminationReason:'NO_TOOL_CALL',
+  })})),{decision:'allow'});
+  const offline = await readWorld(3,collector);
+  assert.ok(offline.tasks.some(task => task.source === 'agy' && task.completedAt));
+  assert.equal((await fetch(health).then(response=>response.json())).pid,initialHealth.pid);
   await openViewer();await readWorld(3);
   await stopViewer();await stopCollector();
   times.push(Date.now(),Date.now()+1);writeTurns();
@@ -142,8 +186,8 @@ test('the installed production tarball serves all five scenes and the local cons
     await stopViewer();await stopCollector();await openViewer();
     assert.deepEqual((await readWorld(5)).world,finished.world);
   }
-  await stopViewer();
-  execFileSync(join(prefix,'bin/ms'),['uninstall'],{env});
+  await runMs(['uninstall']);
+  assert.equal(await get('/').then(()=>true,()=>false),false);
   assert.equal(await fetch(health).then(()=>true).catch(()=>false),false);
   assert.deepEqual(JSON.parse(readFileSync(env.CONSTRUCTION_AGY_HOOKS_PATH)),{other:{enabled:true}});
   assert.ok(existsSync(join(env.CONSTRUCTION_DATA_DIR,'construction.sqlite')));
@@ -185,7 +229,7 @@ test('the shipped installer reports the download and ms update refuses corrupt a
   writeFileSync(script,execFileSync('tar',['-xOzf',archive,'package/install.mjs']));
   const run = promisify(execFile);
   const install = await run(process.execPath,[script],{env,cwd:prefix});
-  assert.match(install.stderr,/% Received/);
+  assert.match(install.stderr,/100\.0%/);
   assert.match(install.stdout,/校验通过/);
   const installed = join(prefix,'lib/node_modules',name,'package.json');
   const before = readFileSync(installed,'utf8');

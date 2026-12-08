@@ -3,15 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
     <title>三维时代</title>
   </head>
   <body>
-    <a id="viewer" href="/studies/creek-hamlet/index.html">打开三维时代查看器</a>
-    <script>
-      const viewer = new URL(document.getElementById('viewer').href);
-      viewer.search = location.search;
-      viewer.hash = location.hash;
-      location.replace(viewer);
-    </script>
+    <script src="./studies/creek-hamlet/source/era-shell.js" data-home="./studies/creek-hamlet/index.html"></script>
   </body>
 </html>

@@ -14,12 +14,11 @@ export function outdoorClimate(world,key,applyLighting,initial,insects){
     dispose(){seasons.dispose();save();removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',onHidden);},
     get hour(){return info.hour;},state,sync:()=>{},controls:(enabled=true)=>climateControls(state,label,enabled,visual.season),
     set(field,value){
-      if(field==='season'||field==='weather')seasons.cancelPreview();
       state[field]=value;save();refresh();
     },
-    previewSeason(season){seasons.previewSeason(state,season);refresh();},
+    switchSeason(season){seasons.switchSeason(state,season);save();refresh();},
     pause(){state.paused=!state.paused;save();},
-    jump(hour,day){seasons.cancelPreview();jumpTo(state,hour,day);save();refresh();},
+    jump(hour,day){jumpTo(state,hour,day);save();refresh();},
     advance(dt){advanceClock(state,dt);refresh();if(state.env-lastSave>=25){lastSave=state.env;save();}},
   };
   function refresh(){

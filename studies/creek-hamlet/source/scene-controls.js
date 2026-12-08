@@ -37,9 +37,9 @@ export function connectSceneControls(state,actions){
       }else if(action==='clock'){
         const {day,hour}=event.data.value??{};
         if(current.climate?.enabled&&Number.isSafeInteger(day)&&day>=1&&Number.isFinite(hour)&&hour>=0&&hour<24)actions.jump(hour,day);
-      }else if(action==='season-preview'){
+      }else if(action==='switch-season'){
         const season=event.data.value;
-        if(current.climate?.enabled&&Number.isInteger(season)&&season>=0&&season<4)actions.previewSeason(season);
+        if(current.climate?.enabled&&Number.isInteger(season)&&season>=0&&season<4)actions.switchSeason(season);
       }
     }
     sync();

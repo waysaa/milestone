@@ -510,7 +510,7 @@ async function start() {
   let drag=climate.state.dragMode;setReviewDragMode(controls,drag);
   syncBar=climate.sync=connectSceneControls(()=>({drag,atFar:atOverview,paused:climate.state.paused,climate:climate.controls(!solo)}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
-    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,jump:climate.jump,
+    pause:climate.pause,climate:climate.set,switchSeason:climate.switchSeason,jump:climate.jump,
     zoom(closer){magnify(closer?.78:1/.78);}
   });
   new ResizeObserver(layout).observe(canvas);

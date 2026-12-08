@@ -360,7 +360,7 @@ async function start(){
   let drag=climate.state.dragMode,atNear=false,atFar=false;setReviewDragMode(controls,drag);
   const syncBar=climate.sync=connectSceneControls(()=>({drag,paused:climate.state.paused,atNear,atFar,climate:climate.controls()}),{
     drag(mode){drag=mode;climate.set('dragMode',mode);setReviewDragMode(controls,mode);},
-    pause:climate.pause,climate:climate.set,previewSeason:climate.previewSeason,jump:climate.jump,
+    pause:climate.pause,climate:climate.set,switchSeason:climate.switchSeason,jump:climate.jump,
     zoom(closer){zoom(closer?.78:1/.78);}
   });
   const milestones=cityStops(plan);

@@ -81,8 +81,7 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
     if(studio){scene.background.setHex(0xe4ded0);sun.intensity=2.2;sun.color.setHex(0xffe7c5);fill.intensity=1.65;fill.color.setHex(0xfff3df);direction.set(-.45,.75,.52).normalize();}
     return clockLabel(info);
   };
-  lighting.previewSeason=seasons.previewSeason;
-  lighting.cancelSeasonPreview=seasons.cancelPreview;
+  lighting.switchSeason=seasons.switchSeason;
   const lampMatrices=lamps.instanceMatrix.array.slice();
   lighting.setBuildings=visible=>{
     let n=0;buildings.forEach((r,i)=>{

@@ -1066,7 +1066,7 @@ export function settlementScene(canvas,onInspect,era){
     drag(mode){environment.clock.set('dragMode',mode);setReviewDragMode(controls,mode);notify();},
     pause(){environment.clock.pause();notify();},
     climate(field,value){environment.clock.set(field,value);notify();},
-    previewSeason(season){environment.clock.previewSeason(season);},
+    switchSeason(season){environment.clock.switchSeason(season);},
     jump(hour,day){environment.clock.jump(hour,day);notify();}
   };
 }

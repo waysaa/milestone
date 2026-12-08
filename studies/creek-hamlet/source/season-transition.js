@@ -1,4 +1,4 @@
-import {daysPerSeason, seasons as names} from './calendar.js';
+import {seasons as names} from './calendar.js';
 import {clockCalendar} from './simulation-clock.js';
 import {drawSeason} from './season-art.js';
 
@@ -7,7 +7,7 @@ const seasonDuration = 4200;
 // The clock still advances on the exact calendar boundary. Only the materials,
 // lighting and displayed season wait for the leading edge of the scene effect.
 export function seasonTransition() {
-  let layer, animation, stopArt, presented, target, preview, switchAt = 0;
+  let layer, animation, stopArt, presented, target, switchAt = 0;
 
   function clear() {
     stopArt?.();
@@ -18,31 +18,20 @@ export function seasonTransition() {
     layer = undefined;
   }
 
-  function play(from, to, {duration, reduced, rehearsing, restoring}) {
+  function play(from, to, duration, reduced) {
     clear();
     layer = document.createElement('div');
     layer.className = 'season-transition';
     layer.dataset.from = names[from];
     layer.dataset.season = names[to];
     layer.setAttribute('aria-hidden', 'true');
-    if (restoring) layer.dataset.restoring = '';
-    else {
-      const title = document.createElement('p');
-      title.className = 'season-transition-title';
-      title.textContent = '入' + names[to];
-      if (rehearsing) {
-        const caption = document.createElement('small');
-        caption.textContent = '换季演示';
-        title.prepend(caption);
-      }
-      layer.append(title);
-    }
+    const title = document.createElement('p');
+    title.className = 'season-transition-title';
+    title.textContent = '入' + names[to];
+    const canvas = document.createElement('canvas');
+    layer.append(canvas, title);
     document.body.append(layer);
-    if (!restoring) {
-      const canvas = document.createElement('canvas');
-      layer.prepend(canvas);
-      stopArt = drawSeason(canvas, to, duration, reduced);
-    }
+    stopArt = drawSeason(canvas, to, duration, reduced);
     const effect = layer;
     animation = effect.animate(
       [{opacity: 0}, {opacity: 1, offset: .15}, {opacity: 1, offset: .80}, {opacity: 0}],
@@ -51,34 +40,23 @@ export function seasonTransition() {
   }
 
   return {
-    previewSeason(state, season) {
-      if (!presented || !Number.isInteger(season) || !names[season]) return;
-      const info = clockCalendar(state);
-      const seasonsAhead = (season - info.season + names.length) % names.length || names.length;
-      const dayOffset = state.dayOffset + seasonsAhead * daysPerSeason + 1 - info.seasonDay;
-      const previous = (season + names.length - 1) % names.length;
-      presented = clockCalendar({...state, season: String(previous), dayOffset: dayOffset - 1});
+    switchSeason(state, season) {
+      if (!Number.isInteger(season) || !names[season]) return;
+      state.season = String(season);
+      if (presented?.season === season) {
+        const previous = (season + names.length - 1) % names.length;
+        presented = clockCalendar({...state, season: String(previous)});
+      }
       target = undefined;
-      preview = {from: info.season, info: clockCalendar({...state, season: String(season), dayOffset}),
-        expires: performance.now() + seasonDuration + 1100};
     },
-    cancelPreview() { if (preview) preview.expires = 0; },
     sample(info, enabled = true) {
       const frame = window.frameElement;
       if (!presented || !enabled || document.hidden || frame?.dataset.ceremony || frame?.dataset.parked) {
         clear();
-        target = preview = undefined;
+        target = undefined;
         return presented = info;
       }
       const now = performance.now();
-      let restoring = false;
-      if (preview) {
-        if (info.season !== preview.from) preview = undefined;
-        else if (now >= preview.expires) {
-          preview = undefined;
-          restoring = true;
-        } else info = {...preview.info, hour: info.hour};
-      }
       if (info.season !== (target ?? presented.season)) {
         target = info.season;
         if (target === presented.season) {
@@ -87,9 +65,9 @@ export function seasonTransition() {
           return presented = info;
         }
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const duration = restoring ? 720 : reduced ? 1800 : seasonDuration;
+        const duration = reduced ? 1800 : seasonDuration;
         switchAt = now + duration * .34;
-        play(presented.season, target, {duration, reduced, rehearsing: Boolean(preview), restoring});
+        play(presented.season, target, duration, reduced);
       }
       if (target !== undefined && now < switchAt) return {...presented, hour: info.hour};
       target = undefined;

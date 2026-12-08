@@ -17,7 +17,8 @@ async function installLatest() {
   const archive = join(directory, 'milestone.tgz');
   try {
     console.log('正在下载 Milestone ' + version + '…');
-    execFileSync('curl', ['--disable', '--fail', '--location', '--range', '0-', '--output', archive, '--', dist.tarball], {stdio:'inherit'});
+    execFileSync('curl', ['--disable', '--fail', '--location', '--progress-bar', '--show-error',
+      '--range', '0-', '--output', archive, '--', dist.tarball], {stdio:'inherit'});
     const hash = createHash('sha512');
     for await (const chunk of createReadStream(archive)) hash.update(chunk);
     if ('sha512-' + hash.digest('base64') !== dist.integrity) throw new Error('安装包校验失败，请重试。');

@@ -6,6 +6,7 @@
   window.townEraShell=true;
   const script=document.currentScript;
   const home=new URL(script.dataset.home||'index.html',location.href);
+  const productHome=new URL('../../',home);
   const entryEra=script.dataset.scene;
   const cleanup=document.createElement('script');cleanup.type='module';
   cleanup.src=new URL('source/clear-preview-seeds.js',home);document.head.append(cleanup);
@@ -108,9 +109,18 @@
   function closeDebug(){if(debug)debug.open=false;}
   let townState, taskPanel, sceneBuild, sceneMenuState, previewStage=false, workSignature='', focusLot=null, requestedPreview=null;
   const seenOpeningSites=new Set();
-  const opened=new URL(location.href).searchParams;
-  if(!includeDebug)opened.delete('develop');
-  let autoTown=!entryEra&&!['era','seed','step','develop','view','camera','town'].some(k=>opened.has(k));
+  const previewFields=['era','town','seed','step','view','camera','planVersion','item','line','map'];
+  function townRoute(){
+    const url=new URL(location.href),params=url.searchParams;
+    if(!includeDebug)params.delete('develop');
+    const shellHome=!entryEra||url.pathname===productHome.pathname;
+    const live=params.get('town')==='live'||(shellHome&&!previewFields.some(field=>params.has(field))&&!params.has('develop'));
+    return {url,live,era:params.get('era')??(live?history.state?.townEra:undefined)};
+  }
+  function writeTownUrl(era,{push=false}={}){
+    if(!push&&location.href===productHome.href&&history.state?.townEra===era)return;
+    history[push?'pushState':'replaceState'](era?{townEra:era}:null,'',productHome);
+  }
   const official=()=>frame?.townLive&&frame.era===active&&townState?.world.eras[active];
   let detail=null;
   const townName=el('town-name'),renameForm=el('rename-form'),nameInput=el('name-input');
@@ -233,13 +243,15 @@
       requestedPreview=null;el('requested-preview').hidden=true;
     }
     if(['milestone','step','stage','master','seed','changeSeed','next'].includes(action)){
-      autoTown=false;
+      if(townRoute().live&&!city){
+        const url=eraUrl(active);url.searchParams.set('town','preview');history.replaceState(null,'',url);
+      }
       if(city){
         if(!previewStage)saveTownClock();
         previewStage=true;workSignature='';focusLot=null;taskPanel?.render();
         send('workState',{live:false,seed:city.seed});
         if(action==='seed'||action==='changeSeed'){
-          const url=new URL(location.href);url.searchParams.set('town','preview');history.replaceState(null,'',url);
+          const url=eraUrl(active);url.searchParams.set('town','preview');history.replaceState(null,'',url);
           if(frame.planVersion<currentPlans[active]){
             const seed=action==='seed'?Number(value):crypto.getRandomValues(new Uint32Array(1))[0];
             url.searchParams.set('seed',String(seed));url.searchParams.set('step','0');url.searchParams.delete('planVersion');
@@ -284,13 +296,11 @@
   function openTown(era,step=null){
     if(!townState?.world.eras[era])return;
     if(rehearsal)endRehearsal();
-    autoTown=false;
     const city=official();
     if(city&&!previewStage&&active===era&&frame?.townLive&&(!sceneBuild||sceneBuild.seed===city.seed)){
       focusLot=step==null?null:{step};previewStage=false;workSignature='';syncWork();taskPanel?.render();return;
     }
-    const url=eraUrl(era);url.searchParams.delete('develop');url.searchParams.set('town','live');
-    if(url.href!==location.href)history.pushState(null,'',url);
+    writeTownUrl(era,{push:location.href!==productHome.href||active!==era});
     show({resumeTown:true});focusLot=step==null?null:{step};
   }
   const evolution=el('evolution'),enterButton=el('evolution-enter');
@@ -438,8 +448,7 @@
     clearTimeout(played.fallback);
     if(includeDebug&&played.debug)el('end-rehearsal').hidden=false;
     else {
-      const url=eraUrl(played.to);url.searchParams.delete('develop');url.searchParams.set('town','live');
-      history.pushState(null,'',url);frame.transient=false;
+      writeTownUrl(played.to,{push:true});frame.transient=false;
       rememberEntry(played.to);updateEraHistory();dismissedEra=null;
       try{localStorage.setItem(key,active);}catch{}
       saveVisit(played.source.frame,played.source.active,played.source.previewStage);
@@ -664,12 +673,13 @@
     let debugRoute,debugPlay,debugSeason;
     if(localHost){
       debugSeason=document.createElement('fieldset');debugSeason.id='debug-season';
-      const legend=document.createElement('legend');legend.textContent='演示季节更替';debugSeason.append(legend);
+      const legend=document.createElement('legend');legend.textContent='切换季节';debugSeason.append(legend);
       for(const [season,label] of ['入春 · 花开','入夏 · 艳阳','入秋 · 落叶','入冬 · 降雪'].entries()){
         const button=document.createElement('button');button.type='button';button.textContent=label;
         button.onclick=()=>{
           closeDebug();debugTitle.focus({preventScroll:true});
-          frame?.contentWindow.postMessage({type:'era-command',action:'season-preview',value:season},origin);
+          preferences.season=String(season);
+          frame?.contentWindow.postMessage({type:'era-command',action:'switch-season',value:season},origin);
         };
         debugSeason.append(button);
       }
@@ -730,26 +740,24 @@
   if(localHost && !includeDebug){
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void reportVisit();});
   }
-  function selected(){
-    const choice=new URL(location.href).searchParams.get('era');
+  function selected(choice){
     if(Object.hasOwn(eras,choice))return choice;
     if(entryEra)return entryEra;
     try{const saved=localStorage.getItem(key);if(Object.hasOwn(eras,saved))return saved;}catch{}
     return 'ancient';
   }
   function eraUrl(era){
-    const url=new URL(location.href);
-    const develop=dev&&url.searchParams.get('develop')==='1';
+    const url=entryEra?new URL(location.href):new URL(productHome);
+    const develop=dev&&new URL(location.href).searchParams.get('develop')==='1';
     url.search='';url.hash='';url.searchParams.set('era',era);if(develop)url.searchParams.set('develop','1');return url;
   }
   function browseEra(era){
     if(rehearsal)endRehearsal();
     closeDebug();if(era===active)return;
-    autoTown=false;
-    const url=eraUrl(era);
     if(townState?.world.eras[era]&&eraOrder.indexOf(era)<=eraOrder.indexOf(enteredEra)&&
-      (official()||visits.has('live:'+era)))url.searchParams.set('town','live');
-    history.pushState(null,'',url);show();
+      (official()||visits.has('live:'+era)))writeTownUrl(era,{push:true});
+    else history.pushState(null,'',eraUrl(era));
+    show();
   }
   // Weather symbols from the installed Phosphor regular icon set.
   const weatherPaths=[
@@ -839,10 +847,14 @@
   function show({resumeTown=false,staged}={}){
     saveTownClock();
     saveVisit(frame,active,previewStage);
-    active=staged?.era??selected();clearDetail();closeDebug();
+    const route=townRoute();
+    const requestedEra=eraOrder.indexOf(route.era);
+    const unlocked=requestedEra>=0&&requestedEra<=eraOrder.indexOf(enteredEra);
+    active=staged?.era??(route.live&&townState?(unlocked?route.era:enteredEra):selected(route.era));
+    clearDetail();closeDebug();
     sceneBuild=sceneMenuState=null;workSignature='';previewStage=false;focusLot=null;scenePaused=false;
     if(includeDebug){requestedPreview=null;el('requested-preview').hidden=true;}
-    const canonical=staged?eraUrl(active):new URL(location.href);
+    const canonical=staged?eraUrl(active):route.url;
     const params=canonical.searchParams;
     if(!includeDebug)params.delete('develop');
     if(staged){
@@ -862,7 +874,8 @@
       location.replace(local);return;
     }
     const [,town,path]=eras[active],url=new URL(path,home);
-    const city=params.get('town')==='live'&&townState?.world.eras[active];
+    const live=staged?staged.live:route.live;
+    const city=live&&townState?.world.eras[active];
     const previous=(!staged||city)&&visits.get((city?'live:':'')+active);
     const previewVersion=staged?.planVersion??(params.has('planVersion') ? Number(params.get('planVersion'))
       : !params.has('seed') ? previous?.planVersion : undefined);
@@ -870,7 +883,15 @@
     const planVersion=city?(townState.planVersions?.[active]??1):previewVersion>=1&&previewVersion<=latest?previewVersion:latest;
     if(!city&&planVersion<latest)params.set('planVersion',String(planVersion));
     else params.delete('planVersion');
-    if(!staged&&canonical.href!==location.href)history.replaceState(null,'',canonical);
+    if(!staged){
+      if(city)writeTownUrl(active);
+      else if(route.live&&!route.era&&!canonical.search&&!canonical.hash)writeTownUrl();
+      else if(!route.live){
+        if(!entryEra)canonical.pathname=productHome.pathname;
+        params.set('era',active);
+        if(canonical.href!==location.href)history.replaceState(null,'',canonical);
+      }
+    }
     url.search=canonical.search;url.hash=canonical.hash;url.searchParams.set('era',active);
     url.searchParams.set('planVersion',planVersion);
     if(city){url.searchParams.set('seed',city.seed);url.searchParams.delete('step');url.searchParams.delete('develop');}
@@ -939,10 +960,10 @@
     }
     if(e.data?.type==='era-location'){
       if(typeof e.data.townName==='string')nameTown(e.data.townName);
-      if(frame.transient)return;
+      if(frame.transient||townRoute().live)return;
       const url=new URL(location.href);
       for(const field of ['seed','step','edition']){
-        if(!official()&&e.data[field]!=null)url.searchParams.set(field,String(e.data[field]));else url.searchParams.delete(field);
+        if(e.data[field]!=null)url.searchParams.set(field,String(e.data[field]));else url.searchParams.delete(field);
       }
       history.replaceState(null,'',url);
       return;
@@ -959,16 +980,12 @@
     if(rehearsal)endRehearsal();
     show();
   });
-  // Keep the original history entry independent of subsequent remembered choices.
-  const initial=new URL(location.href);
-  if(!Object.hasOwn(eras,initial.searchParams.get('era'))){
-    initial.searchParams.set('era',selected());history.replaceState(null,'',initial);
-  }
   if(localHost){
     // Shared by the external script in source/ and the inlined era exports one level below home.
     import('../source/construction-panel.js').then(({mountConstructionPanel})=>{
       taskPanel=mountConstructionPanel({root,home,onReturn:()=>openTown(enteredEra),onLocate:openTown,
         isPreview:()=>!official()||previewStage,
+        wantsTown:()=>townRoute().live,
         viewedEra:()=>active,
         sceneUrl:era=>new URL(eras[era][2],home),
         getPreviewScene(era,city){
@@ -1006,20 +1023,15 @@
         if(first){dismissedEra=null;rememberEntry(savedEntry()??next.world.activeEra);}
           if(reset){
             visits.clear();seenOpeningSites.clear();
-            if(autoTown||new URL(location.href).searchParams.get('town')==='live'){
-              const url=eraUrl(enteredEra);url.searchParams.set('town','live');
-              history.replaceState(null,'',url);autoTown=false;show({resumeTown:true});return;
+            if(townRoute().live){
+              writeTownUrl(enteredEra);show({resumeTown:true});return;
             }
             if(frame)nameTown(sceneTownName);
           }
         updateEraHistory();
         if(rehearsal)return;
-        if(first&&(autoTown||new URL(location.href).searchParams.get('town')==='live')){
-          const era=autoTown?enteredEra:active;
-          if(next.world.eras[era]){
-            const url=eraUrl(era);url.searchParams.set('town','live');
-            history.replaceState(null,'',url);autoTown=false;show();return;
-          }
+        if(first&&townRoute().live){
+          show();return;
         }
         if(frame?.townLive && frame.planVersion!==(next.planVersions?.[active] ?? 1)&&!ceremony){
           show({resumeTown:true});return;

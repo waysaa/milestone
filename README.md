@@ -6,12 +6,13 @@
 
 在 macOS 上使用 Node.js 22.18 或更高版本。已安装 0.4.0 像素版的用户，请先用旧版运行 `ms uninstall`。
 
+在终端运行以下命令安装正式版，下载时会显示进度条。
+
 ```sh
-npm install -g @visawang/milestone
-ms start
+milestone_installer=$(curl -fsSL 'https://cdn.jsdelivr.net/npm/@visawang/milestone@0.5.3/install.mjs') && node --input-type=module -e "$milestone_installer"
 ```
 
-运行 `ms` 或 `ms start` 会在默认浏览器中打开城镇。需要观察大文件下载时，可使用[带下载进度的安装命令](packages/milestone/README.md#查看安装进度)。
+安装完成后运行 `ms` 打开城镇。终端会立即回到提示符，任务采集在后台运行。已装 0.5.2 或更新版本时，用 `ms update` 升级。
 
 ## 本地开发
 

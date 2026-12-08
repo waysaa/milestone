@@ -398,3 +398,35 @@ test('unfinished legacy lots retain their original contribution and require thre
     assert.deepEqual(city.lots.slice(2).map(lot=>lot.taskIds),world.eras.ancient.lots.slice(2).map(lot=>lot.taskIds));
   }finally{await svc.close();}
 });
+
+test('Codex usage covers running and canceled requests and recovers missing historical counts from the rollout', async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'era-token-history-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'rollout.jsonl');
+  const event=(type,attributes)=>JSON.stringify({type:'event_msg',payload:{type,...attributes}});
+  const totals=(input_tokens,output_tokens)=>event('token_count',{info:{total_token_usage:{
+    input_tokens,output_tokens,total_tokens:input_tokens+output_tokens}}});
+  writeFileSync(path,[event('task_started',{turn_id:'prior'}),totals(100,20),
+    event('task_started',{turn_id:'running'}),totals(250,25),
+    event('task_started',{turn_id:'failed'}),totals(256,27)].join('\n'));
+  const older={id:turnKey('work','prior'),rootId:'prior',sessionId:'work',startedAt:now,completedAt:now+1};
+  const rows=await discover({connect:async()=>{},request:async(method,params)=>{
+    if(method==='thread/list')return {data:params.archived?[]:[thread('work',{path})]};
+    return {data:[{...prompt('running','进行中'),completedAt:null,status:'inProgress'},
+      {...prompt('failed','已中断'),status:'failed'}]};
+  }},{boundAt:now,since:now,known:[older]});
+  assert.equal(rows.find(r=>r.id===older.id).usage.totalTokens,120);
+  assert.equal(rows.find(r=>r.rootId==='running').usage.totalTokens,155);
+  assert.equal(rows.find(r=>r.discard).spentTokens,8);
+});
+
+test('shutdown closes a pending source query before waiting for its scan to finish', {timeout:10000},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'era-stop-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const reading=Promise.withResolvers();
+  const discovery={scan:()=>reading.promise, close:()=>reading.resolve([])};
+  const svc=createConstructionService({dataDir:dir,port:0,discovery});
+  await svc.start();
+  await svc.close();
+  assert.equal(svc.server.listening,false);
+});

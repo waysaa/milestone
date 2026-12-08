@@ -95,6 +95,21 @@
 .task-row + .task-row {border-top: 1px solid var(--task-rule); border-radius: 0}
 .task-row-copy {display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere}
 .task-row-copy strong {font-size: 13px; font-weight: 600}
+.task-row-meta {display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap}
+.task-source {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  min-height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+.task-source.source-agy {background: #1f6b5a1f; color: #19594b; border: 1px solid #1f6b5a33}
+.task-source.source-codex {background: #46534a1a; color: #3a4a40; border: 1px solid #46534a2b}
 .task-chevron {width: 6px; height: 6px; flex: none; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); margin-right: 4px}
 .task-more,.task-back {font-size: 12px; color: var(--accent); padding-inline: 6px; min-height: 30px}
 .task-more {margin-top: 4px}

@@ -3,8 +3,10 @@ import {homedir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {CodexReader} from './codex-reader.mjs';
 import {taskRequest} from './task-title.mjs';
-import {readTaskUsage} from './task-usage.mjs';
-import {turnKey} from './construction-tasks.mjs';
+import {readTaskUsages} from './task-usage.mjs';
+import {normalizeSource, turnKey} from './construction-tasks.mjs';
+import {createAgyDiscovery, defaultAgyHooksPath, shouldAutoInstallAgyHooks} from './agy-discovery.mjs';
+import {constructionDataDir} from './construction-install.mjs';
 
 const ms = n => Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : null;
 const userSources = ['vscode', 'cli', 'exec', 'appServer'];
@@ -82,7 +84,7 @@ export function findCodexBinary(env = process.env, applicationDirs = [join(homed
   throw Error('找不到 Codex。请安装 Codex 桌面应用，或将 codex 命令加入终端 PATH 后重新启动采集器。');
 }
 
-export function createDiscovery(binary) {
+export function createCodexDiscovery(binary) {
   let reader, cache, binding;
   return {close:() => reader?.close(), async scan(input) {
     reader ??= new CodexReader(binary || findCodexBinary());
@@ -98,6 +100,63 @@ export function createDiscovery(binary) {
       throw error;
     }
   }};
+}
+
+export function createDiscovery(options) {
+  const opts = typeof options === 'string' ? {binary: options} : (options ?? {});
+  const dataDir = opts.dataDir ?? constructionDataDir();
+  const hooksPath = opts.hooksPath ?? defaultAgyHooksPath();
+  const codex = opts.codex ?? createCodexDiscovery(opts.binary);
+  const agy = opts.agy ?? createAgyDiscovery({dataDir, hooksPath});
+  const expectAgyHooks = opts.expectAgyHooks ?? shouldAutoInstallAgyHooks(dataDir);
+  return {
+    close() {
+      codex?.close?.();
+      agy?.close?.();
+    },
+    async scan(input) {
+      const known = input.known ?? [];
+      const codexKnown = known.filter(row => normalizeSource(row.source) === 'codex');
+      const agyKnown = known.filter(row => normalizeSource(row.source) === 'agy');
+      const [codexResult, agyResult] = await Promise.allSettled([
+        codex.scan({...input, since:input.sinceBySource?.codex ?? input.since, known: codexKnown}),
+        agy.scan({...input, since:input.sinceBySource?.agy ?? input.since, known: agyKnown}),
+      ]);
+      const updates = [];
+      const sources = {
+        codex: {connected: false, issue: ''},
+        agy: {connected: false, hooksInstalled: false, issue: ''},
+      };
+      if (codexResult.status === 'fulfilled') {
+        updates.push(...codexResult.value);
+        sources.codex = {connected: true, issue: codexResult.value.issue || ''};
+      } else {
+        sources.codex = {connected: false, issue: codexResult.reason?.message || '无法读取本机 codex'};
+      }
+      if (agyResult.status === 'fulfilled') {
+        updates.push(...agyResult.value);
+        const hooksInstalled = Boolean(agyResult.value.hooksInstalled);
+        sources.agy = {
+          connected: hooksInstalled && Boolean(agyResult.value.receivedEvents),
+          hooksInstalled,
+          issue: agyResult.value.issue || '',
+        };
+      } else {
+        sources.agy = {connected: false, hooksInstalled: false, issue: agyResult.reason?.message || '无法读取本机 agy'};
+      }
+      const issues = [];
+      if (sources.codex.issue) issues.push(sources.codex.issue);
+      if (sources.agy.issue) issues.push(sources.agy.issue);
+      if (!sources.codex.connected && sources.agy.connected) {
+        issues.push('当前仅监听 agy');
+      } else if (!sources.agy.connected && expectAgyHooks) {
+        issues.push(sources.agy.hooksInstalled ? 'agy 已配置，等待首次任务事件' : 'agy 钩子已停用或尚未安装');
+      }
+      if (issues.length) updates.issue = issues.join('；');
+      updates.sources = sources;
+      return updates;
+    },
+  };
 }
 
 // Query both lists after a restart. Only the verified turn end time can earn
@@ -131,8 +190,15 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
     updates.issue = '部分 Codex 会话待读取';
   }
   const stored = new Map(known.map(row => [row.id, row]));
+  // Old ledger rows can predate usage collection. Reopen their thread to recover
+  // recorded counters, without rescanning unavailable history on every poll.
+  cache.usageChecked ??= new Map();
   for (const row of known) {
-    if (row.completedAt !== null || threads.has(row.sessionId)) continue;
+    if (threads.has(row.sessionId)) continue;
+    if (row.completedAt != null) {
+      if (row.usage || !row.rootId || Date.now()-(cache.usageChecked.get(row.sessionId) ?? 0)<600000) continue;
+      cache.usageChecked.set(row.sessionId,Date.now());
+    }
     try {
       const {thread} = await reader.request('thread/read', {threadId:row.sessionId});
       if (thread) threads.set(thread.id, thread);
@@ -145,7 +211,17 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
       try { const f = statSync(thread.path); signature = [thread.updatedAt,f.ino,f.size,f.mtimeMs].join('/'); } catch {}
     }
     if (signature && checkpoint?.signature === signature && Date.now()-checkpoint.checked < 60000) continue;
-    const liveInThread = known.filter(row => row.sessionId === thread.id && row.completedAt === null);
+    let usageByRoot;
+    const ledgerRows = known.filter(row => row.sessionId === thread.id);
+    const missingUsage = ledgerRows.filter(row => row.completedAt != null && !row.usage);
+    if (missingUsage.length) {
+      usageByRoot = await readTaskUsages(thread.path);
+      for (const row of missingUsage) {
+        const usage = usageByRoot?.get(row.rootId);
+        if (usage) updates.push({...row, usage});
+      }
+    }
+    const liveInThread = ledgerRows.filter(row => row.completedAt === null);
     const cutoff = Math.max(boundAt, Math.min(after, ...liveInThread.map(row => row.startedAt)));
     const turns = [];
     try {
@@ -167,25 +243,24 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
       const promptTime = root.items?.find(item => item.type === 'userMessage' && Number.isFinite(item.startedAtMs))?.startedAtMs;
       const start = promptTime ?? ms(root.startedAt);
       if (!start || start < boundAt || (thread.forkedFromId && start < ms(thread.createdAt))) continue;
-      if (prior?.completedAt && prior.usage && last.status === 'completed') continue;
       const requestText = nativePrompt(root);
       if (!requestText) continue;
-      if (last.status === 'failed' || (last.status === 'interrupted' && last.completedAt != null)) {
-        if (prior && !prior.completedAt) updates.push({id, discard:true});
-        continue;
-      }
-      if (last.status === 'interrupted') {
+      let canceled = last.status === 'failed' || (last.status === 'interrupted' && last.completedAt != null);
+      if (last.status === 'interrupted' && !canceled) {
         aborted ??= await abortedTurns(thread.path,cache.rollouts);
-        if (aborted.has(last.id)) {
-          if (prior && !prior.completedAt) updates.push({id,discard:true});
-          continue;
-        }
+        canceled = aborted.has(last.id);
+      }
+      if (canceled) {
+        usageByRoot ??= await readTaskUsages(thread.path) ?? new Map();
+        updates.push({id, discard:true, spentTokens:usageByRoot.get(root.id)?.totalTokens ?? prior?.usage?.totalTokens ?? null});
+        continue;
       }
       const completedAt = last.status === 'completed' ? ms(last.completedAt) : null;
       if (last.status === 'completed' && !completedAt) continue;
       if (prior?.completedAt && !completedAt) continue;
-      const usage = completedAt ? prior?.usage ?? await readTaskUsage(thread.path, root.id) : undefined;
-      updates.push({id, sessionId:thread.id, rootId:root.id, project:thread.cwd || '', requestText, startedAt:start,
+      usageByRoot ??= await readTaskUsages(thread.path) ?? new Map();
+      const usage = usageByRoot.get(root.id) ?? prior?.usage;
+      updates.push({id, source:'codex', sessionId:thread.id, rootId:root.id, project:thread.cwd || '', requestText, startedAt:start,
         completedAt: prior?.completedAt ?? completedAt, ...(usage ? {usage} : {})});
     }
     cache.threads.set(thread.id,{signature,checked:Date.now()});

@@ -31,7 +31,7 @@
       <section class="glass town-status" id="town-status" aria-label="小镇信息">
         <div class="status-line"><h1><button type="button" id="town-name" title="修改镇名"></button></h1><span id="period"></span><select id="era-history" aria-label="查看已解锁时代" hidden></select></div>
         <form id="rename-form" hidden><input id="name-input" aria-label="城镇名称" required autocomplete="off"><button type="submit">保存</button><button type="button" id="rename-cancel">取消</button></form>
-        <div id="building-progress" hidden><div class="progress-caption"><label id="progress-label" for="prosperity">本世代建设进度</label><span id="progress-percent" aria-hidden="true"></span></div><progress id="prosperity"></progress></div>
+        <div id="building-progress" hidden><div id="token-usage" class="progress-caption"><span>已消耗 token 数</span><span id="token-count">—</span></div><div class="progress-caption"><label id="progress-label" for="prosperity">本世代建设进度</label><span id="progress-percent" aria-hidden="true"></span></div><progress id="prosperity"></progress></div>
         <div id="world-clock"><span id="town-year"></span><span id="season-day"></span><span id="season-name" aria-live="polite"></span><span class="weather"><span id="weather-icon" aria-hidden="true"></span><span id="weather-name"></span></span><time></time></div>
         <button type="button" id="task-toggle" aria-expanded="false" aria-controls="town-tasks" hidden>任务与建设</button>
       </section>
@@ -59,15 +59,15 @@
           <div id="view-menu" class="glass" role="menu" aria-label="机位" hidden></div></div>
       </div>
       <div class="zoom glass" role="group" aria-label="地图操作">
-        <button data-action="drag" type="button" aria-pressed="false" aria-label="拖动方式：旋转" title="切换为平移">
+        <button disabled data-action="drag" type="button" aria-pressed="false" aria-label="拖动方式：旋转" title="切换为平移">
           <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 3.2v6.5l-6 3.3-6-3.3V5.2zM6 5.2 12 8.5l6-3.3M12 8.5V15M4 12.6c-1.5.7-2.3 1.6-2.3 2.6 0 2 4.6 3.7 10.3 3.7s10.3-1.7 10.3-3.7c0-1-.8-1.9-2.3-2.6M9.2 16.6l3 2.3-3 2.2"/></svg>
           <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
         </button>
-        <button data-action="pause" type="button" aria-pressed="false" aria-label="暂停" title="暂停">
+        <button disabled data-action="pause" type="button" aria-pressed="false" aria-label="暂停" title="暂停">
           <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
           <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M8 5v14l11-7z"/></svg>
         </button>
-        <button data-action="out" aria-label="缩小" title="缩小">−</button><button data-action="in" aria-label="放大" title="放大">＋</button>
+        <button disabled data-action="out" aria-label="缩小" title="缩小">−</button><button disabled data-action="in" aria-label="放大" title="放大">＋</button>
         <button id="immersion" aria-label="沉浸模式" aria-pressed="false" title="沉浸模式">
           <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>
           <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 7m0-6v6h6M3 21l7-7m-6 0h6v6"/></svg>
@@ -985,7 +985,9 @@
             if(ceremony)closeEvolution(ceremony,true);
             else endRehearsal();
           }
-        townState=next;refreshDetail();
+        townState=next;
+        el('token-count').textContent=next.tokenUsage?.total?.toLocaleString('zh-CN') ?? '—';
+        refreshDetail();
         if(first){dismissedEra=null;rememberEntry(savedEntry()??next.world.activeEra);}
           if(reset){
             visits.clear();seenOpeningSites.clear();

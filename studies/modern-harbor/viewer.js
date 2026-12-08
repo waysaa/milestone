@@ -16,7 +16,7 @@ import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
 import {canopyMaterial} from './mesh.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {modelLoader} from '../creek-hamlet/source/model-loader.js';
 import {vec} from './mesh.js';
 import {setWindowEvening} from './elevations.js';
 import {airfieldSun} from './airfield.js';
@@ -147,7 +147,7 @@ async function start(){
   const skyUniform=sky(scene),mats=materials(),city=seededCity(scene,mats,plan,roads);
   const ocean=sea(scene,plan.shores),water=ocean.material.uniforms,actors=new T.Group();scene.add(actors);
   const move=cityLife(actors,roads,plan,city),reflect=cityReflections(renderer,scene,actors,ocean);
-  const loader=new GLTFLoader();
+  const loader=modelLoader();
   const [{scene:icons},{scene:dog}]=await Promise.all([loader.loadAsync(landmarks),loader.loadAsync(dogUrl)]);
   const landmarksByStage=landmarkStages(icons,scene,plan),lantern=landmarksByStage.lens;
   const landmarkViews=[];

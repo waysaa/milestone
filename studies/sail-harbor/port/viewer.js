@@ -12,7 +12,7 @@ import {climateControls} from '../../creek-hamlet/source/simulation-clock.js';
 import {connectSceneControls,setReviewDragMode} from '../../creek-hamlet/source/scene-controls.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {modelLoader} from '../../creek-hamlet/source/model-loader.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import wasmURL from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url';
@@ -307,11 +307,8 @@ async function start(){
   const decoder=new DRACOLoader(manager).setWorkerLimit(3);
   let carriage,dog,portRegions=null;
   try{
-    const loader=new GLTFLoader().setDRACOLoader(decoder);
-    const [port,cart,companion,regions]=await Promise.all([loader.parseAsync(bytes.buffer,''),fetch(carriageUrl).then(async response=>{
-      if(!response.ok)throw Error('驿车模型读取失败 '+response.status);
-      return loader.parseAsync(await response.arrayBuffer(),'');
-    }),loader.loadAsync(dogUrl),regionBytes?loader.parseAsync(regionBytes.buffer,''):null]);
+    const loader=modelLoader().setDRACOLoader(decoder);
+    const [port,cart,companion,regions]=await Promise.all([loader.parseAsync(bytes.buffer,''),loader.loadAsync(carriageUrl),loader.loadAsync(dogUrl),regionBytes?loader.parseAsync(regionBytes.buffer,''):null]);
     model=port.scene;carriage=cart.scene;dog=companion.scene;portRegions=regions?.scene??null;
   }
   finally{decoder.dispose();}
@@ -465,18 +462,18 @@ async function start(){
   for(const r of items){
     if(!(r.plan||r.constructionKind==='building')||r.plan==='gate'||r.dockModel||r.frontModel?.endsWith('Quay'))continue;
     const obj=byId.get(r.id),{min,max}=obj.geometry.boundingBox;
-    const residential=/宅|住宅|民居|住屋|宿院|客栈|宿舍|农舍|村舍|学徒院|救济院/.test(r.name);
+    const role=/宅|住宅|民居|住屋|宿院|客栈|宿舍|农舍|村舍|学徒院|救济院/.test(r.name)?'residential'
+      :/会馆|市政|礼堂|书院|钟楼|灯塔|海关|领航|教堂|医馆|总督|官署|亭|广场/.test(r.name)?'civic'
+      :/商栈|铺|店|市|酒馆|茶馆|货行|药房|书坊|行会/.test(r.name)?'commercial':'workshop';
     const bounds=[...min.toArray(),...max.toArray()];
-    const planting=buildingPlanting('sailing',bounds,seed+r.id,{residential});
+    const planting=buildingPlanting('sailing',bounds,seed+r.id,{role});
     if(planting)obj.add(planting);
-    if(residential){
-      const sample=vec();obj.updateMatrix();
-      const lawn=buildingLawn('sailing',bounds,seed+r.id,r.landward?{groundAt(x,z){
-        sample.set(x,0,z).applyMatrix4(obj.matrix);
-        return (land.height(sample.x,sample.z)-obj.position.y)/obj.scale.y;
-      }}:{});
-      if(lawn)obj.add(lawn);
-    }
+    const sample=vec();obj.updateMatrix();
+    const lawn=buildingLawn('sailing',bounds,seed+r.id,r.landward?{role,groundAt(x,z){
+      sample.set(x,0,z).applyMatrix4(obj.matrix);
+      return (land.height(sample.x,sample.z)-obj.position.y)/obj.scale.y;
+    }}:{role});
+    if(lawn)obj.add(lawn);
   }
   const groupBerths=groupFinishedBerths(model,data.terminals,byId);
   function placement(index){

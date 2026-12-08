@@ -1,7 +1,7 @@
 import {gunzipSync} from 'three/addons/libs/fflate.module.js';
 
 export async function readModelBytes(url){
-  const response=await fetch(url);
+  const response=await fetch(url,{headers:{Accept:'model/gltf-binary'}});
   if(!response.ok)throw Error('模型读取失败');
   const bytes=new Uint8Array(await response.arrayBuffer());
   // HTTP servers may supply Content-Encoding: gzip. Browsers already decode that response.

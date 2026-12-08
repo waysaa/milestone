@@ -1,8 +1,9 @@
 import {execFileSync} from 'node:child_process';
-import {chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync} from 'node:fs';
+import {chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {packViewerAssets} from './pack-viewer-assets.mjs';
 import {buildEraSite} from './build-era-site.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -12,27 +13,27 @@ const esbuild = createRequire(import.meta.resolve('vite'))('esbuild');
 mkdirSync(destination, {recursive:true});
 const stage = mkdtempSync(join(destination, '.stage-'));
 try {
-  const client = join(stage, 'client');
+  const client = join(stage, 'web');
   await buildEraSite(pathToFileURL(client + '/'), {production:true});
   const runtime = join(stage, 'runtime');
   mkdirSync(runtime);
-  copyFileSync(join(root,'runtime/construction-install.mjs'),join(runtime,'construction-install.mjs'));
+  for (const file of ['construction-install.mjs','agy-hook-launcher.mjs'])
+    copyFileSync(join(root,'runtime',file),join(runtime,file));
   copyFileSync(join(release, 'viewer.mjs'), join(runtime, 'viewer.mjs'));
   chmodSync(join(runtime, 'viewer.mjs'), 0o755);
+  copyFileSync(join(release,'packed-assets.mjs'), join(runtime,'packed-assets.mjs'));
   copyFileSync(join(root, 'scripts/construction-viewer-api.mjs'), join(runtime, 'construction-viewer-api.mjs'));
   await esbuild.build({
     entryPoints:[join(root, 'runtime/construction-cli.mjs')], outfile:join(runtime, 'construction-cli.mjs'),
-    platform:'node', target:'node22.18', format:'esm', bundle:true, external:['./construction-install.mjs'],
+    platform:'node', minify:true, keepNames:true, target:'node22.18', format:'esm', bundle:true, external:['./construction-install.mjs','./agy-hook-launcher.mjs'],
   });
   for (const file of ['package.json','README.md']) copyFileSync(join(release,file), join(stage,file));
-  mkdirSync(join(stage, 'licenses'));
-  for (const [module, file] of [['three','three'], ['@phosphor-icons/react','phosphor-icons']]) {
-    copyFileSync(join(root, 'node_modules',module,'LICENSE'), join(stage, 'licenses',file + '.txt'));
-  }
+  cpSync(join(client, 'licenses'), join(stage, 'licenses'), {recursive:true});
   const shell = readFileSync(join(client, 'studies/creek-hamlet/source/era-shell.js'), 'utf8');
   if (['id="debug"', '调试', '预演升代路线', '演示季节更替', '满建预览', '随机换种'].some(label => shell.includes(label))) {
     throw new Error('生产查看器包含调试面板');
   }
+  packViewerAssets(client, join(stage, 'client'), join(runtime, 'assets'));
   const [archive] = JSON.parse(execFileSync('npm', ['pack','--ignore-scripts','--json','--pack-destination',stage], {
     cwd:stage, encoding:'utf8', maxBuffer:8 * 1024 * 1024,
   }));

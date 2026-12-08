@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {vec,generator} from './mesh.js';
 const foliage=['#608454','#799554','#769c63','#528565','#95a260','#639267','#8f9b55'];
 let rand=generator(381);
@@ -58,4 +59,181 @@ export function palm(m,x,z,size=1,y=0,angle=0){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();m.surface(g,frondMat);
+}
+
+// --- Volumetric 3D floral templates for Modern planters & building frontages ---
+const modernBloomPalettes=[
+  [0xe55972,0xf6c347,0xfff0d0],
+  [0x7b78dc,0xe889b8,0xf8e7b8],
+  [0xf07a48,0xf6cb4e,0xfff3d6],
+  [0xd94b6b,0x9378d8,0xf9e9cf],
+  [0xe88b54,0xe05875,0xf7d860]
+];
+
+function indexedGeo(g){
+  if(!g.index){
+    const n=g.attributes.position.count,idx=new Uint32Array(n);
+    for(let i=0;i<n;i++)idx[i]=i;
+    g.setIndex(new T.BufferAttribute(idx,1));
+  }
+  if(g.attributes.uv)g.deleteAttribute('uv');
+  if(!g.attributes.normal)g.computeVertexNormals();
+  return g;
+}
+
+function petalShape(w,h,len){
+  const g=new T.BufferGeometry(),hw=w*.5,mid=len*.52;
+  g.setAttribute('position',new T.Float32BufferAttribute([
+    0,0,0, -hw,h*.55,mid, hw,h*.55,mid, 0,h*.94,len, 0,h*.18,mid, 0,h*.76,mid
+  ],3));
+  g.setIndex([0,1,5,0,5,2,1,3,5,5,3,2, 0,4,1,0,2,4,1,4,3,4,2,3]);
+  g.computeVertexNormals();
+  return g;
+}
+
+function leafShape(w,lift,len){
+  const g=new T.BufferGeometry(),hw=w*.5,mid=len*.48;
+  g.setAttribute('position',new T.Float32BufferAttribute([
+    0,0,0, -hw,lift*.72,mid, hw,lift*.72,mid, 0,lift*.45,len, 0,lift*.32,mid
+  ],3));
+  g.setIndex([0,1,2,1,3,2, 0,4,1,0,2,4,1,4,3,4,2,3]);
+  g.computeVertexNormals();
+  return g;
+}
+
+function makeBloomCluster(palette){
+  const geos=[],[primary,secondary,centerCol]=palette;
+  const greens=[0x3d6e34,0x558742,0x6e9c4f];
+  const push=(raw,hex,x=0,y=0,z=0)=>{
+    const g=indexedGeo(raw),c=new T.Color(hex),n=g.attributes.position.count;
+    const cols=new Float32Array(n*3);
+    for(let i=0;i<cols.length;i+=3)c.toArray(cols,i);
+    g.setAttribute('color',new T.BufferAttribute(cols,3));
+    if(x||y||z)g.translate(x,y,z);
+    geos.push(g);
+  };
+  // Lush 3D foliage rosette base
+  push(new T.IcosahedronGeometry(.34,0).scale(1,.82,1),greens[0],0,.22,0);
+  for(let k=0;k<6;k++){
+    const a=k*1.047;
+    const l=leafShape(.22,.28,.56);l.rotateY(a);
+    push(l,greens[k%2?1:2],0,.08,0);
+  }
+  // Tall central perennial flower spike
+  push(new T.CylinderGeometry(.018,.028,.86,5),greens[0],0,.43,0);
+  for(let t=0;t<3;t++){
+    const ty=.48+t*.14,r=.095-t*.016;
+    for(let k=0;k<3;k++){
+      const a=t*.9+k*2.094;
+      push(new T.IcosahedronGeometry(r,0).scale(.85,1.05,.85),primary,Math.cos(a)*r*.65,ty,Math.sin(a)*r*.65);
+    }
+  }
+  push(new T.IcosahedronGeometry(.075,0).scale(.8,1.1,.8),primary,0,.90,0);
+  // 3 cupped 5-petal 3D blooms radiating around the spike
+  for(let f=0;f<3;f++){
+    const a=f*2.094+.45,dist=.22,sh=.42+(f%2)*.14;
+    const fx=Math.cos(a)*dist,fz=Math.sin(a)*dist;
+    push(new T.CylinderGeometry(.016,.022,sh,4),greens[0],fx,sh*.5,fz);
+    const col=f===1?secondary:primary;
+    for(let p=0;p<5;p++){
+      const pg=petalShape(.11,.10,.16);pg.rotateY(a+p*1.2566);
+      push(pg,col,fx,sh,fz);
+    }
+    push(new T.IcosahedronGeometry(.055,0),centerCol,fx,sh+.062,fz);
+  }
+  const merged=mergeGeometries(geos,false);
+  geos.forEach(g=>g.dispose());
+  return merged;
+}
+
+const bloomClusters=modernBloomPalettes.map(makeBloomCluster);
+
+/**
+ * Architectural two-tone planter bed filled with volumetric 1:1 3D foliage
+ * rosettes, cupped multi-petal flowers, and upright perennial spikes.
+ */
+export function flowerBed(m,x,z,w,d,y=0,seed=0,style='modern'){
+  const h=style==='cottage'?.24:.42;
+  const edgeCol=style==='cottage'?'#9b8e78':'#c8c2b4';
+  const trimCol=style==='cottage'?'#b5a68e':'#b08256';
+  m.box(x,y+h*.5,z,w,h,d,edgeCol);
+  if(style==='modern'){
+    m.box(x,y+h*.56,z+d*.505,w*.92,h*.58,.04,trimCol);
+    m.box(x,y+h+.025,z,w+.06,.05,d+.06,'#d8d3c6');
+  }else{
+    m.box(x,y+h+.02,z,w+.05,.04,d+.05,trimCol);
+  }
+  m.box(x,y+h+.015,z,w*.88,.04,d*.82,'#534535');
+  const alongX=w>=d,span=alongX?w:d,cross=alongX?d:w;
+  const count=Math.max(1,Math.min(5,Math.round(span/.78)));
+  const unitScale=Math.min(1.12,Math.max(.56,Math.min(cross*.72,span/(count*1.05))));
+  const soilY=y+h+.03;
+  for(let i=0;i<count;i++){
+    const u=count===1?0:((i+.5)/count-.5)*span*.74;
+    const jitter=Math.sin(i*2.3+seed)*cross*.10;
+    const px=x+(alongX?u:jitter),pz=z+(alongX?jitter:u);
+    const s=unitScale*(.88+((i+seed)%3)*.11);
+    const cluster=bloomClusters[(Math.abs(seed)+i)%bloomClusters.length];
+    m.instance(cluster,px,soilY,pz,s,s,s,'#ffffff',(seed+i)*1.37);
+  }
+}
+
+/**
+ * Sculpted round ceramic/concrete planter pot topped with volumetric 3D flowers.
+ */
+export function pottedBloom(m,x,z,y=0,radius=.34,seed=0,potCol='#d0c8b8'){
+  const h=radius*1.45;
+  m.column(x,y+h*.5,z,radius*.92,h,potCol);
+  m.column(x,y+h*.98,z,radius*1.04,.07,'#ded7c8');
+  m.column(x,y+h+.01,z,radius*.84,.04,'#534535');
+  const s=radius*1.85;
+  const cluster=bloomClusters[Math.abs(seed)%bloomClusters.length];
+  m.instance(cluster,x,y+h+.02,z,s,s,s,'#ffffff',seed*1.7);
+}
+
+/**
+ * Architectural perimeter landscaping for Modern commercial, civic, campus,
+ * midrise, and tower buildings (~12%–18% of building footprint around front
+ * wings and flanks, keeping the central entrance wide open).
+ */
+export function modernFrontage(m,w,d,y=0,seed=0,role='civic'){
+  if(w<4.5||d<4.5)return;
+  const front=d/2-.32;
+  const entry=Math.min(w*.36,Math.max(2.6,w*.26));
+  const wingW=(w-entry)/2-.45;
+  if(wingW<1.1)return;
+  const bandD=Math.min(2.35,Math.max(1.05,d*.11));
+  const turfZ=front-bandD*.52;
+  for(const side of [-1,1]){
+    const cx=side*(entry/2+wingW/2+.18);
+    // Lush architectural pocket lawn bed framed by crisp granite/concrete curbing
+    m.box(cx,y+.055,turfZ,wingW,.11,bandD,'#c9c4b8');
+    m.box(cx,y+.088,turfZ,wingW-.24,.095,bandD-.24,'#5c8d4c');
+    // Volumetric 3D raised planter bed sitting on the pocket lawn
+    const bedW=Math.min(3.4,Math.max(1.2,wingW*.68));
+    const bedD=Math.min(1.05,Math.max(.62,bandD*.48));
+    flowerBed(m,cx,turfZ-.06,bedW,bedD,y+.11,seed+(side>0?1:3),'modern');
+    // Flanking entryway sculptural ceramic flower pots
+    pottedBloom(m,side*(entry/2+.38),front-.46,y+.04,.34,seed+(side>0?2:5));
+  }
+  // Modern cedar-and-concrete bench + warm garden bollard on civic/tower/campus frontages
+  if((role==='civic'||role==='tower')&&wingW>=2.2){
+    const s=seed%2===0?1:-1;
+    const bx=s*(entry/2+wingW*.52),bz=front-.40;
+    m.box(bx,y+.24,bz,1.55,.44,.48,'#c8c2b4');
+    m.box(bx,y+.49,bz,1.48,.07,.44,'#b08256');
+    m.column(bx+s*.96,y+.38,bz,.08,.76,'#4d5962');
+    m.column(bx+s*.96,y+.68,bz,.065,.14,'#fff0c2');
+  }
+  // Side flank green borders + 3D planters on larger buildings
+  if(w>=10&&d>=10){
+    const sideW=Math.min(1.25,w*.065);
+    const sideLen=Math.min(5.2,d*.36);
+    for(const side of [-1,1]){
+      const sx=side*(w/2-sideW*.5-.18),sz=0;
+      m.box(sx,y+.055,sz,sideW,.11,sideLen,'#c9c4b8');
+      m.box(sx,y+.085,sz,sideW-.22,.09,sideLen-.22,'#588849');
+      flowerBed(m,sx,sz,Math.max(.55,sideW*.72),Math.min(2.6,sideLen*.56),y+.11,seed+side*4,'modern');
+    }
+  }
 }

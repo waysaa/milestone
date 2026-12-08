@@ -1,4 +1,5 @@
 import {bookmarkHTML, legacyStudios} from '../studies/creek-hamlet/seed-bookmarks.mjs';
+import {compactSceneBundles, sceneModelPaths, writeSceneModels} from './build-era-models.mjs';
 import {build, transformWithEsbuild} from 'vite';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {cpSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -19,6 +20,14 @@ export async function buildEraSite(output, {production = false} = {}) {
   function copy(path) {
     cpSync(new URL(path, root), new URL(path, output), {recursive:true});
   }
+  const licenses = new URL('licenses/', output);
+  mkdirSync(licenses);
+  for (const [source, name] of [
+    ['node_modules/three/LICENSE','three'],
+    ['node_modules/meshoptimizer/LICENSE.md','meshoptimizer'],
+    ['node_modules/@phosphor-icons/react/LICENSE','phosphor-icons'],
+    ['packages/milestone/licenses/draco.txt','draco'],
+  ]) cpSync(new URL(source, root), new URL(name + '.txt', licenses));
   copy('index.html');
   for (const path of files) copy(era + path);
   const shell = era + 'source/era-shell.js';
@@ -34,17 +43,17 @@ export async function buildEraSite(output, {production = false} = {}) {
     mkdirSync(dir, {recursive:true});
     writeFileSync(new URL('index.html', dir), bookmarkHTML(name, '../index.html'));
   }
-  for (const path of ['models','medieval/models']) copy(growth + path);
-  for (const eraName of ['ancient','medieval']) {
-    const prefix = era + (eraName === 'medieval' ? 'medieval/' : '') + 'models/';
-    const catalog = JSON.parse(readFileSync(new URL(growth + 'catalogs/' + eraName + '.json', root), 'utf8'));
-    mkdirSync(new URL(prefix, output), {recursive:true});
-    for (const asset of catalog.filter(a => a.model && a.group !== 'activity' && a.id !== '07-porter')) copy(prefix + asset.model);
-  }
+  const rootPath = fileURLToPath(root), models = sceneModelPaths(rootPath);
   const input = [growth + 'index.html', ...Object.keys(legacyStudios).map(dir => 'studies/' + dir + '/index.html')];
-  await build({root:fileURLToPath(root), base:'./', define, build:{
-    outDir:fileURLToPath(output), emptyOutDir:false, rollupOptions:{input:input.map(path => fileURLToPath(new URL(path, root)))},
+  await build({root:rootPath, base:'./', define, plugins:[compactSceneBundles(rootPath, models)], build:{
+    outDir:fileURLToPath(output), emptyOutDir:false, rollupOptions:{
+      input:input.map(path => fileURLToPath(new URL(path, root))),
+      output:{assetFileNames(asset) {
+        return asset.originalFileNames.find(path => models.has(path)) ?? 'assets/[name]-[hash][extname]';
+      }},
+    },
   }});
+  writeSceneModels(rootPath, fileURLToPath(output), models);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

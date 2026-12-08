@@ -8,7 +8,7 @@ import {connectInspector,inspectSite,updateInspector} from '../creek-hamlet/sour
 import {constructionSites,revealBuilt,constructionBounds} from '../creek-hamlet/source/construction-sites.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {modelLoader} from '../creek-hamlet/source/model-loader.js';
 import {bindActor} from '../creek-hamlet/source/residents.js';
 import {poseWorker} from '../creek-hamlet/source/worker-motion.js';
 import {dailyRoutine,returnProgress,homeWalk,walkingYaw} from '../creek-hamlet/source/daily-routine.js';
@@ -45,7 +45,7 @@ function disposePrivate(root){
   root?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose();});root?.removeFromParent();
 }
 export function settlementScene(canvas,onInspect,era){
-  const city=era.id==='medieval',byId=era.assets,cache=new Map(),loader=new GLTFLoader();
+  const city=era.id==='medieval',byId=era.assets,cache=new Map(),loader=modelLoader();
   {
     const manager=new T.LoadingManager();
     // Both Ancient and Medieval Blender kits embed shared grain & normal atlases in each GLB.
@@ -465,23 +465,25 @@ export function settlementScene(canvas,onInspect,era){
         }
       }
       o.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true;});
-      if(e.site==='land'&&['home','civic','industry','landmark'].includes(e.group)){
-        const planting=buildingPlanting(era.id,byId.get(e.asset).bounds,hash(plan.seed+':'+e.id),{residential:e.group==='home'});
+      if(e.site==='land'&&['home','civic','industry','landmark'].includes(e.group)&&
+        !/^(fishingNet|fishWeir|boatRepair|drying|baskets|stones|mushrooms|reeds|fire)$/.test(e.asset)){
+        const role=e.group==='home'?'residential':e.group==='civic'?'civic':e.group==='landmark'?'landmark':'workshop';
+        const seedKey=hash(plan.seed+':'+e.id),assetBounds=byId.get(e.asset).bounds;
+        const planting=buildingPlanting(era.id,assetBounds,seedKey,{role});
         if(planting){
+          if(o.scale.y!==o.scale.x&&o.scale.y>0)planting.scale.y=o.scale.x/o.scale.y;
           o.updateMatrix();
           const p=planting.position.clone().applyMatrix4(o.matrix);
           planting.position.y+=(ground(plan.terrain,p.x,p.z)-o.position.y)/o.scale.y;
           o.add(planting);
         }
-        if(e.group==='home'){
-          o.updateMatrix();
-          const sample=new T.Vector3();
-          const lawn=buildingLawn(era.id,byId.get(e.asset).bounds,hash(plan.seed+':'+e.id),{groundAt(x,z){
-            sample.set(x,0,z).applyMatrix4(o.matrix);
-            return (ground(plan.terrain,sample.x,sample.z)-o.position.y)/o.scale.y;
-          }});
-          if(lawn)o.add(lawn);
-        }
+        o.updateMatrix();
+        const sample=new T.Vector3();
+        const lawn=buildingLawn(era.id,assetBounds,seedKey,{role,groundAt(x,z){
+          sample.set(x,0,z).applyMatrix4(o.matrix);
+          return (ground(plan.terrain,sample.x,sample.z)-o.position.y)/o.scale.y;
+        }});
+        if(lawn)o.add(lawn);
       }
     }
     if(e.launchWay?.length>1){

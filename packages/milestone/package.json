@@ -1,7 +1,7 @@
 {
   "name": "@visawang/milestone",
   "version": "0.5.0-rc.0",
-  "description": "让完成的本机 Codex 任务建设五代三维城镇。",
+  "description": "让完成的本机 Codex 和 Antigravity 任务建设五代三维城镇。",
   "type": "module",
   "license": "UNLICENSED",
   "os": ["darwin"],

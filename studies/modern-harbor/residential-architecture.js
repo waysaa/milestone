@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {elevation,houseWindowPanels} from './elevations.js';
 import {ring,vec,roofSlab} from './mesh.js';
-import {tree} from './planting.js';
+import {tree,flowerBed,pottedBloom} from './planting.js';
 import {transformedMeshes} from './survey.js';
 
 const wood='#97744f',trim='#eee7d5',glass='#567b83',stone='#a49e87',soil='#897559';
@@ -92,23 +92,47 @@ function yardEdges(m,w,d,v,entry,kind){
     'aframeCabin','courtyardFarm','conservatoryCottage','saltboxHome',
     'medTerracottaCottage','jpCedarCottage','jpCourtyardMachiya','bioGreenRoofHome','decoBrickCottage','decoBayHome'].includes(kind);
   const reach=Math.min(d*.63,9.8);
+  const bedZ=d/2-1.08;
   if(cottage){
     picketFence(m,edge,back+reach/2,reach,false);
     picketFence(m,side*w*.22,back,w*.45,true);
-    const bedZ=d/2-1.02,bedX=side*(w/2-1.49);
-    m.box(bedX,.09,bedZ,1.72,.17,1.09,soil);
-    for(const dx of [-.55,0,.55]){
-      m.oval(bedX+dx,.41,bedZ,.38,.35,.37,'#76905d');
-      m.oval(bedX+dx,.65,bedZ,.23,.17,.23,v%3===0?'#d2bc83':'#b5978e');
+    const bedW=Math.min(2.6,Math.max(1.4,w*.26));
+    const bedX=side*(w/2-bedW/2-.48);
+    // Lush stone-curbed turf strip + volumetric 3D cottage flowerbed
+    m.box(bedX,.055,bedZ,bedW+.46,.11,1.52,'#a89d86');
+    m.box(bedX,.082,bedZ,bedW+.26,.09,1.32,'#628c4b');
+    flowerBed(m,bedX,bedZ,bedW,.98,.11,v+2,'cottage');
+    // Opposite front wing: cozy timber garden bench & flanking terracotta/ceramic flower pots
+    const oppX=-side*Math.min(w/2-1.25,Math.max(Math.abs(entry)+1.45,w*.26));
+    if(Math.abs(oppX-entry)>1.25){
+      m.box(oppX,.30,bedZ,1.15,.09,.40,wood);
+      for(const a of [-.42,.42])m.box(oppX+a,.15,bedZ,.09,.30,.34,stone);
+      pottedBloom(m,oppX-side*.82,bedZ,.02,.30,v+5,'#c47852');
     }
   }else{
     m.box(edge,.33,back+reach/2,.34,.66,reach,stone);
     m.box(edge,.74,back+reach/2,.58,.52,reach,'#7d946d');
-    planter(m,side*w*.27,d/2-.91,Math.min(w*.26,3.5),.62);
+    const bedW=Math.min(w*.30,3.6);
+    const bedX=side*(w/2-bedW/2-.55);
+    m.box(bedX,.055,bedZ,bedW+.48,.11,1.55,'#c7c1b4');
+    m.box(bedX,.085,bedZ,bedW+.26,.09,1.34,'#5a8a4c');
+    flowerBed(m,bedX,bedZ,bedW,.88,.11,v+1,'modern');
+    const oppX=-side*Math.min(w/2-1.35,Math.max(Math.abs(entry)+1.55,w*.26));
+    if(Math.abs(oppX-entry)>1.35){
+      m.box(oppX,.22,bedZ,1.32,.44,.46,'#c8c2b4');
+      m.box(oppX,.46,bedZ,1.26,.07,.42,wood);
+      m.column(oppX-side*.86,.34,bedZ,.07,.68,'#4d5962');
+      m.column(oppX-side*.86,.62,bedZ,.058,.12,'#fff0c2');
+    }
+  }
+  // Flanking doorway guardian flower pots (clear of the front threshold curb & walkway)
+  for(const s of [-1,1]){
+    const px=entry+s*.92;
+    if(Math.abs(px)<w/2-.55)pottedBloom(m,px,d/2-.96,.03,.28,v+(s>0?3:7),cottage?'#c67850':'#d2cabd');
   }
   const threshold=d/2-.44;
   for(const sign of [-1,1]){
-    const end=sign*(w/2-.49),start=entry+sign*.95,len=Math.abs(end-start);
+    const end=sign*(w/2-.49),start=entry+sign*1.28,len=Math.abs(end-start);
     if(len>1.7&&v%3!==1)m.box((start+end)/2,.30,threshold,len,.6,.34,cottage?'#b9ac91':'#a6b595');
   }
 }
@@ -116,7 +140,7 @@ function treeAt(m,x,z,scale){
   tree(m,x,z,scale,0);
 }
 function planter(m,x,z,w,d){
-  m.box(x,.20,z,w,.4,d,'#aa9278');m.oval(x,.61,z,w*.48,.56,d*.48,leaf);
+  flowerBed(m,x,z,w,d,0,Math.round(Math.abs(x*13+z*17+w*5)),'modern');
 }
 
 function orchardCottage(m,v){
@@ -909,6 +933,19 @@ export function buildResidence(mesh,mats,kind,v,frame,width,depth,ward=null,gath
     else{
       m.box(0,.38,back,w-.33,.76,.27,'#aa9f90');
       if(d>12)m.box(side*(w/2-.22),.37,back+2.2,.25,.74,4.4,'#aa9f90');
+      // Lush urban townhouse stoop planters, pocket lawns, and entry flower pots!
+      const stoopZ=d/2-.74;
+      for(const s of [-1,1]){
+        const edgeX=s*(w/2-.32),startX=x+s*.95,span=Math.abs(edgeX-startX);
+        if(span>=1.25){
+          const cx=(edgeX+startX)/2,bw=Math.min(2.6,span*.78);
+          m.box(cx,.065,stoopZ,span-.16,.09,1.12,'#c7c1b4');
+          m.box(cx,.088,stoopZ,span-.34,.08,.92,'#5a8a4b');
+          flowerBed(m,cx,stoopZ,bw,.68,.11,v+(s>0?1:4),'modern');
+        }else if(span>=.62){
+          pottedBloom(m,x+s*.88,stoopZ,.055,.28,v+(s>0?2:5));
+        }
+      }
     }
     return [x*scale,depth/2];
   }else{

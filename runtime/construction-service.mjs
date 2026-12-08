@@ -22,10 +22,10 @@ const newSeeds = (previous = {}) => Object.fromEntries(eras.map(era => {
   return [era,seed];
 }));
 
-export function createConstructionService({dataDir = constructionDataDir(), port = servicePort(), discovery = createDiscovery(), project = constructionWorld, interval = 5000, now = Date.now} = {}) {
+export function createConstructionService({dataDir = constructionDataDir(), port = servicePort(), discovery = createDiscovery({dataDir}), project = constructionWorld, interval = 5000, now = Date.now} = {}) {
   mkdirSync(dataDir, {recursive:true, mode:0o700});
   const db = new DatabaseSync(join(dataDir,'construction.sqlite'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,body TEXT NOT NULL);');
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS discarded_usage(id TEXT PRIMARY KEY,tokens INTEGER);');
   const set = db.prepare('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
   const get = key => JSON.parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value ?? 'null');
   const put = (key,value) => set.run(key,JSON.stringify(value));
@@ -40,10 +40,12 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   let boundAt = get('boundAt'), seeds = get('seeds'), timeZone = get('timeZone');
   let rules = get('constructionRules') ?? legacyConstructionRules, resetAt = get('resetAt');
   let baseline=get('constructionBaseline');
-  let manifests, planVersions, revision, connected = false, issue = '', cache, timer, scanning, closing = false;
+  let manifests, planVersions, revision, connected = false, issue = '', sources = null, cache, timer, scanning, closing = false;
   const token = randomBytes(32).toString('hex');
   const readRoots = () => db.prepare('SELECT body FROM roots').all().map(r => JSON.parse(r.body));
   const rootUpsert = db.prepare('INSERT INTO roots VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body WHERE roots.body<>excluded.body');
+  const saveDiscardedUsage = db.prepare('INSERT INTO discarded_usage VALUES(?,?) ON CONFLICT(id) DO UPDATE SET tokens=excluded.tokens WHERE excluded.tokens IS NOT NULL AND tokens IS NOT excluded.tokens');
+  const removeDiscardedUsage = db.prepare('DELETE FROM discarded_usage WHERE id=?');
   function settle() {
     const tasks = constructionTasks(readRoots());
     const world = project({seeds,timeZone,tasks,manifests,rules,baseline});
@@ -145,7 +147,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       revision:revision+1, taskUnit:'turn', world};
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.exec('DELETE FROM roots; DELETE FROM settings;');
+      db.exec('DELETE FROM roots; DELETE FROM discarded_usage; DELETE FROM settings;');
       for (const [key,value] of Object.entries(settings)) put(key,value);
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -160,26 +162,42 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     scanning = (async () => {
       const at = now(), binding = boundAt;
       try {
-        const updates = await discovery.scan({boundAt:binding, since:get('lastScan') ?? binding, known:readRoots()});
-        if (boundAt !== binding) return;
+        const sinceBySource = get('scanTimes') ?? {};
+        const updates = await discovery.scan({boundAt:binding, since:binding, sinceBySource, known:readRoots()});
+        if (boundAt !== binding || closing) return;
         db.exec('BEGIN IMMEDIATE');
         try {
-          let changed = false;
+          let changed = false, usageChanged = false;
           for (const row of updates) {
             if (!row.discard && row.startedAt < binding) continue;
             const res = row.discard ? db.prepare('DELETE FROM roots WHERE id=?').run(row.id) : rootUpsert.run(row.id,JSON.stringify(row));
             changed ||= Boolean(res.changes);
+            const spent = row.discard && Object.hasOwn(row,'spentTokens')
+              ? saveDiscardedUsage.run(row.id,row.spentTokens) : removeDiscardedUsage.run(row.id);
+            usageChanged ||= Boolean(spent.changes);
           }
           if (changed) settle();
-          if (!updates.issue) put('lastScan',at);
-          if (changed || !connected || issue !== (updates.issue || '')) invalidate();
+          const nextIssue = updates.issue || '';
+          const nextSources = updates.sources ?? null;
+          const sourcesChanged = JSON.stringify(sources) !== JSON.stringify(nextSources);
+          const nextConnected = !nextSources || Object.values(nextSources).some(source => source.connected);
+          for (const [key, source] of Object.entries(nextSources ?? {})) {
+            if (source.connected && !source.issue) sinceBySource[key] = at;
+          }
+          put('scanTimes',sinceBySource);
+          if (changed || usageChanged || nextConnected !== connected || issue !== nextIssue || sourcesChanged) {
+            invalidate();
+          }
           db.exec('COMMIT');
+          sources = nextSources; connected = nextConnected; issue = nextIssue;
         } catch (e) { db.exec('ROLLBACK'); throw e; }
-        connected = true; issue = updates.issue || '';
       } catch(e) {
-        if (boundAt !== binding) return;
-        const reason = e.message || '无法读取本机 Codex';
-        if (connected || reason !== issue) invalidate();
+        if (boundAt !== binding || closing) return;
+        const reason = e.message || '无法读取本机 agy / codex';
+        if (connected || reason !== issue || sources !== null) {
+          sources = null;
+          invalidate();
+        }
         connected = false; issue = reason;
       } finally { scanning = undefined; }
     })();
@@ -188,8 +206,15 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   async function snapshot() {
     if (!cache) {
       const tasks = constructionTasks(readRoots());
-      const base = {revision,connected,issue,boundAt,resetAt,rules,seeds,planVersions,timeZone,tasks};
-      cache = {...base,world:get('world')};
+      const base = {revision,connected,issue,...(sources ? {sources} : {}),boundAt,resetAt,rules,seeds,planVersions,timeZone,tasks};
+      const discarded = db.prepare('SELECT coalesce(sum(tokens),0) AS total, count(*)-count(tokens) AS missing, count(tokens) AS measured FROM discarded_usage').get();
+      const tokenUsage = {total:discarded.total, missing:discarded.missing, measured:discarded.measured};
+      for (const task of tasks) {
+        const used = task.usage?.totalTokens;
+        if (Number.isSafeInteger(used) && used >= 0) { tokenUsage.total += used; tokenUsage.measured++; }
+        else tokenUsage.missing++;
+      }
+      cache = {...base,tokenUsage,world:get('world')};
     }
     return {...cache,clocks:get('clocks') ?? {}};
   }
@@ -210,7 +235,10 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       } else if (req.headers['sec-fetch-site'] === 'cross-site') return json(403,{error:'仅允许本机查看器'});
       if (req.method === 'OPTIONS') {res.writeHead(204); return res.end();}
       const url = new URL(req.url,'http://127.0.0.1');
-      if (url.pathname === '/api/construction/health' && req.method === 'GET') return json(200,{product:'three-era-construction',clockStore:2,desktopCodexLookup:true,connected,pid:process.pid});
+      if (url.pathname === '/api/construction/health' && req.method === 'GET') {
+        res.setHeader('Connection','close');
+        return json(200,{product:'three-era-construction',clockStore:2,desktopCodexLookup:true,multiSource:true,taskUsageVersion:1,connected,...(sources ? {sources} : {}),pid:process.pid});
+      }
       if (url.pathname === '/api/construction/session' && req.method === 'GET') return json(200,{token});
       if (req.headers.authorization !== 'Bearer '+token) return json(401,{error:'请重新连接本机城镇'});
       if (url.pathname === '/api/construction/state' && req.method === 'GET') {
@@ -248,9 +276,12 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       void scan(); timer = setInterval(scan,interval); timer.unref();
     },
     async close() {
-      closing = true; clearInterval(timer); await scanning;
-      if (server.listening) await new Promise(resolve => {server.close(resolve); server.closeIdleConnections();});
-      discovery.close(); db.close();
+      closing = true;
+      clearInterval(timer);
+      const stopped = server.listening ? new Promise(resolve => server.close(resolve)) : Promise.resolve();
+      discovery.close();
+      await Promise.all([stopped, scanning]);
+      db.close();
     }
   };
 }

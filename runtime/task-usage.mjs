@@ -32,7 +32,7 @@ function usage(value){
 /** Read the exact rollout path returned by thread/read. Cumulative deltas avoid
  * double-counting repeated token events and exclude work on other root requests.
  * Missing or reset counters stay unknown instead of becoming invented zeros. */
-export async function readTaskUsage(path,rootTurnId){
+export async function readTaskUsages(path){
  if(typeof path!=='string'||!path)return;
  const input=createReadStream(path,{encoding:'utf8'}),lines=createInterface({input,crlfDelay:Infinity});
  const totals=new Map(),roots=new Map(),invalid=new Set();let active,previous;
@@ -55,6 +55,11 @@ export async function readTaskUsage(path,rootTurnId){
     previous=next;
    }else if(p?.type==='task_complete'||p?.type==='turn_aborted')active=undefined;
   }
-  return invalid.has(rootTurnId)?undefined:totals.get(rootTurnId);
+  for(const root of invalid)totals.delete(root);
+  return totals;
  }catch{return;}finally{lines.close();input.destroy();}
+}
+
+export async function readTaskUsage(path,rootTurnId){
+ return (await readTaskUsages(path))?.get(rootTurnId);
 }

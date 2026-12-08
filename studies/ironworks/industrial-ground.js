@@ -37,6 +37,118 @@ export function backlotSurvey(name,project){
   }
   return project;
 }
+function meshComponents(g,matrixWorld){
+  const pos=g.attributes.position,idx=g.index,n=pos.count,parent=new Int32Array(n);
+  const wx=new Float32Array(n),wy=new Float32Array(n),wz=new Float32Array(n);
+  const v=new T.Vector3(),byPos=new Map();
+  for(let i=0;i<n;i++)parent[i]=i;
+  const find=x=>{while(parent[x]!==x){parent[x]=parent[parent[x]];x=parent[x];}return x;};
+  const union=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a;};
+  for(let i=0;i<n;i++){
+    v.fromBufferAttribute(pos,i).applyMatrix4(matrixWorld);
+    wx[i]=v.x;wy[i]=v.y;wz[i]=v.z;
+    const key=Math.round(v.x*200)+','+Math.round(v.y*200)+','+Math.round(v.z*200);
+    const prev=byPos.get(key);
+    if(prev!==undefined)union(prev,i);else byPos.set(key,i);
+  }
+  const total=idx?idx.count:n;
+  for(let i=0;i<total;i+=3){
+    const a=idx?idx.getX(i):i,b=idx?idx.getX(i+1):i+1,c=idx?idx.getX(i+2):i+2;
+    union(a,b);union(b,c);
+  }
+  const groups=new Map();
+  for(let i=0;i<n;i++){
+    const r=find(i);
+    let c=groups.get(r);
+    if(!c){c={verts:[],minY:Infinity,sumX:0,sumZ:0};groups.set(r,c);}
+    c.verts.push(i);
+    if(wy[i]<c.minY)c.minY=wy[i];
+    c.sumX+=wx[i];c.sumZ+=wz[i];
+  }
+  for(const c of groups.values()){
+    c.cx=c.sumX/c.verts.length;c.cz=c.sumZ/c.verts.length;
+    let bx=0,bz=0,bn=0;
+    for(const i of c.verts)if(wy[i]<=c.minY+.15){bx+=wx[i];bz+=wz[i];bn++;}
+    c.bx=bn?bx/bn:c.cx;c.bz=bn?bz/bn:c.cz;
+  }
+  return {list:[...groups.values()],wx,wy,wz};
+}
+
+// Keep every baked tree in Greywick_valley_and_tree_line rigid around its trunk
+// root so survey shear/stretch along street transitions never flattens crowns.
+export function projectRigidTreeLine(root,plan,project){
+  const meshes=[];
+  root.traverse(node=>{if(node.isMesh)meshes.push(node);});
+  const woodNode=meshes.find(n=>n.material.name==='wood');
+  const woodData=woodNode?meshComponents(woodNode.geometry,woodNode.matrixWorld):null;
+  const shiftFor=(rx,ry)=>{
+    const clearance=plan.process?worksClearance(rx,ry):0;
+    let dy=plan.river.relief(rx,ry)*(1-clearance);
+    if(clearance)dy-=surveyedGround(rx,ry)*clearance;
+    const [px,py,lift=0]=project(rx,ry);
+    return {rx,ry,dx:px-rx,dy:dy+lift,dz:-py+ry,kept:!plan.process||ry>-206||Math.abs(rx)>355};
+  };
+  const cell=4,grid=new Map(),trunks=[];
+  if(woodData){
+    for(const c of woodData.list){
+      if(c.verts.length<36)continue;
+      const t=shiftFor(c.bx,-c.bz);
+      trunks.push(t);
+      const key=Math.floor(t.rx/cell)+','+Math.floor(t.ry/cell);
+      if(!grid.has(key))grid.set(key,[]);
+      grid.get(key).push(t);
+    }
+  }
+  const nearestTrunk=(x,y)=>{
+    const gx=Math.floor(x/cell),gy=Math.floor(y/cell);
+    let best=null,bestD=9;
+    for(let ix=gx-1;ix<=gx+1;ix++)for(let iy=gy-1;iy<=gy+1;iy++){
+      const bucket=grid.get(ix+','+iy);if(!bucket)continue;
+      for(const t of bucket){
+        const d=(x-t.rx)**2+(y-t.ry)**2;
+        if(d<bestD){bestD=d;best=t;}
+      }
+    }
+    return best;
+  };
+  const v=new T.Vector3();
+  for(const node of meshes){
+    const g=node.geometry,pos=g.attributes.position,inv=node.matrixWorld.clone().invert();
+    const {list,wx,wy,wz}=node===woodNode?woodData:meshComponents(g,node.matrixWorld);
+    const keepVert=plan.process&&g.index?new Uint8Array(pos.count):null;
+    for(const c of list){
+      const t=nearestTrunk(c.cx,-c.cz)??shiftFor(c.bx,-c.bz);
+      for(const i of c.verts){
+        if(keepVert)keepVert[i]=t.kept?1:0;
+        v.set(wx[i]+t.dx,wy[i]+t.dy,wz[i]+t.dz).applyMatrix4(inv);
+        pos.setXYZ(i,v.x,v.y,v.z);
+      }
+    }
+    if(keepVert&&g.index){
+      const keep=[],indices=g.index;
+      for(let i=0;i<indices.count;i+=3){
+        const a=indices.getX(i),b=indices.getX(i+1),c=indices.getX(i+2);
+        if(keepVert[a]&&keepVert[b]&&keepVert[c])keep.push(a,b,c);
+      }
+      g.setIndex(keep);
+    }
+    pos.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();
+  }
+}
+
+function projectRigidComponents(g,matrixWorld,inv,project){
+  const pos=g.attributes.position,v=new T.Vector3();
+  const {list,wx,wy,wz}=meshComponents(g,matrixWorld);
+  for(const c of list){
+    const rx=c.bx,ry=-c.bz,[px,py,lift=0]=project(rx,ry);
+    const dx=px-rx,dz=-py+ry;
+    for(const i of c.verts){
+      v.set(wx[i]+dx,wy[i]+lift,wz[i]+dz).applyMatrix4(inv);
+      pos.setXYZ(i,v.x,v.y,v.z);
+    }
+  }
+}
+
 export function fitValley(model,plan,construction){
   const groups=[],joints=[];
   const crane=model.getObjectByName('Canal_loading_crane');
@@ -49,7 +161,11 @@ export function fitValley(model,plan,construction){
     if(['Machine_hall_and_boiler_island','G_R_E_Y_W_I_C_K'].includes(root.name)&&plan.family!==4){
       root.removeFromParent();continue;
     }
-    const landscape=['Canal_banks','Greywick_valley_and_tree_line'].includes(root.name);
+    if(root.name==='Greywick_valley_and_tree_line'){
+      projectRigidTreeLine(root,plan,plan.map);
+      continue;
+    }
+    const landscape=root.name==='Canal_banks';
     const stageKey={
       Interdistrict_mineral_railway:'mineral-bridge',
       Railway_yard_and_canal_bridge:'rail-bridge',Borough_carriageways_and_tram_reservation:'road_bridge/0',
@@ -70,16 +186,6 @@ export function fitValley(model,plan,construction){
       }
       if(['asphalt','pave','ballast'].includes(material))node.castShadow=false;
       const g=node.geometry,pos=g.attributes.position,v=new T.Vector3(),inv=node.matrixWorld.clone().invert();
-      if(plan.process&&root.name==='Greywick_valley_and_tree_line'&&g.index){
-        // All southern backdrop trees form one outer row, well clear of the old city.
-        // Keep complete crowns when opening the new valley beyond the southern bank.
-        const keep=[],indices=g.index;
-        for(let i=0;i<indices.count;i+=3){
-          v.fromBufferAttribute(pos,indices.getX(i)).applyMatrix4(node.matrixWorld);
-          if(-v.z> -206||Math.abs(v.x)>355)keep.push(indices.getX(i),indices.getX(i+1),indices.getX(i+2));
-        }
-        g.setIndex(keep);
-      }
       // The authored track packet includes long approaches and turning loops.
       // Keep only the span and its abutments in the bridge's model portrait.
       const bridgeBounds=['Railway_yard_and_canal_bridge','Interdistrict_mineral_railway'].includes(root.name)&&railBridgeSpans[stageKey];
@@ -137,8 +243,12 @@ export function fitValley(model,plan,construction){
         if(stageKey==='works-quay')node.userData.civilStep=fixedStage;
         groups.push(step=>{node.visible=step>=(fixedStage??1);});
       }
+      const rigidPlant=(root.name==='Garden_streets_and_pipe_foundry_yard'&&material==='leaf')||
+        (['Works_paving_and_terrace','River_wharves_coal_tips_and_district_streets'].includes(root.name)&&material==='grass');
       const survey=node.material.name==='valley'?new Float32Array(pos.count*2):null;
-      for(let i=0;i<pos.count;i++){
+      if(rigidPlant){
+        projectRigidComponents(g,node.matrixWorld,inv,project);
+      }else for(let i=0;i<pos.count;i++){
         v.fromBufferAttribute(pos,i).applyMatrix4(node.matrixWorld);
         if(survey){survey[2*i]=v.x;survey[2*i+1]=-v.z;}
         if(landscape){

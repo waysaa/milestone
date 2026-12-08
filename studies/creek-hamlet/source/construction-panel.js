@@ -135,6 +135,11 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     return calendar.format(time);
   }
   const taskLabel = task => task.state === 'running' ? '进行中' : '已完成';
+  const sourceName = task => task?.source === 'agy' ? 'agy' : 'codex';
+  const sourceBadge = task => {
+    const name = sourceName(task);
+    return element('span', name, 'task-source source-' + name);
+  };
   const city = () => snapshot.world.eras[viewedEra() || snapshot.world.activeEra];
   const list = () => lists[tab];
 
@@ -247,8 +252,15 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     return group;
   }
   function taskRow(task) {
-    return row(task.title || '任务详情', [taskLabel(task), stamp(task.completedAt || task.startedAt)].filter(Boolean).join(' · '),
-      () => showTask(task.id), 'task/'+task.id);
+    const control = button(null, () => showTask(task.id), 'task-row');
+    control.dataset.focus = 'task/' + task.id;
+    const copy = element('span', null, 'task-row-copy');
+    const meta = element('small', null, 'task-row-meta');
+    const caption = [taskLabel(task), stamp(task.completedAt || task.startedAt)].filter(Boolean).join(' · ');
+    meta.append(sourceBadge(task), element('span', caption));
+    copy.append(element('strong', task.title || '任务详情'), meta);
+    control.append(copy, element('i', null, 'task-chevron'));
+    return control;
   }
   function heading(text) {
     const title = element('h3', text);
@@ -398,17 +410,24 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     })().finally(() => { refreshing = null; });
     return refreshing;
   }
-  function detailHeader(title, caption) {
+  function detailHeader(title, caption, badge) {
     const header = element('header', null, 'task-record-head');
     const up = button('返回', back, 'task-back');
     up.dataset.focus = 'back';
-    header.append(up, heading(title), element('p', caption, 'task-meta'));
+    const meta = element('p', null, 'task-meta');
+    if (badge) {
+      meta.classList.add('task-row-meta');
+      meta.append(badge, element('span', caption));
+    } else {
+      meta.textContent = caption;
+    }
+    header.append(up, heading(title), meta);
     body.append(header);
   }
   function taskDetail(task, projects) {
     const project = task.project?.split('/').filter(Boolean).at(-1);
     const caption = [taskLabel(task), project, stamp(task.completedAt || task.startedAt)].filter(Boolean).join(' · ');
-    detailHeader(task.title || '任务详情', caption);
+    detailHeader(task.title || '任务详情', caption, sourceBadge(task));
     body.append(element('p','Token 用量 · '+usageText(task.usage),'task-usage'));
     const contribution = element('section', null, 'task-section task-contribution');
     const label = projects.length > 1 ? '旧规则共享贡献'
@@ -474,7 +493,7 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
   function render(forcePosition = false) {
     if (panel.hidden) return;
     const scrollTop = body.scrollTop, focused = root.activeElement?.dataset.focus;
-    const note = snapshot ? (disconnected ? '本机连接中断，正在重连' : snapshot.issue || (!snapshot.connected ? '正在连接本机 Codex' : ''))
+    const note = snapshot ? (disconnected ? '本机连接中断，正在重连' : snapshot.issue || (!snapshot.connected ? '正在连接本机 agy / codex' : ''))
       : bindError || (disconnected ? '正在重连本机服务' : '');
     status.textContent = note;
     status.hidden = !note;
@@ -484,9 +503,9 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
       if (connectionPage === connectState) return;
       connectionPage = connectState;
       body.removeAttribute('aria-labelledby');
-      const bindButton = button(binding ? '正在绑定…' : '绑定本机 Codex', bind, 'task-primary');
+      const bindButton = button(binding ? '正在绑定…' : '绑定本机 agy / codex', bind, 'task-primary');
       bindButton.disabled = binding;
-      body.replaceChildren(element('p','绑定后，本机已完成的任务会推进城镇建设。','task-meta'),bindButton);
+      body.replaceChildren(element('p','绑定后，本机 agy 与 codex 已完成的任务会共同推进城镇建设。','task-meta'),bindButton);
       return;
     }
     const screen = trail.at(-1);

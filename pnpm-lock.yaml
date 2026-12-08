@@ -16,7 +16,7 @@ importers:
         version: 9.8.2(@types/react@19.3.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(three@0.180.0)
       '@vitejs/plugin-react':
         specifier: 5.0.4
-        version: 5.0.4(vite@6.4.2(@types/node@24.19.2))
+        version: 5.0.4(vite@6.4.6(@types/node@24.19.2))
       react:
         specifier: 19.2.0
         version: 19.2.0
@@ -27,8 +27,8 @@ importers:
         specifier: ^0.180.0
         version: 0.180.0
       vite:
-        specifier: 6.4.2
-        version: 6.4.2(@types/node@24.19.2)
+        specifier: 6.4.6
+        version: 6.4.6(@types/node@24.19.2)
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -42,6 +42,9 @@ importers:
       '@types/three':
         specifier: ^0.180.0
         version: 0.180.0
+      meshoptimizer:
+        specifier: 0.22.0
+        version: 0.22.0
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -729,8 +732,8 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  vite@6.4.2:
-    resolution: {integrity: sha512-2N/55r4JDJ4gdrCvGgINMy+HH3iRpNIz8K6SFwVsA+JbQScLiC+clmAxBgwiSPgcG9U15QmvqCGWzMbqda5zGQ==}
+  vite@6.4.6:
+    resolution: {integrity: sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     hasBin: true
     peerDependencies:
@@ -1165,7 +1168,7 @@ snapshots:
 
   '@types/webxr@0.5.24': {}
 
-  '@vitejs/plugin-react@5.0.4(vite@6.4.2(@types/node@24.19.2))':
+  '@vitejs/plugin-react@5.0.4(vite@6.4.6(@types/node@24.19.2))':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7)
@@ -1173,7 +1176,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.38
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.2(@types/node@24.19.2)
+      vite: 6.4.6(@types/node@24.19.2)
     transitivePeerDependencies:
       - supports-color
 
@@ -1367,7 +1370,7 @@ snapshots:
     dependencies:
       react: 19.2.0
 
-  vite@6.4.2(@types/node@24.19.2):
+  vite@6.4.6(@types/node@24.19.2):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)

@@ -11,20 +11,34 @@ const DEG=Math.PI/180;
 const temp=new T.Matrix4(),local=new T.Matrix4(),result=new T.Matrix4();
 const compose=(m,x,y,z,heading)=>m.makeRotationY(heading).setPosition(x,z,-y);
 
+const industrialNonBuildings=new Set([
+  'coal_conveyor','skip_lift','mine_head','boiler_stack','mill_stack','chemical_chimney',
+  'cooling_tower','gasholder','switchyard','pipe_gantry','pipe_stillage','pipe_moulds',
+  'fettling_wheel','coal_bunker','coal_scale','coke_ovens','blast_furnace','glass_cone',
+  'gas_retort','cupola','limekiln','converter','drop_hammer','blooming','planer','lathe',
+  'loom','winder','press','drill','boiler','filter','clarifier','scrubber','hopper',
+  'beam_engine','dynamo','alternator','compressor','transformer','canal_pump','ingots',
+  'beams','coke','ore','bales','sacks','tar','sand','process_hoist','process_platform',
+  'process_quay','coalchute','rail_crane','slag_ladle','winch'
+]);
+
 function catalogAsset(item,template){
   template.removeFromParent();
   // A catalogue copy can already carry the source building’s frontage.
   for(const node of [...template.children])if(node.userData.frontage||node.userData.residentialGround)node.removeFromParent();
   template.updateMatrixWorld(true);
   const bounds=new T.Box3().setFromObject(template,true);
-  if(['住宅','商铺','城镇','工矿'].includes(item.group)){
+  if(['住宅','商铺','城镇','工矿'].includes(item.group)&&!item.service&&!industrialNonBuildings.has(item.key)){
     const key=item.key+(item.styleKey??'');
     const seed=[...key].reduce((value,c)=>Math.imul(value,31)+c.charCodeAt(0),0);
-    const dimensions=[...bounds.min.toArray(),...bounds.max.toArray()],residential=item.group==='住宅';
-    const planting=buildingPlanting('industrial',dimensions,seed,{residential});
-    const lawn=residential?buildingLawn('industrial',dimensions,seed):null;
-    if(planting){
-      const model=new T.Group();model.add(template,planting);if(lawn)model.add(lawn);
+    const dimensions=[...bounds.min.toArray(),...bounds.max.toArray()];
+    const role=item.group==='住宅'?'residential':item.group==='商铺'?'commercial':item.group==='城镇'?'civic':'workshop';
+    const planting=buildingPlanting('industrial',dimensions,seed,{role});
+    const lawn=buildingLawn('industrial',dimensions,seed,{role});
+    if(planting||lawn){
+      const model=new T.Group();model.add(template);
+      if(planting)model.add(planting);
+      if(lawn)model.add(lawn);
       template=model;template.updateMatrixWorld(true);
     }
   }

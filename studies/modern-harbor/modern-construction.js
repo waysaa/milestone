@@ -19,7 +19,7 @@ import {promenadeWheel,resortShore,landingHouse,westernStreets} from './bay.js';
 import {metro,artery,stops} from './transit.js';
 import {containerQuay,busShelters,signalPosts,southConnections} from './south-bay.js';
 import {streetlights} from './streetlights.js';
-import {tree,withPlantSeed} from './planting.js';
+import {tree,withPlantSeed,modernFrontage} from './planting.js';
 import {mewsHouse,brickCourt,oceanFlats,workshopLofts,postHall} from './city-architecture.js';
 import {boulevardArcade,warehouseWedge,exchangeTower,dockWorks} from './harbor-blocks.js';
 import {civicBlock,civicSites,retail} from './civic.js';
@@ -52,6 +52,7 @@ function building(mesh,mats,lot,entrance=mesh){
       local.box(0,shop ? .27 : .25,0,shop?6.84:9.08,shop ? .54 : .50,shop?8.35:12.10,'#b7ad99');
       if(shop)retail(local,mats,0,0,v%9);
       else district.midrise(local,mats,0,0,9,12,lot.towerFrontage?12+v%6:8+v%10,v);
+      modernFrontage(street,plot.width-.3,plot.depth-.2,.30,v,shop?'commercial':'civic');
       gate=[0,plot.depth/2];
     }
     if(gate){
@@ -81,6 +82,9 @@ function building(mesh,mats,lot,entrance=mesh){
           m.box(side*(wide/2-1.2),.66,front-1.9,1.55,.42,2.14,'#a7a391');
           tree(m,side*(wide/2-1.2),front-1.9,.63,.86);
         }
+      }
+      if(!['athletics','amphitheater','solarPark','windFarm','park','musicLawn','waterGarden'].includes(kind)){
+        modernFrontage(m,wide,front*2,.46,v,tower?'tower':'civic');
       }
     }
     const gate=new T.Vector3(0,0,d/2).applyMatrix4(frame);

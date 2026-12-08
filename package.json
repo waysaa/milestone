@@ -14,6 +14,7 @@
     "dev": "node studies/creek-hamlet/seed-bookmarks.mjs && vite",
     "build": "node studies/creek-hamlet/seed-bookmarks.mjs && node scripts/build-era-site.mjs",
     "build:production": "node scripts/build-production.mjs",
+    "test:production": "node scripts/build-production.mjs && node --test tests/production-package.test.mjs tests/era-model-package.test.mjs",
     "test": "node --experimental-strip-types --test src/*.test.ts",
     "test:era-growth": "node --test studies/era-growth/check.test.mjs studies/era-growth/medieval/*.test.mjs studies/sail-harbor/port/check.test.mjs tests/era-milestones.test.mjs",
     "preview": "vite preview",
@@ -24,19 +25,20 @@
     "test:install": "node --test tests/town-npm.test.mjs tests/release-package.test.mjs"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
+    "@react-three/fiber": "^9.4.0",
     "@vitejs/plugin-react": "5.0.4",
-    "vite": "6.4.2",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "three": "^0.180.0",
-    "@react-three/fiber": "^9.4.0",
-    "@phosphor-icons/react": "^2.1.10"
+    "vite": "6.4.6"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.180.0",
-    "@types/node": "^24.0.0"
+    "meshoptimizer": "0.22.0",
+    "typescript": "^5.9.3"
   }
 }

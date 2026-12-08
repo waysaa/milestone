@@ -12,7 +12,7 @@ import {connectSceneControls,setReviewDragMode} from '../creek-hamlet/source/sce
 import * as T from 'three';
 import {outdoorClimate} from '../creek-hamlet/source/outdoor-climate.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {modelLoader} from '../creek-hamlet/source/model-loader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import wasmURL from 'three/addons/libs/draco/gltf/draco_decoder.wasm?url';
 import wrapperURL from 'three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url';
@@ -101,7 +101,7 @@ async function start() {
   const dracoManager=new T.LoadingManager();
   dracoManager.setURLModifier(url=>url.endsWith('draco_decoder.wasm')?wasmURL:wrapperURL);
   const draco=new DRACOLoader(dracoManager).setWorkerLimit(3);
-  const loader=new GLTFLoader().setDRACOLoader(draco);
+  const loader=modelLoader().setDRACOLoader(draco);
   const urls=plan.process?[modelURL,engineURL,processURL]:[modelURL,engineURL];
   let model,rest;
   try{
@@ -171,7 +171,7 @@ async function start() {
   const town=borough(model,world,plan,construction),studio=makeStudio(scene.environment);
   const civilWorks=new T.Group();world.add(civilWorks);
   const landscape=fitValley(model,plan,construction),terminals=terminalWorks(civilWorks,plan,construction,paints,model);
-  const dog=(await new GLTFLoader().loadAsync(dogUrl)).scene,founder=town.assets.get('mechanic').template.clone(true);
+  const dog=(await modelLoader().loadAsync(dogUrl)).scene,founder=town.assets.get('mechanic').template.clone(true);
   const firstHome=Math.min(...[...town.assets.values()].filter(a=>a.item.group==='住宅').flatMap(a=>a.locations.map(p=>p.stage)));
   const [dogX,dogY]=plan.camp??plan.map(-7,-4),founderX=dogX-1.25,founderY=dogY-.4;
   dog.position.set(dogX,0,-dogY);founder.position.set(founderX,0,-founderY);

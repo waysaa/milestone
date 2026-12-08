@@ -6,6 +6,8 @@ import {pathToFileURL} from 'node:url';
 
 export const constructionDataDir = () => process.env.CONSTRUCTION_DATA_DIR || join(homedir(),'Library','Application Support','Three Era Town');
 
+export const disabledMarker = () => join(constructionDataDir(),'integration.disabled');
+
 export function recordInstallation(at=Date.now()) {
   const dir=constructionDataDir();
   mkdirSync(dir,{recursive:true,mode:0o700});

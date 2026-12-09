@@ -508,7 +508,8 @@ test('discover recovers empty turn items via thread/items/list and thread/read w
       if (method === 'thread/turns/list') {
         if (args.threadId === 't1') {
           return {data: [
-            {id:'from-items-list', status:'inProgress', startedAt:sec, completedAt:null, items:[]},
+            {id:'from-items-list', status:'inProgress', startedAt:sec, completedAt:null,
+              items:[{type:'userMessage', startedAtMs:now+50, content:[]}]},
             prompt('internal-only', '<codex_internal_context>skip</codex_internal_context>'),
           ]};
         }

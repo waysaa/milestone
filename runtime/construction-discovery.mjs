@@ -11,12 +11,17 @@ const ms = n => Number.isFinite(n) ? (n < 1e12 ? n * 1000 : n) : null;
 const userSources = ['vscode', 'cli', 'exec', 'appServer'];
 
 function nativePrompt(turn) {
+  let hasText = false;
   for (const item of turn.items ?? []) {
     if (item.type !== 'userMessage') continue;
     const raw = item.content?.filter(c => c.type === 'text' || c.type === 'input_text').map(c => c.text).join('\n').trim();
+    if (!raw) continue;
+    hasText = true;
     const request = extractNativePrompt(raw);
     if (request) return request;
   }
+  // An empty summary can still be hydrated. Known internal prompts stay ignored.
+  return hasText ? '' : undefined;
 }
 
 async function abortedTurns(path, cache) {
@@ -365,7 +370,7 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
       const earlyCutoff = promptTime != null ? start : (start != null ? start + 1000 : null);
       if (earlyCutoff != null && (earlyCutoff < boundAt || (thread.forkedFromId && earlyCutoff < ms(thread.createdAt)))) continue;
       let requestText = nativePrompt(root);
-      if (!requestText && !inlineUserItem) {
+      if (requestText === undefined) {
         if (rolloutRequests === undefined) rolloutRequests = await readTaskRequests(thread.path) ?? new Map();
         const fromRollout = rolloutRequests.get(root.id);
         if (fromRollout?.text) requestText = fromRollout.text;

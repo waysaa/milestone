@@ -1,64 +1,84 @@
-# 三维时代
+# 发呆角落
 
-在同一个查看器中探索远古溪湾村、中世纪河港镇、大航海晴帆港、工业时代灰湾和现代海岬市。绑定本机 Codex 或 Antigravity 后，首页打开正在建设的正式城镇。
+为了做这个小世界，我前后花了 3 张重置卡。
+
+每天打开网页，都有人教你怎么用 AI 多做一点、快做一点。我想给电脑留个角落，写代码卡壳、改方案改到脑子嗡嗡响的时候，可以切过来发会儿呆。起初只是看看小狗散步，回过神来才发现，镇上新盖的房子都和自己做过的事有关。
 
 ## 从 npm 安装
 
-在 macOS 上使用 Node.js 22.18 或更高版本。已安装 0.4.0 像素版的用户，请先用旧版运行 `ms uninstall`。
+适用于 macOS，需要 Node.js 22.18 或更高版本。想让任务驱动建设，本机还需装有 Codex 或 Antigravity。已安装 0.4.0 像素版的用户，请先用旧版运行 `ms uninstall`。
 
-在终端运行以下命令安装正式版，下载时会显示进度条。
+运行下面的命令安装 npm 最新正式版，下载时会显示进度条。
 
 ```sh
 milestone_installer=$(curl -fsSL 'https://cdn.jsdelivr.net/npm/@visawang/milestone@0.5.3/install.mjs') && node --input-type=module -e "$milestone_installer"
 ```
 
-安装完成后运行 `ms` 打开城镇。终端会立即回到提示符，任务采集在后台运行。已装 0.5.2 或更新版本时，用 `ms update` 升级。
+安装后运行 `ms` 打开城镇。任务采集在后台运行，关闭浏览器后完成的任务也会参与建设。已装 0.5.2 或更新版本时，用 `ms update` 升级。[完整安装与卸载说明](packages/milestone/README.md)
+
+## 小镇靠你做过的任务长大
+
+开局只有一个人和一条狗，在野外露营。接入本机 Codex 或 Antigravity 后，写一个新功能、追问一个细节，或者让 AI 按新思路再改一版，每轮核实完成的任务都给当前工地一份进度。同一轮自动续跑沿用原任务。
+
+第 1 个任务完成，小屋架起木梁。第 3 个完成，墙体开始围起来。第 5 个完成，小人终于有了自己的家。
+
+镇上的建筑还可以「查户口」。点开一栋房子或一处工地，可以拖动旋转 3D 模型，查看参与建设的原始请求和完成时间。从「任务与建设」也能反过来找到对应工地。左上角会记下跨项目、跨时代的已记录 token 用量。原始请求、城镇存档和建设进度都保存在本机。
+
+## 从一人一犬到海滨都市
+
+每次新开局都有自己的世界种子。河道怎么弯、港口朝哪开、街区怎么排，会随种子变化。城镇一路走过五个时代，解锁后还可以回看旧城。
+
+| 时代 | 城镇风景 |
+| --- | --- |
+| 远古 · 溪湾村 | 篝火、草屋、独木舟，满建 200 项。 |
+| 中世纪 · 河港镇 | 城门、广场、手工作坊和载货马车，满建 300 项。 |
+| 大航海 · 晴帆港 | 军港与商港分泊，忙着装卸、修船和补给，以旗舰收官。 |
+| 工业 · 灰湾工业城 | 高炉、砖造车间和沿铁轨穿过厂区的列车。 |
+| 现代 · 海岬市 | 高楼中心、海滨游乐园、花园别墅和科教生态园。 |
+
+## 来发会儿呆
+
+镇上一季 30 天。清晨和黄昏有暖色的光，入夜后篝火照亮营地，草丛和林边偶尔能看到萤火虫。跨季的午夜会有一段短转场，冬天屋顶和野外会覆上积雪。
+
+居民白天沿街干活，收工后走回家。想看看他们去哪儿，点中一个居民、开局那条狗，或一列正在过弯的火车，再点「视野跟随」。也可以打开右下角的「沉浸模式」，把菜单和数字藏起来，留一块安静运转的小镇在副屏上。
+
+等你终于改完一个棘手的 Bug，抬头看见镇上又多了一盏灯，那些刚写过的代码，也有了一个看得见的去处。
 
 ## 本地开发
 
-使用 Node.js 22.18 或更高版本，在仓库根目录运行：
+在仓库根目录运行以下命令，浏览器会打开本地查看器。旧书签也可照常使用，种子预览可通过书签重现。
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-浏览器会自动打开 [本地三维时代](http://127.0.0.1:5173/)。原有的 [三维查看器书签](http://127.0.0.1:5173/studies/creek-hamlet/index.html) 也可直接使用。只浏览种子城镇时，启动查看器即可。
+[本地查看器](http://127.0.0.1:5173/) · [种子城镇说明](studies/era-growth/README.md) · [场景制作说明](studies/creek-hamlet/README.md)
 
-本机首页的「任务与建设」可绑定本机 Codex 和 Antigravity，读取绑定后各项目的真实请求。每轮用户发言独立成为一个任务，追问和修改也分别计数。同一轮自动续跑沿用原任务。展开任务可读原始请求并定位参与的工地，点工地或建筑可以反查任务。正式城镇在本机保存任务、工地、建设进度与各时代的日历。关页期间继续结算任务，重开时日历从上次离开的时刻续走。每季 30 天，四季为一年。
+五代的建设、任务归属、天气与居民作息见项目规范。实际场景的复查步骤见回归记录。 [项目规范](docs/ERA_DECISIONS.md#五代共用规范) · [场景与收官](docs/ERA_DECISIONS.md#各时代的场景与收官) · [回归记录](docs/REGRESSIONS.md#五代现行验收)
 
-新城镇每完成一轮任务为当前工地贡献一次，远古首屋在第 5 个任务完成时交付。远古与中世纪满建分别有 200、300 个实物。晴帆港、灰湾与海岬市按种子规划建设。阶段回看、换种和满建预览只影响当前画面，从任务面板可返回正式城镇。普通道路随实物接通。独立的预览书签仍可按种子与步数重现画面。[种子城镇说明](studies/era-growth/README.md)
+## 构建与打包
 
-五代的种子建设、任务归属、界面交互、天气与居民作息见[现行项目规范](docs/ERA_DECISIONS.md#五代共用规范)。各城的容量、布局和收官工程见[各时代的场景与收官](docs/ERA_DECISIONS.md#各时代的场景与收官)。检查实际游戏画面时见[五代现行验收](docs/REGRESSIONS.md#五代现行验收)。模型制作工具见[场景制作说明](studies/creek-hamlet/README.md)。
-
-## 构建与预览
+普通构建输出到 `dist/client/`。
 
 ```sh
 pnpm build
 pnpm preview
 ```
 
-静态页面和查看器使用的资源输出到 `dist/client/`。旧像素小镇的实现保留在源码中。三维查看器独立运行，无需设置 Codex Hooks 或登录启动项。
-
-## 打包生产版
+生产构建输出到 `dist/production/client/`，并生成包含网页和本机建设服务的 macOS npm 安装包。正式包保留自然换季和城镇升代，手动天气、换种和阶段预览可在开发与普通构建预览里使用。
 
 ```sh
 pnpm run build:production
+version=$(node -p 'require("./packages/milestone/package.json").version')
+npm install -g "./dist/production/visawang-milestone-$version.tgz"
+ms
 ```
 
-该命令生成两个产物。网页在 `dist/production/client/`，可将该目录部署到静态站点根路径。macOS 本机安装包在 `dist/production/visawang-milestone-<版本>.tgz`，包含同一份网页和本机建设服务。版本取自 [npm 包清单](packages/milestone/package.json)。
+在 macOS 上，`pnpm run test:production` 会重新打包并验证离线安装、首次建设、重启和卸载。
 
-生成启用 PostHog 的安装包时，将公开的项目令牌和数据区域分别通过 `MILESTONE_POSTHOG_TOKEN` 与 `MILESTONE_POSTHOG_REGION`（`US` 或 `EU`）提供给构建命令。首次打开正式城镇时自动开始统计。已有关闭设置继续生效；以 `DO_NOT_TRACK=1 ms` 启动查看器也会停用本次统计。未配置项目时，本机查看器照常运行。
+### 使用统计
 
-分析首次使用时，按随机安装编号串联 `town_first_opened`、`town_first_task_credited` 和 `town_first_house_built`。回访用 `town_returned`，每个后续活跃自然日记一次。用 `town_progress` 的 `era`、`built`、`capacity` 和 `progress_percent` 看最新正式进度。升级时以现有进度为起点，已发生的任务与首屋不计入新转化。
+自行打包时，可通过 `MILESTONE_POSTHOG_TOKEN` 和 `MILESTONE_POSTHOG_REGION`（`US` 或 `EU`）设置公开项目令牌与数据区域。正式版首次打开城镇时自动开始统计，已关闭统计的安装会保留原选择。可先运行 `ms stop`，再用 `DO_NOT_TRACK=1 ms` 启动查看器，停用本次统计。
 
-在 macOS 上运行 `pnpm run test:production` 会从当前源码重新打包、离线安装并检查首次建设、重启和卸载。
-
-在仓库根目录安装本地正式版并启动：
-
-```sh
-npm install -g ./dist/production/visawang-milestone-0.5.2.tgz
-ms start
-```
-
-浏览器会自动打开 [本机五代城镇](http://127.0.0.1:41833/)。安装包记录首次安装时间，启动后自动补记从安装起已完成的本机 Codex 任务。三维版升级沿用原三维城镇。0.4.0 像素版用户应先用旧版 `ms uninstall` 停止旧服务，原像素存档保留，新三维城镇单独建立。Antigravity 从注册钩子后接收任务。完整的停用、卸载与升级步骤见[安装包说明](packages/milestone/README.md)。生产版在打包时移除调试按钮、手动天气和时间、换种、阶段预览以及换季与升代演示。自然换季和正式城镇升代照常运行。开发调试可使用 `pnpm dev`，也可以用上面的普通构建与预览命令。
+用随机安装编号串联 `town_first_opened`、`town_first_task_credited` 和 `town_first_house_built`。回访用 `town_returned`，每个后续活跃自然日记一次。用 `town_progress` 的 `era`、`built`、`capacity` 和 `progress_percent` 查看正式城镇进度。升级时以现有进度为起点，首次转化只记录后续发生的事件。

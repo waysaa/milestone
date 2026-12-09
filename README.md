@@ -82,3 +82,7 @@ ms
 自行打包时，可通过 `MILESTONE_POSTHOG_TOKEN` 和 `MILESTONE_POSTHOG_REGION`（`US` 或 `EU`）设置公开项目令牌与数据区域。正式版首次打开城镇时自动开始统计，已关闭统计的安装会保留原选择。可先运行 `ms stop`，再用 `DO_NOT_TRACK=1 ms` 启动查看器，停用本次统计。
 
 用随机安装编号串联 `town_first_opened`、`town_first_task_credited` 和 `town_first_house_built`。回访用 `town_returned`，每个后续活跃自然日记一次。用 `town_progress` 的 `era`、`built`、`capacity` 和 `progress_percent` 查看正式城镇进度。升级时以现有进度为起点，首次转化只记录后续发生的事件。
+
+## 许可证
+
+项目原创代码和文档采用 MIT 许可。模型、美术和字体等素材按各自注明的许可使用。 [MIT 许可证](LICENSE) · [素材说明](docs/ASSETS.md)

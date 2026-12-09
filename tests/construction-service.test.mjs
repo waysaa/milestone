@@ -7,8 +7,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {catalogue,eraPlanVersions,legacyConstructionRules} from '../runtime/construction-catalog.mjs';
 import {constructionWorld} from '../runtime/construction-progress.mjs';
-import {discover,findCodexBinary} from '../runtime/construction-discovery.mjs';
-import {createConstructionService} from '../runtime/construction-service.mjs';
+import {createCodexDiscovery,discover,findCodexBinaries,findCodexBinary} from '../runtime/construction-discovery.mjs';
+import {collectorVersion,createConstructionService} from '../runtime/construction-service.mjs';
 import {surveyIndustry,industrialConstruction} from '../studies/ironworks/industrial-plan.js';
 import {constructionTasks,turnKey} from '../runtime/construction-tasks.mjs';
 
@@ -179,6 +179,7 @@ test('discover real roots across projects and archive, by native millisecond and
   const reader = {connect:async()=>{},request:async(method,args) => {
     if (method==='thread/list') {
       assert.deepEqual(args.sourceKinds, ['vscode','cli','exec','appServer']);
+      assert.deepEqual(args.modelProviders, []);
       return {data:args.archived ? [thread('archive')] : [thread('work',{source:'exec'}),thread('sub',{source:{subAgent:{}}})]};
     }
     requests.push(args.threadId);
@@ -429,4 +430,148 @@ test('shutdown closes a pending source query before waiting for its scan to fini
   await svc.start();
   await svc.close();
   assert.equal(svc.server.listening,false);
+});
+
+test('Codex discovery declares experimentalApi, queries all modelProviders, and fails over past ENOENT candidates', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'town-codex-failover-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const brokenPathDir = join(dir, 'path');
+  const appDir = join(dir, 'apps');
+  const extraDir = join(dir, 'extra');
+  const extDir = join(dir, 'exts');
+  mkdirSync(brokenPathDir, {recursive:true});
+  mkdirSync(extraDir, {recursive:true});
+  const brokenShim = join(brokenPathDir, 'codex');
+  writeFileSync(brokenShim, '#!/nonexistent/milestone-missing-interpreter\n', {mode:0o755});
+  const rollout = join(dir, 'rollout.jsonl');
+  writeFileSync(rollout, [
+    JSON.stringify({type:'event_msg',timestamp:new Date(now+100).toISOString(),payload:{type:'task_started',turn_id:'t-live'}}),
+    JSON.stringify({type:'response_item',timestamp:new Date(now+105).toISOString(),payload:{role:'user',content:[{type:'input_text',text:'# AGENTS.md instructions for /tmp'}]}}),
+    JSON.stringify({type:'response_item',timestamp:new Date(now+110).toISOString(),payload:{role:'user',content:[{type:'input_text',text:'修复进行中任务采集'}]}}),
+  ].join('\n') + '\n');
+  const goodBin = join(appDir, 'Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex');
+  mkdirSync(dirname(goodBin), {recursive:true});
+  writeFileSync(goodBin, `#!/usr/bin/env node
+import {createInterface} from 'node:readline';
+let experimental = false;
+createInterface({input:process.stdin}).on('line', line => {
+  const {id, method, params} = JSON.parse(line);
+  if (id == null) return;
+  if (method === 'initialize') {
+    experimental = Boolean(params?.capabilities?.experimentalApi);
+    console.log(JSON.stringify({id, result:{userAgent:'codex-test'}}));
+    return;
+  }
+  if (method === 'thread/list') {
+    const allProviders = Array.isArray(params?.modelProviders) && params.modelProviders.length === 0;
+    const data = !params?.archived && allProviders
+      ? [{id:'live-thread', source:'cli', cwd:'/work', path:${JSON.stringify(rollout)}, updatedAt:${Math.floor((now+200)/1000)}}]
+      : [];
+    console.log(JSON.stringify({id, result:{data}}));
+    return;
+  }
+  if (method === 'thread/turns/list') {
+    if (!experimental) {
+      console.log(JSON.stringify({id, error:{code:-32600, message:'thread/turns/list requires experimentalApi capability'}}));
+      return;
+    }
+    console.log(JSON.stringify({id, result:{data:[{id:'t-live', status:'inProgress', startedAt:${Math.floor((now+100)/1000)}, completedAt:null, items:[]}]}}));
+    return;
+  }
+  console.log(JSON.stringify({id, result:{}}));
+});
+`, {mode:0o755});
+  const extBin = join(extDir, 'openai.chatgpt-0.5.0', process.arch === 'arm64' ? 'bin/macos-aarch64/codex' : 'bin/macos-x86_64/codex');
+  mkdirSync(dirname(extBin), {recursive:true});
+  writeFileSync(extBin, '', {mode:0o755});
+  const env = {PATH:brokenPathDir, TOWN_CODEX_BIN:join(dir, 'missing-override')};
+  assert.deepEqual(findCodexBinaries(env, [appDir], [extraDir], [extDir]), [join(dir, 'missing-override'), brokenShim, goodBin, extBin]);
+  const discovery = createCodexDiscovery(undefined, {env, applicationDirs:[appDir], extraBinDirs:[extraDir], extensionDirs:[extDir]});
+  t.after(() => discovery.close());
+  const rows = await discovery.scan({boundAt:now, since:now});
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].rootId, 't-live');
+  assert.equal(rows[0].requestText, '修复进行中任务采集');
+  assert.equal(rows[0].completedAt, null);
+  const onlyBroken = createCodexDiscovery(undefined, {env:{PATH:brokenPathDir}, applicationDirs:[], extraBinDirs:[], extensionDirs:[]});
+  await assert.rejects(() => onlyBroken.scan({boundAt:now, since:now}), error => error.code === 'ENOENT' && /无法启动 Codex/.test(error.message));
+});
+
+test('discover recovers empty turn items via thread/items/list and thread/read without bypassing internal prompt filters', async () => {
+  const reader = {
+    connect: async () => {},
+    request: async (method, args) => {
+      if (method === 'thread/list') {
+        assert.deepEqual(args.modelProviders, []);
+        return {data: args.archived ? [] : [thread('t1'), thread('t2')]};
+      }
+      if (method === 'thread/turns/list') {
+        if (args.threadId === 't1') {
+          return {data: [
+            {id:'from-items-list', status:'inProgress', startedAt:sec, completedAt:null, items:[]},
+            prompt('internal-only', '<codex_internal_context>skip</codex_internal_context>'),
+          ]};
+        }
+        return {data: [{id:'from-thread-read', status:'completed', startedAt:sec, completedAt:sec+5, items:[]}]};
+      }
+      if (method === 'thread/items/list') {
+        if (args.threadId === 't1' && args.turnId === 'from-items-list') {
+          return {data: [{type:'userMessage', startedAtMs:now+50, content:[{type:'text', text:'通过 items/list 恢复的任务'}]}]};
+        }
+        throw Object.assign(Error('method not found'), {code:-32601});
+      }
+      if (method === 'thread/read' && args.includeTurns) {
+        return {thread: {id:'t2', turns: [prompt('from-thread-read', '通过 thread/read 恢复的任务', now+80)]}};
+      }
+      return {};
+    },
+  };
+  const rows = await discover(reader, {boundAt:now, since:now});
+  assert.deepEqual(rows.map(r => [r.rootId, r.requestText, r.completedAt]), [
+    ['from-items-list', '通过 items/list 恢复的任务', null],
+    ['from-thread-read', '通过 thread/read 恢复的任务', (sec+5)*1000],
+  ]);
+});
+
+test('upgrading from a pre-v2 collector resets only the Codex scan cursor and preserves existing town progress', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'town-collector-upgrade-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const seen = [];
+  const existing = {id:turnKey('old', 'r1'), source:'codex', sessionId:'old', rootId:'r1', project:'p', requestText:'旧任务', startedAt:now+1, completedAt:now+2};
+  const missed = {id:turnKey('missed', 'r2'), source:'codex', sessionId:'missed', rootId:'r2', project:'p', requestText:'0.5.4 漏掉的进行中任务', startedAt:now+5, completedAt:null};
+  const initial = createConstructionService({dataDir:dir, port:0, now:()=>now, discovery:{close(){}, async scan(){ return [existing]; }}});
+  await initial.scan();
+  const before = await initial.snapshot();
+  await initial.close();
+  // Simulate a 0.5.4 database: no collectorVersion and scanTimes.codex already advanced far past missed tasks.
+  const db = new DatabaseSync(join(dir, 'construction.sqlite'));
+  db.prepare("DELETE FROM settings WHERE key='collectorVersion'").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('scanTimes', ?)").run(JSON.stringify({codex:now+600000, agy:now+500000}));
+  db.close();
+  const upgraded = createConstructionService({
+    dataDir:dir, port:0, now:()=>now+700000, interval:60000,
+    discovery:{
+      close(){},
+      async scan(input) {
+        seen.push({...input.sinceBySource});
+        const out = [existing, missed];
+        out.sources = {codex:{connected:true, issue:''}, agy:{connected:false, hooksInstalled:false, issue:''}};
+        return out;
+      },
+    },
+  });
+  try {
+    await upgraded.start();
+    const health = await fetch('http://127.0.0.1:'+upgraded.server.address().port+'/api/construction/health').then(r => r.json());
+    assert.equal(health.taskUsageVersion, 1);
+    assert.equal(health.collectorVersion, collectorVersion);
+    await upgraded.scan();
+    assert.equal(seen[0].codex, undefined);
+    assert.equal(seen[0].agy, now+500000);
+    const after = await upgraded.snapshot();
+    assert.equal(after.world.eras.ancient.sites[0].earned, before.world.eras.ancient.sites[0].earned);
+    assert.deepEqual(after.tasks.map(task => task.id).sort(), [existing.id, missed.id].sort());
+  } finally {
+    await upgraded.close();
+  }
 });

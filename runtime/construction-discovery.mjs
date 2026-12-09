@@ -1,9 +1,8 @@
-import {accessSync, constants, createReadStream, statSync} from 'node:fs';
+import {accessSync, constants, createReadStream, readdirSync, realpathSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {CodexReader} from './codex-reader.mjs';
-import {taskRequest} from './task-title.mjs';
-import {readTaskUsages} from './task-usage.mjs';
+import {extractNativePrompt, readTaskRequests, readTaskUsages} from './task-usage.mjs';
 import {normalizeSource, turnKey} from './construction-tasks.mjs';
 import {createAgyDiscovery, defaultAgyHooksPath, shouldAutoInstallAgyHooks} from './agy-discovery.mjs';
 import {constructionDataDir} from './construction-install.mjs';
@@ -14,9 +13,8 @@ const userSources = ['vscode', 'cli', 'exec', 'appServer'];
 function nativePrompt(turn) {
   for (const item of turn.items ?? []) {
     if (item.type !== 'userMessage') continue;
-    const raw = item.content?.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
-    if (!raw || /^(?:<codex_internal_context\b|<subagent_notification\b|<turn_aborted\b|This is an app-generated request|Message Type: (?:MESSAGE|NEW_TASK|FINAL_ANSWER))/i.test(raw)) continue;
-    const request = taskRequest(raw);
+    const raw = item.content?.filter(c => c.type === 'text' || c.type === 'input_text').map(c => c.text).join('\n').trim();
+    const request = extractNativePrompt(raw);
     if (request) return request;
   }
 }
@@ -66,39 +64,142 @@ async function pages(reader, method, args, visit) {
   } while (cursor);
 }
 
-export function findCodexBinary(env = process.env, applicationDirs = [join(homedir(), 'Applications'), '/Applications']) {
+const defaultApplicationDirs = () => [join(homedir(), 'Applications'), '/Applications'];
+const defaultExtraBinDirs = () => [
+  join(homedir(), '.codex/packages/standalone/current/bin'),
+  join(homedir(), '.local/bin'),
+  '/opt/homebrew/bin',
+  '/usr/local/bin',
+];
+const defaultExtensionDirs = () => [
+  join(homedir(), '.vscode/extensions'),
+  join(homedir(), '.vscode-insiders/extensions'),
+  join(homedir(), '.cursor/extensions'),
+  join(homedir(), '.windsurf/extensions'),
+];
+const extensionArchBinaries = () => process.arch === 'arm64'
+  ? ['bin/macos-aarch64/codex', 'bin/macos-arm64/codex', 'bin/macos-x86_64/codex', 'bin/macos-x64/codex']
+  : ['bin/macos-x86_64/codex', 'bin/macos-x64/codex', 'bin/macos-aarch64/codex', 'bin/macos-arm64/codex'];
+
+function extensionCodexPaths(extensionDirs) {
+  const matches = [];
+  const relPaths = extensionArchBinaries();
+  for (const dir of extensionDirs) {
+    let entries;
+    try { entries = readdirSync(dir, {withFileTypes:true}); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !/^openai\.chatgpt-/i.test(entry.name)) continue;
+      const root = join(dir, entry.name);
+      let mtime = 0;
+      try { mtime = statSync(root).mtimeMs; } catch {}
+      for (const rel of relPaths) matches.push({path: join(root, rel), mtime});
+    }
+  }
+  matches.sort((a, b) => b.mtime - a.mtime);
+  return matches.map(m => m.path);
+}
+
+export function findCodexBinaries(env = process.env, applicationDirs, extraBinDirs, extensionDirs) {
+  const useDefaults = applicationDirs === undefined && extraBinDirs === undefined && extensionDirs === undefined;
+  const appDirs = applicationDirs ?? defaultApplicationDirs();
+  const extraDirs = extraBinDirs ?? (useDefaults ? defaultExtraBinDirs() : []);
+  const extDirs = extensionDirs ?? (useDefaults ? defaultExtensionDirs() : []);
+
+  const found = [], seen = new Set();
+  const remember = path => {
+    let key = path;
+    try { key = realpathSync(path); } catch {}
+    if (seen.has(key)) return;
+    seen.add(key);
+    found.push(path);
+  };
+
   const override = env.CONSTRUCTION_CODEX_BIN || env.TOWN_CODEX_BIN;
-  if (override) return override;
+  if (override) remember(override);
 
   const candidates = (env.PATH || '').split(delimiter).filter(Boolean).map(dir => join(dir, 'codex'));
-  for (const dir of applicationDirs) {
-    candidates.push(join(dir, 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
-      join(dir, 'Codex.app/Contents/Resources/codex'));
+  for (const dir of appDirs) {
+    candidates.push(
+      join(dir, 'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+      join(dir, 'ChatGPT.app/Contents/Resources/codex-cli/bin/codex'),
+      join(dir, 'ChatGPT.app/Contents/Resources/codex'),
+      join(dir, 'Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+      join(dir, 'Codex.app/Contents/Resources/codex-cli/bin/codex'),
+      join(dir, 'Codex.app/Contents/Resources/codex'),
+    );
   }
+  for (const dir of extraDirs) candidates.push(join(dir, 'codex'));
+  candidates.push(...extensionCodexPaths(extDirs));
+
   for (const path of candidates) {
     try {
       accessSync(path, constants.X_OK);
-      if (statSync(path).isFile()) return path;
+      if (statSync(path).isFile()) remember(path);
     } catch { /* Try the next install location. */ }
   }
+  return found;
+}
+
+export function findCodexBinary(env = process.env, applicationDirs, extraBinDirs, extensionDirs) {
+  const [first] = findCodexBinaries(env, applicationDirs, extraBinDirs, extensionDirs);
+  if (first) return first;
   throw Error('找不到 Codex。请安装 Codex 桌面应用，或将 codex 命令加入终端 PATH 后重新启动采集器。');
 }
 
-export function createCodexDiscovery(binary) {
+const isBinaryStartupError = error => ['ENOENT', 'EACCES', 'ENOTDIR', 'EPERM'].includes(error?.code) ||
+  error?.message === 'Codex 状态连接已关闭';
+
+function formatCodexStartupError(error, tried) {
+  if (error?.code === 'ENOENT') {
+    const path = error.path || tried[0] || 'codex';
+    return Object.assign(Error('无法启动 Codex（找不到可执行文件：' + path + '）。请安装 Codex 桌面应用，或检查终端 PATH / CONSTRUCTION_CODEX_BIN 设置。'), {code:'ENOENT'});
+  }
+  return error;
+}
+
+export function createCodexDiscovery(binary, lookup) {
   let reader, cache, binding;
+  const resolveCandidates = () => {
+    if (binary) return [binary];
+    const candidates = findCodexBinaries(lookup?.env, lookup?.applicationDirs, lookup?.extraBinDirs, lookup?.extensionDirs);
+    if (!candidates.length) {
+      throw Error('找不到 Codex。请安装 Codex 桌面应用，或将 codex 命令加入终端 PATH 后重新启动采集器。');
+    }
+    return candidates;
+  };
   return {close:() => reader?.close(), async scan(input) {
-    reader ??= new CodexReader(binary || findCodexBinary());
     if (binding !== input.boundAt) {
       binding = input.boundAt;
       cache = {rollouts:new Map(), threads:new Map()};
     }
-    try {
-      return await discover(reader, input, cache);
-    } catch (error) {
-      reader.close();
-      reader = undefined;
-      throw error;
+    if (reader) {
+      try {
+        return await discover(reader, input, cache);
+      } catch (error) {
+        reader.close();
+        reader = undefined;
+        if (!isBinaryStartupError(error)) throw error;
+      }
     }
+    const candidates = resolveCandidates();
+    let lastError;
+    for (const candidate of candidates) {
+      const next = new CodexReader(candidate);
+      let connected = false;
+      try {
+        await next.connect();
+        connected = true;
+        reader = next;
+        return await discover(reader, input, cache);
+      } catch (error) {
+        next.close();
+        if (reader === next) reader = undefined;
+        lastError = error;
+        const retryNext = !connected || isBinaryStartupError(error) || error?.code === -32601;
+        if (!retryNext) throw error;
+      }
+    }
+    throw formatCodexStartupError(lastError, candidates);
   }};
 }
 
@@ -166,7 +267,7 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
   const after = Math.max(boundAt - 1000, since - 15000);
   const threads = new Map();
   for (const archived of [false, true]) {
-    await pages(reader, 'thread/list', {sortKey:'updated_at', limit:50, archived, sourceKinds:userSources}, threadsPage => {
+    await pages(reader, 'thread/list', {sortKey:'updated_at', limit:50, archived, sourceKinds:userSources, modelProviders:[]}, threadsPage => {
       for (const thread of threadsPage) {
         if (ms(thread.updatedAt) < after) return false;
         if (thread.ephemeral || thread.parentThreadId || thread.agentRole || !userSources.includes(thread.source)) continue;
@@ -224,26 +325,74 @@ export async function discover(reader, {boundAt, since, known = []}, cache = {ro
     const liveInThread = ledgerRows.filter(row => row.completedAt === null);
     const cutoff = Math.max(boundAt, Math.min(after, ...liveInThread.map(row => row.startedAt)));
     const turns = [];
+    let hydratedTurns;
+    const loadHydratedTurns = async () => {
+      if (hydratedTurns !== undefined) return hydratedTurns;
+      try {
+        const info = await reader.request('thread/read', {threadId:thread.id, includeTurns:true});
+        const list = Array.isArray(info?.thread?.turns) ? info.thread.turns : [];
+        hydratedTurns = new Map(list.map(turn => [turn.id, turn]));
+      } catch { hydratedTurns = new Map(); }
+      return hydratedTurns;
+    };
     try {
       await pages(reader, 'thread/turns/list', {threadId:thread.id, limit:24, sortDirection:'desc', itemsView:'summary'}, data => {
         turns.push(...data);
         return data.length > 0 && data.some(t => (ms(t.startedAt) ?? 0) + 1000 >= cutoff || ms(t.completedAt) >= cutoff);
       });
       cache.missing.delete(thread.id);
-    } catch(e) { retryThread(thread.id,e); continue; }
+    } catch(e) {
+      if (e?.code === -32601) {
+        const fallback = [...(await loadHydratedTurns()).values()].reverse();
+        if (fallback.length) {
+          turns.push(...fallback);
+          cache.missing.delete(thread.id);
+        } else { retryThread(thread.id,e); continue; }
+      } else { retryThread(thread.id,e); continue; }
+    }
     const latest = new Map();
     for (const t of turns) {
       const rootId = t.rootTurnId || t.id;
       if (!latest.has(rootId)) latest.set(rootId, t);
     }
-    let aborted;
+    let aborted, rolloutRequests, itemsListSupported = true;
     for (const root of turns) {
       if ((root.rootTurnId || root.id) !== root.id) continue;
       const last = latest.get(root.id), id = turnKey(thread.id, root.id), prior = stored.get(id);
-      const promptTime = root.items?.find(item => item.type === 'userMessage' && Number.isFinite(item.startedAtMs))?.startedAtMs;
-      const start = promptTime ?? ms(root.startedAt);
+      const inlineUserItem = root.items?.find(item => item.type === 'userMessage');
+      const promptTime = inlineUserItem && Number.isFinite(inlineUserItem.startedAtMs) ? inlineUserItem.startedAtMs : null;
+      let start = promptTime ?? ms(root.startedAt);
+      const earlyCutoff = promptTime != null ? start : (start != null ? start + 1000 : null);
+      if (earlyCutoff != null && (earlyCutoff < boundAt || (thread.forkedFromId && earlyCutoff < ms(thread.createdAt)))) continue;
+      let requestText = nativePrompt(root);
+      if (!requestText && !inlineUserItem) {
+        if (rolloutRequests === undefined) rolloutRequests = await readTaskRequests(thread.path) ?? new Map();
+        const fromRollout = rolloutRequests.get(root.id);
+        if (fromRollout?.text) requestText = fromRollout.text;
+        if (promptTime == null && fromRollout?.startedAtMs != null) start = fromRollout.startedAtMs;
+        if (!requestText && itemsListSupported) {
+          try {
+            const listed = await reader.request('thread/items/list', {threadId:thread.id, turnId:root.id, limit:24, sortDirection:'asc'});
+            if (Array.isArray(listed?.data)) {
+              const itemUser = listed.data.find(item => item.type === 'userMessage');
+              if (promptTime == null && itemUser && Number.isFinite(itemUser.startedAtMs)) start = itemUser.startedAtMs;
+              requestText = nativePrompt({items:listed.data});
+            }
+          } catch (error) {
+            if (error?.code === -32601) itemsListSupported = false;
+          }
+        }
+        if (!requestText) {
+          const hydrated = (await loadHydratedTurns()).get(root.id);
+          if (hydrated) {
+            const hydratedUser = hydrated.items?.find(item => item.type === 'userMessage');
+            if (promptTime == null && hydratedUser && Number.isFinite(hydratedUser.startedAtMs)) start = hydratedUser.startedAtMs;
+            requestText = nativePrompt(hydrated);
+          }
+        }
+        if (!requestText && prior?.requestText) requestText = prior.requestText;
+      }
       if (!start || start < boundAt || (thread.forkedFromId && start < ms(thread.createdAt))) continue;
-      const requestText = nativePrompt(root);
       if (!requestText) continue;
       let canceled = last.status === 'failed' || (last.status === 'interrupted' && last.completedAt != null);
       if (last.status === 'interrupted' && !canceled) {

@@ -12,6 +12,7 @@ import {catalogue, catalogueVersion, eraPlanVersions, currentConstructionRules, 
 
 export {constructionDataDir};
 export const servicePort = () => Number(process.env.CONSTRUCTION_PORT || 41832);
+export const collectorVersion = 2;
 const eras = ['ancient','medieval','sailing','industrial','modern'];
 // Last blueprints before the December 5 expansion and its extra addresses.
 const preExpansion = {ancient:1, medieval:3, sailing:2, industrial:3, modern:3};
@@ -34,6 +35,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     if (!get('boundAt')) {
       put('boundAt',get('installedAt') ?? now()); put('timeZone',Intl.DateTimeFormat().resolvedOptions().timeZone);
       put('seeds',newSeeds()); put('revision',1); put('constructionRules',currentConstructionRules);
+      put('collectorVersion',collectorVersion);
     }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); db.close(); throw e; }
@@ -133,6 +135,14 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       db.prepare("DELETE FROM settings WHERE key='assignments'").run();
       put('taskUnit','turn');
     }
+    if ((get('collectorVersion') ?? 1) < collectorVersion) {
+      const scanTimes = get('scanTimes');
+      if (scanTimes && Object.hasOwn(scanTimes, 'codex')) {
+        delete scanTimes.codex;
+        put('scanTimes', scanTimes);
+      }
+      put('collectorVersion', collectorVersion);
+    }
     db.exec('COMMIT');
   } catch (e) {db.exec('ROLLBACK'); db.close(); throw e;}
   function invalidate() { revision++; put('revision',revision); cache = undefined; }
@@ -144,7 +154,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     const world = project({seeds:nextSeeds,timeZone:nextZone,tasks:[],manifests:nextManifests,rules:currentConstructionRules});
     const settings = {boundAt:nextBound, resetAt:nextBound, seeds:nextSeeds, timeZone:nextZone, planVersions:nextPlans,
       manifests:nextManifests, manifestVersion:catalogueVersion, constructionRules:currentConstructionRules,
-      revision:revision+1, taskUnit:'turn', world};
+      collectorVersion, revision:revision+1, taskUnit:'turn', world};
     db.exec('BEGIN IMMEDIATE');
     try {
       db.exec('DELETE FROM roots; DELETE FROM discarded_usage; DELETE FROM settings;');
@@ -237,7 +247,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       const url = new URL(req.url,'http://127.0.0.1');
       if (url.pathname === '/api/construction/health' && req.method === 'GET') {
         res.setHeader('Connection','close');
-        return json(200,{product:'three-era-construction',clockStore:2,desktopCodexLookup:true,multiSource:true,taskUsageVersion:1,connected,...(sources ? {sources} : {}),pid:process.pid});
+        return json(200,{product:'three-era-construction',clockStore:2,desktopCodexLookup:true,multiSource:true,taskUsageVersion:1,collectorVersion,connected,...(sources ? {sources} : {}),pid:process.pid});
       }
       if (url.pathname === '/api/construction/session' && req.method === 'GET') return json(200,{token});
       if (req.headers.authorization !== 'Bearer '+token) return json(401,{error:'请重新连接本机城镇'});

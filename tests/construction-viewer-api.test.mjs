@@ -27,3 +27,37 @@ test('the local viewer only allows its own browser origin to bind or access task
   assert.deepEqual(Object.keys(await presence.json()),['available']);
   assert.equal((await fetch(base+'award',{method:'POST'})).status,404);
 });
+
+test('presence upgrades an outdated v1 collector seamlessly when bound', async t => {
+  const oldCollector = http.createServer((req, res) => {
+    if (req.url === '/api/construction/health') {
+      res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({
+        product:'three-era-construction', taskUsageVersion:1, pid:999999,
+      }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(resolve => oldCollector.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => oldCollector.close(resolve)));
+  const prevPort = process.env.CONSTRUCTION_PORT;
+  process.env.CONSTRUCTION_PORT = String(oldCollector.address().port);
+  t.after(() => {
+    if (prevPort === undefined) delete process.env.CONSTRUCTION_PORT;
+    else process.env.CONSTRUCTION_PORT = prevPort;
+  });
+  let ensured = 0;
+  const freshUrl = new URL('../scripts/construction-viewer-api.mjs?upgrade-test=' + Date.now(), import.meta.url);
+  const {constructionViewerMiddleware} = await import(freshUrl.href);
+  const handler = constructionViewerMiddleware(async () => ({
+    hasConstructionBinding: () => true,
+    ensureConstructionService: async () => { ensured++; return {ok:true}; },
+  }));
+  const server = http.createServer((req, res) => handler(req, res, () => { res.writeHead(404).end(); }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/construction/presence');
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {available:true});
+  assert.equal(ensured, 1);
+});

@@ -1,4 +1,5 @@
 const collector = 'http://127.0.0.1:' + Number(process.env.CONSTRUCTION_PORT || 41832) + '/api/construction/';
+const minCollectorVersion = 2;
 const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const getCli = () => import(new URL('../runtime/construction-cli.mjs', import.meta.url).href);
 
@@ -47,7 +48,7 @@ export function constructionViewerMiddleware(loadCli=getCli,analytics) {
         try {
           const r = await fetch(collector + 'health', {signal:AbortSignal.timeout(600)});
           const info = r.ok && await r.json();
-          available = info?.product==='three-era-construction' && (info.taskUsageVersion===1 || await resumeBinding());
+          available = info?.product==='three-era-construction' && (info.taskUsageVersion===1 && (info.collectorVersion ?? 1) >= minCollectorVersion || await resumeBinding());
         } catch {
           try { available = await resumeBinding(); } catch {}
         }

@@ -2,13 +2,14 @@ import {existsSync, mkdirSync, openSync, closeSync, realpathSync, writeFileSync}
 import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync,spawn} from 'node:child_process';
-import {constructionDataDir, servicePort, createConstructionService} from './construction-service.mjs';
+import {constructionDataDir, servicePort, createConstructionService, collectorVersion} from './construction-service.mjs';
 import {defaultAgyHooksPath, handleAgyHook, installAgyHooks, removeAgyHooks, shouldAutoInstallAgyHooks} from './agy-discovery.mjs';
 
 import {disabledMarker} from './construction-install.mjs';
-export {handleAgyHook};
+export {handleAgyHook, collectorVersion};
 const cliPath = fileURLToPath(import.meta.url);
 const origin = () => 'http://127.0.0.1:'+servicePort();
+const needsCollectorUpgrade = info => info && (info.taskUsageVersion !== 1 || (info.collectorVersion ?? 1) < collectorVersion);
 export function hasConstructionBinding() { return !existsSync(disabledMarker()) && existsSync(join(constructionDataDir(),'construction.sqlite')); }
 
 async function health() {
@@ -24,12 +25,20 @@ async function stopCollector(info) {
   // Older detached collectors have no upgrade endpoint. Identify the local
   // database owner and listening process before handing over its port.
   const pid=String(info.pid), db=join(constructionDataDir(),'construction.sqlite');
-  const owned=Number.isSafeInteger(info.pid) && info.pid>1 && existsSync(db) &&
-    execFileSync('ps',['-o','command=','-p',pid],{encoding:'utf8'}).trim().endsWith('/construction-cli.mjs serve') &&
-    execFileSync('lsof',['-a','-p',pid,'-t',db],{encoding:'utf8'}).trim()===pid &&
-    execFileSync('lsof',['-a','-p',pid,'-iTCP:'+servicePort(),'-sTCP:LISTEN','-t'],{encoding:'utf8'}).trim()===pid;
+  let owned=false;
+  if (Number.isSafeInteger(info.pid) && info.pid>1 && existsSync(db)) {
+    try {
+      owned = execFileSync('ps',['-ww','-o','command=','-p',pid],{encoding:'utf8'}).trim().endsWith('/construction-cli.mjs serve') &&
+        execFileSync('lsof',['-nP','-a','-p',pid,'-t',db],{encoding:'utf8'}).trim()===pid &&
+        execFileSync('lsof',['-nP','-a','-p',pid,'-iTCP:'+servicePort(),'-sTCP:LISTEN','-t'],{encoding:'utf8'}).trim()===pid;
+    } catch {
+      const current = await health();
+      if (!current || current.pid !== info.pid) return current;
+    }
+  }
   if (!owned) throw Error('采集器与当前城镇存档不匹配');
-  process.kill(info.pid,'SIGTERM');
+  try { process.kill(info.pid,'SIGTERM'); }
+  catch (error) { if (error.code !== 'ESRCH') throw error; }
   for(let n=0;n<100 && info?.pid===Number(pid);n++){
     await new Promise(resolve=>setTimeout(resolve,100));
     info=await health();
@@ -56,9 +65,9 @@ export async function ensureConstructionService() {
       } catch { /* Keep service startup resilient even if hooks.json cannot be written. */ }
     }
     let info = await health();
-    if (info && info.taskUsageVersion !== 1) {
+    if (needsCollectorUpgrade(info)) {
       info = await stopCollector(info);
-      if(info && info.taskUsageVersion !== 1) throw Error('旧版采集器仍在退出');
+      if (needsCollectorUpgrade(info)) throw Error('旧版采集器仍在退出');
     }
     if (info) return {url:origin(),...info};
     const data = constructionDataDir();

@@ -1,22 +1,29 @@
 import {spawn} from 'node:child_process';
+import {delimiter,dirname} from 'node:path';
 import {createInterface} from 'node:readline';
 import {readTaskUsage,readTaskRequest} from './task-usage.mjs';
 
 const missingThreadError=(error,id)=>['thread not loaded: '+id,'thread not found: '+id,'no rollout found for thread id '+id].some(message=>error?.message===message);
+
+function spawnEnv(env=process.env){
+ const nodeDir=dirname(process.execPath),entries=(env.PATH||'').split(delimiter).filter(Boolean);
+ return entries.includes(nodeDir)?env:{...env,PATH:[...entries,nodeDir].join(delimiter)};
+}
 
 export class CodexReader{
  constructor(binary){this.binary=binary;this.next=0;this.pending=new Map();this.sources=new Map();this.paths=new Map();this.requests=new Map();}
  async connect(){
   if(this.ready)return this.ready;
   this.ready=(async()=>{
-   const proc=this.proc=spawn(this.binary,['app-server','--stdio'],{stdio:['pipe','pipe','ignore']});
+   const proc=this.proc=spawn(this.binary,['app-server','--stdio'],{stdio:['pipe','pipe','ignore'],env:spawnEnv()});
+   proc.stdin?.on('error',()=>{});
    const lines=createInterface({input:proc.stdout});lines.on('line',line=>{try{const m=JSON.parse(line),p=this.pending.get(m.id);if(p){this.pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Object.assign(Error(m.error.message),{code:m.error.code,data:m.error.data})):p.resolve(m.result);}}catch{}});
    proc.on('error',e=>this.disconnected(e,proc));proc.on('exit',()=>this.disconnected(Error('Codex 状态连接已关闭'),proc));
-   await this.request('initialize',{clientInfo:{name:'little_town',title:'小镇',version:'0.1.0'}});proc.stdin.write(JSON.stringify({method:'initialized'})+'\n');
+   await this.request('initialize',{clientInfo:{name:'little_town',title:'小镇',version:'0.1.0'},capabilities:{experimentalApi:true}});proc.stdin.write(JSON.stringify({method:'initialized'})+'\n');
   })();try{await this.ready;}catch(e){this.ready=undefined;throw e;}
  }
  disconnected(error,proc=this.proc){if(proc!==this.proc)return;this.ready=undefined;this.sources.clear();this.paths.clear();for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(error);}this.pending.clear();}
- request(method,params){return new Promise((resolve,reject)=>{const id=++this.next,timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Codex 状态查询超时'));},8000);this.pending.set(id,{resolve,reject,timer});this.proc.stdin.write(JSON.stringify({id,method,params})+'\n');});}
+ request(method,params){return new Promise((resolve,reject)=>{if(!this.proc||this.proc.exitCode!==null||this.proc.killed){reject(Error('Codex 状态连接已关闭'));return;}const id=++this.next,timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Codex 状态查询超时'));},8000);this.pending.set(id,{resolve,reject,timer});this.proc.stdin.write(JSON.stringify({id,method,params})+'\n');});}
  async loadThread(sessionId){
   try{const info=await this.request('thread/read',{threadId:sessionId});if(!info?.thread||typeof info.thread!=='object')throw Error('Codex 会话信息暂未完整返回');this.sources.set(sessionId,info.thread.source??'unknown');this.paths.set(sessionId,info.thread.path);return true;}
   catch(error){if(missingThreadError(error,sessionId)){this.sources.delete(sessionId);this.paths.delete(sessionId);return false;}throw error;}

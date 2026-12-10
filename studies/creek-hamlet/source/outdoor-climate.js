@@ -12,7 +12,7 @@ export function outdoorClimate(world,key,applyLighting,initial,insects){
   const onHidden=()=>{if(document.hidden)save();};
   const climate={
     dispose(){seasons.dispose();save();removeEventListener('pagehide',save);document.removeEventListener('visibilitychange',onHidden);},
-    get hour(){return info.hour;},state,sync:()=>{},controls:(enabled=true)=>climateControls(state,label,enabled,visual.season),
+    get hour(){return info.hour;},state,sync:()=>{},controls:(enabled=true)=>climateControls(state,label,enabled,visual.season,visual.weather),
     set(field,value){
       state[field]=value;save();refresh();
     },

@@ -90,6 +90,14 @@ test('ms returns after opening the viewer and both task sources keep working wit
   assert.deepEqual(readFileSync(opened,'utf8').trim().split('\n'),Array(3).fill(base.href));
   const home = await (await get('/')).text();
   assert.doesNotMatch(home,/location\.replace/);
+  const sounds='studies/creek-hamlet/source/';
+  const music = ['spring','summer','autumn','winter'].map(season => ['music/'+season+'.m4a','audio/mp4']);
+  for (const [path,mime] of [...music,['sounds/rain.wav','audio/wav'],['sounds/car.wav','audio/wav']]) {
+    const response=await get(sounds+path);
+    assert.equal(response.status,200,path);
+    assert.equal(response.headers.get('content-type'),mime);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),readFileSync(join(root,sounds,path)),path);
+  }
   const entry = home.match(/<script src="([^"]+)"/)[1];
   assert.match(entry,/era-shell\.js$/);
   assert.match(await (await get(entry)).text(), /townEraShell/);

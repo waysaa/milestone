@@ -26,6 +26,10 @@ milestone_installer=$(curl -fsSL 'https://cdn.jsdelivr.net/npm/@visawang/milesto
 
 ## 从一人一犬到海滨都市
 
+从远古升入下一时代时，城镇按本代种子直接建好前 100 项，接下来的任务从第 101 项开始建设。已有存档从下次升代起采用这个开局。
+
+第一次操作后，小镇低音量播放当季配乐。点中车辆、动物或工地可以听到对应声音。右下角的扬声器可静音，旁边的箭头可分别调整背景音乐、天气环境和点击音量。
+
 每次新开局都有自己的世界种子。河道怎么弯、港口朝哪开、街区怎么排，会随种子变化。城镇一路走过五个时代，解锁后还可以回看旧城。
 
 | 时代 | 城镇风景 |
@@ -43,6 +47,17 @@ milestone_installer=$(curl -fsSL 'https://cdn.jsdelivr.net/npm/@visawang/milesto
 居民白天沿街干活，收工后走回家。想看看他们去哪儿，点中一个居民、开局那条狗，或一列正在过弯的火车，再点「视野跟随」。也可以打开右下角的「沉浸模式」，把菜单和数字藏起来，留一块安静运转的小镇在副屏上。
 
 等你终于改完一个棘手的 Bug，抬头看见镇上又多了一盏灯，那些刚写过的代码，也有了一个看得见的去处。
+
+## 四季配乐
+
+五个时代共用四首背景音乐，每季一首。项目随包提供压缩后的立体声音频，支持离线播放。
+
+| 季节 | 曲目 | 作者 | 授权 |
+| --- | --- | --- | --- |
+| 春 | [Piano_Refreshing](https://peritune.com/blog/2016/07/13/piano_refreshing/) | PeriTune（むつき醒） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 夏 | [道なりに](https://ontama-m.com/ongaku_rpg_machi.html) | takai（音楽の卵） | [作者使用条款](https://ontama-m.com/ongaku.html) |
+| 秋 | [Porch Swing Days - slower](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100715) | Kevin MacLeod（incompetech.com） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 冬 | [Childhood](https://www.scottbuckley.com.au/library/childhood/) | Scott Buckley（www.scottbuckley.com.au） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## 本地开发
 

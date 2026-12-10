@@ -9,6 +9,15 @@ let selection=0,selectedSite,onBuilt,portrait,release,studio,sceneView,pulse;
 let reducedMotion;
 let watchActivity,lastActivity,following=false,nativeFollow,reportedFollow=false,firstFrame=false;
 
+// Programmatic inspection also builds portraits and refreshes construction.
+let pointerPick=false;
+export function onObjectPick(canvas,pick) {
+  canvas.addEventListener('pointerup',event=>{
+    pointerPick=event.isTrusted;
+    try {pick(event);} finally {pointerPick=false;}
+  });
+}
+
 function reset(stopCamera=false){
   if(stopCamera&&nativeFollow?.())sceneView.stopTracking?.();
   nativeFollow=null;reportedFollow=false;
@@ -17,6 +26,7 @@ function reset(stopCamera=false){
   selectedSite=watchActivity=null;following=false;selection++;
 }
 export function inspectObject(detail,subject,options={}){
+  if(pointerPick)send('era-object-sound',{detail:{name:detail.name,kind:detail.kind,voice:detail.voice}});
   const sameSite=selectedSite&&selectedSite.seed===detail.seed&&selectedSite.step===detail.step;
   const keepOrbit=sameSite&&portrait&&!firstFrame,keepFollow=sameSite&&following;
   reset();
@@ -69,6 +79,8 @@ export function updateInspector(){
 export function connectInspector(view,onClear,inspectBuilt,sites){
   sceneView=view;onBuilt=inspectBuilt;
   const frame=window.frameElement;
+  const gesture=event=>frame?.townGesture?.(event);
+  for(const type of ['pointerup','keydown','click'])window.addEventListener(type,gesture,true);
   if(frame)frame.createLotPortraits=()=>lotPortraits(view.camera,sites,inspectBuilt);
   reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const style=document.createElement('style');

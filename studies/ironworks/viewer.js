@@ -4,7 +4,7 @@ import {dressRoof,winterPaint} from '../creek-hamlet/source/winter-surface.js';
 import {fireflies} from '../creek-hamlet/source/fireflies.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
 import {campTrail,groundFigure} from '../creek-hamlet/source/ground-survey.js';
-import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
+import {onObjectPick,connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../creek-hamlet/source/construction-sites.js';
 import {connectSceneMenu,scenePainted,sceneParked,sceneVisit} from '../creek-hamlet/source/scene-menu.js';
 import {industryStops} from '../creek-hamlet/source/growth-stops.js';
@@ -339,6 +339,7 @@ async function start() {
     const step=construction.stage.get(item.key+'/'+p.index);
     subjects.push(...terminals.movingParts(step));
     present({name:item.name,seed,step,
+      voice:['tug','lighter'].includes(item.service)?'vessel':item.constructionKind,
       area:line?.name??item.wards?.[p.index]??item.ward,kind:item.group,note:p.activity??item.detail,readActivity:p.routine?()=>p.activity:undefined},subjects,{readFrame:out=>out.multiplyMatrices(world.matrixWorld,p.matrix),nativeFollow:()=>selection===p&&!!item.service});
   }
   function focus(p,isolated,instant=false){
@@ -447,7 +448,7 @@ async function start() {
   }
   let down;
   canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
-  canvas.addEventListener('pointerup',e=>{
+  onObjectPick(canvas,e=>{
     if(document.documentElement.hasAttribute('data-immersed')||solo||!down||e.button!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const b=canvas.getBoundingClientRect();
     const point=new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);

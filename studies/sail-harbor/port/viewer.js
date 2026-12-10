@@ -4,7 +4,7 @@ import {shadowFocus} from '../../creek-hamlet/source/shadow-focus.js';
 import {buildingPlanting} from '../../creek-hamlet/source/building-planting.js';
 import {buildingLawn} from '../../creek-hamlet/source/building-lawn.js';
 import {campTrail,groundFigure} from '../../creek-hamlet/source/ground-survey.js';
-import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../../creek-hamlet/source/object-detail.js';
+import {onObjectPick,connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../../creek-hamlet/source/construction-sites.js';
 import {connectSceneMenu,scenePainted,sceneParked,sceneVisit} from '../../creek-hamlet/source/scene-menu.js';
 import {harborStops} from '../../creek-hamlet/source/growth-stops.js';
@@ -243,7 +243,7 @@ async function start(){
   function describe(r,object,present=inspectObject){
     const terminal=r.mooring?.terminal??r.terminal;
     const area=terminal==null?data.wards[r.ward]?.[1]:data.terminals.basins[terminal]?.name;
-    present({name:r.name,seed,step:memberSteps.get(r.id),area,kind:r.group,
+    present({name:r.name,seed,step:memberSteps.get(r.id),area,kind:r.group,voice:r.hull?'vessel':r.constructionKind,
       readActivity:()=>object.userData.activity,note:object.userData.activity||description(r)},object,{nativeFollow:()=>focus===object&&Boolean(r.route||r.clothes||r.constructionKind==='vessel')});
   }
   function inspect(r,isolated,instance,showDetail=true){
@@ -584,7 +584,7 @@ async function start(){
     atOverview=false;
     aim(controls.target,d,T.MathUtils.clamp(d.length()*k,1.15,solo?320:overview.distance));
   }
-  syncBar=connectSceneControls(()=>({drag:clock.dragMode,atFar:atOverview&&!solo&&!focus,paused:clock.paused,live:orbit,climate:climateControls(clock,climateText,orbit&&!solo,climate.season)}),{
+  syncBar=connectSceneControls(()=>({drag:clock.dragMode,atFar:atOverview&&!solo&&!focus,paused:clock.paused,live:orbit,climate:climateControls(clock,climateText,orbit&&!solo,climate.season,climate.weather)}),{
     climate(field,value){
       clock[field]=value;light();redrawStill();saveClock(clock);
     },
@@ -643,7 +643,7 @@ async function start(){
   }
   let down;
   $('view').addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
-  $('view').addEventListener('pointerup',e=>{
+  onObjectPick($('view'),e=>{
     if(document.documentElement.hasAttribute('data-immersed')||!orbit||!down||e.button!==0||solo||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const rect=$('view').getBoundingClientRect();
     rays.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);

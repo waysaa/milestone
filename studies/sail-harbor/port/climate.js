@@ -57,7 +57,7 @@ export function portClimate({world,model,sky,sea,scene,sun,fill,direction,items,
   const seasons=seasonTransition();
   const lighting=(state,studio)=>{
     const info=seasons.sample(portCalendar(state),!studio),{hour,season,weather}=info;
-    lighting.season=season;
+    lighting.season=season;lighting.weather=weather;
     setWinter(studio?-1:season);
     const right=keyframes.findIndex(k=>k[0]>hour),a=keyframes[right-1],b=keyframes[right];
     const mix=(hour-a[0])/(b[0]-a[0]),cloud=[0,.32,.55,.78,.76,.42,.72][weather];

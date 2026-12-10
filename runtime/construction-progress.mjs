@@ -95,13 +95,14 @@ export function savedContributions(world) {
   return baseline;
 }
 
-function projectSequential(era, seed, manifest, tasks, start, running, baseline) {
+function projectSequential(era, seed, manifest, tasks, start, running, baseline, initialCount = 0) {
   const lots = manifest.map(lot => {
     const prior=baseline?.lots[lot.id];
+    if (lot.step < initialCount) return {...lot, initial:true, required:0, earned:0, taskIds:[]};
     return {...lot,...prior,earned:prior?.taskIds.length ?? 0,taskIds:[...(prior?.taskIds ?? [])]};
   });
   const max = lots.length-1;
-  let cursor = start, progress = baseline?.progress ?? 0, completedAt = baseline?.completedAt ?? null;
+  let cursor = start, progress = Math.max(baseline?.progress ?? 0, initialCount - 1), completedAt = baseline?.completedAt ?? null;
   while (cursor < tasks.length && progress < max) {
     const task = tasks[cursor++], lot = lots[progress+1];
     lot.taskIds.push(task.id);
@@ -125,7 +126,7 @@ export function projectEra(era, seed, lots, tasks, timeZone='UTC', rules=current
   return projectSequential(era,seed,lots,completed,0,hasPending(tasks)).city;
 }
 
-export function constructionWorld({seeds,timeZone,tasks,manifests,rules=currentConstructionRules,baseline}) {
+export function constructionWorld({seeds,timeZone,tasks,manifests,rules=currentConstructionRules,baseline,foundingAfter='ancient'}) {
   const completed = completedLines(tasks), legacy = rules === legacyConstructionRules;
   const assigned = new Set(Object.values(baseline ?? {}).flatMap(city=>Object.values(city.lots).flatMap(lot=>lot.taskIds)));
   const events = legacy ? timeline(completed,timeZone) : completed.filter(task=>!assigned.has(task.id));
@@ -135,7 +136,9 @@ export function constructionWorld({seeds,timeZone,tasks,manifests,rules=currentC
   let cursor = 0, activeEra = eraKeys.at(-1), reached = true;
   for (const era of eraKeys) {
     const seed = seeds[era], manifest = manifests?.[era] ?? catalogue(era,seed,undefined,rules);
-    const {city,cursor:next} = project(era,seed,manifest,events,cursor,reached && running,baseline?.[era]);
+    const eligible = reached && !legacy && eraKeys.indexOf(era) > eraKeys.indexOf(foundingAfter);
+    const initialCount = eligible ? Math.min(100, manifest.length) : 0;
+    const {city,cursor:next} = project(era,seed,manifest,events,cursor,reached && running,baseline?.[era],initialCount);
     eras[era] = city;
     cursor = next;
     if (reached && city.progress < city.max) {

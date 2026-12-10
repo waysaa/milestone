@@ -83,17 +83,27 @@ test('each era hands off to a different credit, including same-time completions 
   const boundaries = {};
   for (const [era,lots] of Object.entries(manifests)) {
     assert.equal(lots[0].required,0);
-    for (const lot of lots.slice(1)) {
+    for (const lot of lots.slice(era==='ancient'?1:100)) {
       assert.equal(lot.required,era==='sailing'&&lot.step===lots.length-1?20:costs[lot.kind]);
       for (let i=0;i<lot.required;i++) {
         tasks.push(completed(String(tasks.length).padStart(6,'0'),1000));
       }
     }
     boundaries[era] = tasks.length;
+    const nextEra = Object.keys(seeds)[Object.keys(seeds).indexOf(era)+1];
+    if (nextEra) {
+      const atBoundary = constructionWorld({seeds,manifests,tasks}).eras[nextEra];
+      assert.equal(atBoundary.progress,99);
+      assert.equal(atBoundary.lots.filter(lot=>lot.initial).length,100);
+      assert.ok(atBoundary.lots.slice(0,100).every(lot=>!lot.required && !lot.taskIds.length));
+      assert.equal(atBoundary.lots[100].earned,0);
+    }
   }
   const split = boundaries.ancient;
   const mid = constructionWorld({seeds,manifests,tasks:tasks.slice(0,split+1)});
   assert.equal(mid.activeEra,'medieval');
+  assert.equal(mid.eras.medieval.sites[0].step,100);
+  assert.equal(mid.eras.sailing.progress,0);
   assert.deepEqual(mid.eras.medieval.sites[0].taskIds,[tasks[split].id]);
   const entire = constructionWorld({seeds,manifests,tasks:tasks.toReversed()});
   assert.deepEqual(Object.values(entire.eras).flatMap(town=>town.lots.flatMap(lot=>lot.taskIds)),tasks.map(t=>t.id));

@@ -16,7 +16,7 @@
     "build:production": "node scripts/build-production.mjs",
     "test:production": "node scripts/build-production.mjs && node --test tests/production-package.test.mjs tests/era-model-package.test.mjs",
     "test": "node --experimental-strip-types --test src/*.test.ts",
-    "test:era-growth": "node --test studies/era-growth/check.test.mjs studies/era-growth/medieval/*.test.mjs studies/sail-harbor/port/check.test.mjs tests/era-milestones.test.mjs",
+    "test:era-growth": "node --test studies/era-growth/check.test.mjs studies/era-growth/medieval/*.test.mjs studies/sail-harbor/port/check.test.mjs tests/era-milestones.test.mjs tests/era-audio.test.mjs",
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:assets": "node --experimental-strip-types --test src/imageAssets.test.ts tests/image-server.test.mjs",

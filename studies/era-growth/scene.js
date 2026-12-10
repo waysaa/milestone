@@ -4,7 +4,7 @@ import {buildingLawn} from '../creek-hamlet/source/building-lawn.js';
 import {hash,shuffled} from '../../src/random.ts';
 import {dressRoof} from '../creek-hamlet/source/winter-surface.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
-import {connectInspector,inspectSite,updateInspector} from '../creek-hamlet/source/object-detail.js';
+import {onObjectPick,connectInspector,inspectSite,updateInspector} from '../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds} from '../creek-hamlet/source/construction-sites.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -262,7 +262,7 @@ export function settlementScene(canvas,onInspect,era){
   }
   const startPointer={};
   canvas.addEventListener('pointerdown',e=>{startPointer.x=e.clientX;startPointer.y=e.clientY;});
-  canvas.addEventListener('pointerup',e=>{
+  onObjectPick(canvas,e=>{
     if(document.documentElement.hasAttribute('data-immersed')||e.button!==0||Math.hypot(e.clientX-startPointer.x,e.clientY-startPointer.y)>5)return;
     const b=canvas.getBoundingClientRect();pointer.set((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2);
     followedTransport=null;ray.setFromCamera(pointer,camera);

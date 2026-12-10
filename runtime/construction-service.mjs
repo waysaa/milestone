@@ -12,7 +12,7 @@ import {catalogue, catalogueVersion, eraPlanVersions, currentConstructionRules, 
 
 export {constructionDataDir};
 export const servicePort = () => Number(process.env.CONSTRUCTION_PORT || 41832);
-export const collectorVersion = 2;
+export const collectorVersion = 3;
 const eras = ['ancient','medieval','sailing','industrial','modern'];
 // Last blueprints before the December 5 expansion and its extra addresses.
 const preExpansion = {ancient:1, medieval:3, sailing:2, industrial:3, modern:3};
@@ -41,7 +41,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   } catch (e) { db.exec('ROLLBACK'); db.close(); throw e; }
   let boundAt = get('boundAt'), seeds = get('seeds'), timeZone = get('timeZone');
   let rules = get('constructionRules') ?? legacyConstructionRules, resetAt = get('resetAt');
-  let baseline=get('constructionBaseline');
+  let baseline=get('constructionBaseline'), foundingAfter=get('foundingAfter');
   let manifests, planVersions, revision, connected = false, issue = '', sources = null, cache, timer, scanning, closing = false;
   const token = randomBytes(32).toString('hex');
   const readRoots = () => db.prepare('SELECT body FROM roots').all().map(r => JSON.parse(r.body));
@@ -50,7 +50,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
   const removeDiscardedUsage = db.prepare('DELETE FROM discarded_usage WHERE id=?');
   function settle() {
     const tasks = constructionTasks(readRoots());
-    const world = project({seeds,timeZone,tasks,manifests,rules,baseline});
+    const world = project({seeds,timeZone,tasks,manifests,rules,baseline,foundingAfter});
     put('world',world);
     return {tasks,world};
   }
@@ -67,7 +67,12 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     const migrateTasks = get('taskUnit') !== 'turn';
     let oldWorld = savedWorld;
     if (!oldWorld && Object.keys(manifests).length) {
-      oldWorld = project({seeds,timeZone,tasks:constructionTasks(readRoots()),manifests,rules});
+      oldWorld = project({seeds,timeZone,tasks:constructionTasks(readRoots()),manifests,rules,baseline,
+        foundingAfter:foundingAfter ?? 'modern'});
+    }
+    if (foundingAfter == null) {
+      foundingAfter = oldWorld?.activeEra ?? 'ancient';
+      put('foundingAfter',foundingAfter);
     }
     // Old layout overrides were saved separately. Project the same tasks onto
     // their original blueprint coordinates in this startup transaction.
@@ -135,14 +140,15 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       db.prepare("DELETE FROM settings WHERE key='assignments'").run();
       put('taskUnit','turn');
     }
-    if ((get('collectorVersion') ?? 1) < collectorVersion) {
+    const priorCollector=get('collectorVersion') ?? 1;
+    if (priorCollector < 2) {
       const scanTimes = get('scanTimes');
       if (scanTimes && Object.hasOwn(scanTimes, 'codex')) {
         delete scanTimes.codex;
         put('scanTimes', scanTimes);
       }
-      put('collectorVersion', collectorVersion);
     }
+    if (priorCollector < collectorVersion) put('collectorVersion',collectorVersion);
     db.exec('COMMIT');
   } catch (e) {db.exec('ROLLBACK'); db.close(); throw e;}
   function invalidate() { revision++; put('revision',revision); cache = undefined; }
@@ -154,7 +160,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
     const world = project({seeds:nextSeeds,timeZone:nextZone,tasks:[],manifests:nextManifests,rules:currentConstructionRules});
     const settings = {boundAt:nextBound, resetAt:nextBound, seeds:nextSeeds, timeZone:nextZone, planVersions:nextPlans,
       manifests:nextManifests, manifestVersion:catalogueVersion, constructionRules:currentConstructionRules,
-      collectorVersion, revision:revision+1, taskUnit:'turn', world};
+      foundingAfter:'ancient', collectorVersion, revision:revision+1, taskUnit:'turn', world};
     db.exec('BEGIN IMMEDIATE');
     try {
       db.exec('DELETE FROM roots; DELETE FROM discarded_usage; DELETE FROM settings;');
@@ -162,7 +168,7 @@ export function createConstructionService({dataDir = constructionDataDir(), port
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     boundAt = resetAt = nextBound; seeds = nextSeeds; timeZone = nextZone;
-    baseline=undefined;
+    baseline=undefined; foundingAfter='ancient';
     manifests = nextManifests; planVersions = nextPlans; rules = currentConstructionRules;
     revision = settings.revision; cache = undefined;
     return {boundAt,resetAt,seeds};

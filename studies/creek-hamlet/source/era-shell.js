@@ -16,6 +16,7 @@
     modern:['现代','海岬市','../modern-harbor/index.html'],
   };
   const eraOrder=Object.keys(eras);
+  const foundingStep=99; // The founding dog occupies step zero.
   const nextEra=era=>eraOrder[eraOrder.indexOf(era)+1];
   const currentPlans={ancient:3,medieval:5,sailing:4,industrial:7,modern:6};
   const reviewSeeds={ancient:4,medieval:137,sailing:9,industrial:2979798718,modern:2};
@@ -59,20 +60,33 @@
           <span>机位</span><strong id="view-name">选择机位</strong><i class="caret"></i></button>
           <div id="view-menu" class="glass" role="menu" aria-label="机位" hidden></div></div>
       </div>
-      <div class="zoom glass" role="group" aria-label="地图操作">
-        <button disabled data-action="drag" type="button" aria-pressed="false" aria-label="拖动方式：旋转" title="切换为平移">
-          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 3.2v6.5l-6 3.3-6-3.3V5.2zM6 5.2 12 8.5l6-3.3M12 8.5V15M4 12.6c-1.5.7-2.3 1.6-2.3 2.6 0 2 4.6 3.7 10.3 3.7s10.3-1.7 10.3-3.7c0-1-.8-1.9-2.3-2.6M9.2 16.6l3 2.3-3 2.2"/></svg>
-          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
-        </button>
-        <button disabled data-action="pause" type="button" aria-pressed="false" aria-label="暂停" title="暂停">
-          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
-          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M8 5v14l11-7z"/></svg>
-        </button>
-        <button disabled data-action="out" aria-label="缩小" title="缩小">−</button><button disabled data-action="in" aria-label="放大" title="放大">＋</button>
-        <button id="immersion" aria-label="沉浸模式" aria-pressed="false" title="沉浸模式">
-          <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>
-          <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 7m0-6v6h6M3 21l7-7m-6 0h6v6"/></svg>
-        </button>
+      <div class="hud-actions">
+        <div class="button-group glass" id="sound-controls" role="group" aria-label="声音控制">
+          <button type="button" id="town-mute" aria-label="静音" aria-pressed="false" title="静音">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="icon-off" d="M15 8c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/><path class="icon-on" d="m16 9 5 6m0-6-5 6"/></svg>
+          </button>
+          <button type="button" id="sound-options" title="音量设置" aria-label="音量设置" aria-expanded="false" aria-controls="sound-panel"><i class="caret"></i></button>
+        </div>
+        <div class="button-group glass" role="group" aria-label="地图操作">
+          <button disabled data-action="drag" type="button" aria-pressed="false" aria-label="拖动方式：旋转" title="切换为平移">
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 6 3.2v6.5l-6 3.3-6-3.3V5.2zM6 5.2 12 8.5l6-3.3M12 8.5V15M4 12.6c-1.5.7-2.3 1.6-2.3 2.6 0 2 4.6 3.7 10.3 3.7s10.3-1.7 10.3-3.7c0-1-.8-1.9-2.3-2.6M9.2 16.6l3 2.3-3 2.2"/></svg>
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
+          </button>
+          <button disabled data-action="pause" type="button" aria-pressed="false" aria-label="暂停" title="暂停">
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path class="icon-fill" d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button disabled data-action="out" aria-label="缩小" title="缩小">−</button><button disabled data-action="in" aria-label="放大" title="放大">＋</button>
+          <button id="immersion" aria-label="沉浸模式" aria-pressed="false" title="沉浸模式">
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg>
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 7m0-6v6h6M3 21l7-7m-6 0h6v6"/></svg>
+          </button>
+        </div>
+        <section class="glass" id="sound-panel" aria-label="音量设置" hidden>
+          <label>背景音乐<input type="range" min="0" max="100" name="music"></label>
+          <label>天气环境<input type="range" min="0" max="100" name="weather"></label>
+          <label>点击音效<input type="range" min="0" max="100" name="effects"></label>
+        </section>
       </div>
       <section class="inspect glass" id="object-detail" aria-labelledby="detail-name" hidden>
         <header><h2 id="detail-name"></h2><button id="detail-close" aria-label="关闭实物详情">×</button></header>
@@ -101,6 +115,16 @@
   document.body.replaceChildren(shell);
   const layout=root.querySelector('.layout'),buttons=root.querySelectorAll('[data-action]');
   const el=id=>root.getElementById(id);
+  let audio;
+  const audioBase=new URL('source/',home);
+  import('../source/town-audio.js').then(({mountTownAudio})=>{
+    audio=mountTownAudio(root,audioBase);
+    if (lastControls?.climate) updateAudio(lastControls.climate);
+    if (navigator.userActivation?.hasBeenActive) audio.wake();
+  }).catch(error=>console.warn('小镇声音初始化失败',error));
+  function updateAudio(climate) {
+    audio?.setClimate(active,climate.seasonIndex,climate.weatherIndex);
+  }
   const localHost=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
   const dev=includeDebug&&localHost&&Boolean(document.querySelector('script[src$="/@vite/client"]'));
   const debug=includeDebug ? el('debug') : null;
@@ -183,7 +207,7 @@
     el('detail-note').textContent=[detail.note,lot?.builtAt?'建成于 '+stamp(lot.builtAt):''].filter(Boolean).join(' · ');
     sources.hidden=!tasks.length;sources.querySelector('summary span').textContent=tasks.length+' 条';
     empty.hidden=!!tasks.length;
-    empty.textContent=local?(lot?.step===0?'随先行居民抵达':lot?'暂无贡献任务':'没有关联的建设任务'):'场景预览 · 无关联任务';
+    empty.textContent=local?(lot?.initial?'时代初始建设':lot?.step===0?'随先行居民抵达':lot?'暂无贡献任务':'没有关联的建设任务'):'场景预览 · 无关联任务';
     el('detail-town').hidden=!townState||local&&active===townState.world.activeEra||!(detail.step>0);
     const rows=el('source-list');rows.replaceChildren();
     for(const id of tasks){
@@ -388,18 +412,19 @@
     if(arrival||played.debug){
       const era=arrival?played.to:played.from;
       show({resumeTown:true,staged:{era,live:!played.debug,seed:arrival?reviewSeeds[era]:played.seed,
-        step:arrival?'0':'full',planVersion:arrival?undefined:played.planVersion}});
+        step:arrival?String(foundingStep):'full',planVersion:arrival?undefined:played.planVersion}});
     }
     frame.dataset.ceremony='true';
     waitForScene(played,arrival);
     checkEvolution();
   }
+  const arrivalStep=played=>played.debug?foundingStep:official()?.progress??0;
   function checkEvolution(){
     const played=ceremony;
     if(!played||played.token!=null||!ready||!sceneBuild||sceneBuild.busy||document.hidden)return;
     if(played.phase!=='framing'&&played.phase!=='loading')return;
     const finale=played.phase==='framing';
-    const expected=finale?sceneBuild.max:official()?.progress??0;
+    const expected=finale?sceneBuild.max:arrivalStep(played);
     if(sceneBuild.step!==expected||sceneBuild.settledStep!==expected&&!(finale&&scenePaused))return;
     played.token=++paintToken;
     send('present',{token:played.token,finale,settle:scenePaused});
@@ -444,7 +469,7 @@
     }
     if(played.phase!=='loading')return;
     // A newer construction snapshot can arrive while the first frame is drawing.
-    if(sceneBuild?.settledStep!==(official()?.progress??0)){checkEvolution();return;}
+    if(sceneBuild?.settledStep!==arrivalStep(played)){checkEvolution();return;}
     clearTimeout(played.fallback);
     if(includeDebug&&played.debug)el('end-rehearsal').hidden=false;
     else {
@@ -551,7 +576,8 @@
     const prosperity=el('prosperity');
     el('building-progress').hidden=!build;
     if(build){
-      const percent=Math.floor(1000*build.step/Math.max(1,build.max))/10;
+      const countedFounder=(frame?.foundingArrival && build.seed===frame.eraVisit?.seed) || official()?.lots?.[0]?.initial ? 1 : 0;
+      const percent=Math.floor(1000*(build.step+countedFounder)/Math.max(1,build.max+countedFounder))/10;
       prosperity.max=100;prosperity.value=percent;
       const percentText=percent+'%';
       el('progress-percent').textContent=percentText;
@@ -768,6 +794,7 @@
 ];
   function update(state={}){
     const values=state.climate;
+    if(values)updateAudio(values);
     // Round only the HUD's HH:MM suffix. The debug controls use the exact minute.
     const label=(values?.label||'').replace(/(:[0-5])\d$/,(_,tens)=>tens+'0');
     const clock=el('world-clock');
@@ -820,7 +847,8 @@
   function saveVisit(source,era,preview){
     if(!source||source.transient||source.townLive&&source.binding!==townState?.boundAt)return;
     const visit=source.captureVisit?.();
-    if(visit)visits.set((source.townLive?'live:':'')+era,{...visit,planVersion:source.planVersion,previewStage:preview});
+    if(visit)visits.set((source.townLive?'live:':'')+era,{...visit,planVersion:source.planVersion,previewStage:preview,
+      foundingArrival:source.foundingArrival && visit.seed===source.eraVisit?.seed});
   }
   const eraHistory=el('era-history');
   function updateEraHistory(){
@@ -901,6 +929,7 @@
     if(includeDebug){clockDraft=false;updatePreview();el('construction').open=false;}
     update();menu();
     const next=document.createElement('iframe');next.name='town-era-scene';next.title=el('town-name').textContent+'场景';next.src=url.href;
+    next.townGesture=event=>{if(frame===next)audio?.sceneGesture(event);};
     next.detailCanvas=document.createElement('canvas');
     next.detailCanvas.setAttribute('aria-label','实物预览，可拖动旋转');
     next.detailCanvas.title='拖动旋转';
@@ -930,7 +959,14 @@
       // A seed alone identifies a city, including on browser Back. Keep its
       // construction progress. An explicitly requested scene supplies its own
       // preview and camera instead of reopening a previously focused milestone.
+      next.foundingArrival=remembered.foundingArrival;
       next.eraVisit=explicitView?{seed:remembered.seed,progress:remembered.progress,clock:remembered.clock}:remembered;
+    }else if(staged ? staged.step===String(foundingStep) : active!=='ancient' && seed==null && !explicitView){
+      // A new era preview has built all founding lots, so construction can
+      // continue from the displayed stage just as it does after an evolution.
+      const foundingSeed=staged?Number(staged.seed):crypto.getRandomValues(new Uint32Array(1))[0];
+      next.foundingArrival=true;
+      next.eraVisit={seed:foundingSeed,step:foundingStep,progress:foundingStep};
     }
     if(frame)frame.replaceWith(next);else layout.append(next);
     frame=next;
@@ -944,6 +980,10 @@
   };
   addEventListener('message',e=>{
     if(e.source!==frame?.contentWindow||e.origin!==(origin==='*'?'null':origin))return;
+    if(e.data?.type==='era-object-sound'){
+      if(!ceremony&&!layout.classList.contains('quiet'))void audio?.pick(active,e.data.detail);
+      return;
+    }
     if(e.data?.type==='era-painted'){paintedEvolution(e.data.token);return;}
     if(e.data?.type==='era-object-detail'){if(!ceremony&&!layout.classList.contains('quiet'))showDetail(e.data.detail);return;}
     if(e.data?.type==='era-detail-follow-state'&&detail?.selection===e.data.selection){showFollowing(e.data.enabled);return;}

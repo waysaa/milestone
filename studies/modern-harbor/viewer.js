@@ -3,7 +3,7 @@ import {distantSky,distantSkyVertex} from '../creek-hamlet/source/distant-sky.js
 import {addOverviewBuilding,townOverview} from '../creek-hamlet/source/town-overview.js';
 import {fireflies} from '../creek-hamlet/source/fireflies.js';
 import {shadowFocus} from '../creek-hamlet/source/shadow-focus.js';
-import {connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
+import {onObjectPick,connectInspector,inspectObject,inspectSite,clearObject,updateInspector} from '../creek-hamlet/source/object-detail.js';
 import {constructionSites,revealBuilt,constructionBounds,constructionDistance} from '../creek-hamlet/source/construction-sites.js';
 import {modernSources} from '../era-growth/modern-sources.js';
 import {groupNames} from '../era-growth/budgets.js';
@@ -443,7 +443,9 @@ async function start(){
     const lot=plan.lots[index];if(!lot)return;
     const site=sites.get(index);if(site){inspectSite(site,seed);return;}
     const regions={island:'中心城区',south:'南湾',port:'智造港'};
-    const data={name:lot.name,seed,step:index,area:regions[lot.block?.region??lot.access?.[0]],kind:index===0?'同行动物':({bridge:'通行设施',landmark:'城市地标'}[lot.constructionKind]??kinds.get(lot.kind)??'城镇设施')};
+    const voice=/^(harbor-train|express|aircraft)-/.test(lot.id)?'vehicle'
+      :/^(yacht-|ferry-|feeder$|islet-ferry$)/.test(lot.id)?'vessel':lot.constructionKind;
+    const data={name:lot.name,voice,seed,step:index,area:regions[lot.block?.region??lot.access?.[0]],kind:index===0?'同行动物':({bridge:'通行设施',landmark:'城市地标'}[lot.constructionKind]??kinds.get(lot.kind)??'城镇设施')};
     if(index===0){present(data,dog);return;}
     const family=landmarkDesigns[lot.design]?.family;
     data.note=({sports:'公共体育场馆',culture:'公共文化场馆',tower:'观景塔楼',bridge:'跨水通道'})[family];
@@ -496,7 +498,7 @@ async function start(){
   }
   const rays=new T.Raycaster();let down=null;
   canvas.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
-  canvas.addEventListener('pointerup',e=>{
+  onObjectPick(canvas,e=>{
     if(document.documentElement.hasAttribute('data-immersed')||!down||e.button!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
     const b=canvas.getBoundingClientRect();rays.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),camera);
     tracked=null;workTrack=null;

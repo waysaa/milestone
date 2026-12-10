@@ -4,10 +4,10 @@ export const climateChoices={
   season:['auto','0','1','2','3'],weather:['auto','0','1','2','3','4','5','6'],
   speed:['1','2','5'],climateSpeed:['1','2','4','5','10']
 };
-export function climateControls(state,label,enabled=true,seasonIndex){
+export function climateControls(state,label,enabled=true,seasonIndex,weatherIndex){
   const {season,weather,speed,climateSpeed}=state;
-  const {day,hour,season:calendarSeason}=clockCalendar(state);
-  return {season,weather,speed,climateSpeed,label,enabled,seasonIndex:seasonIndex??calendarSeason,day,time:formatTime(hour)};
+  const {day,hour,season:calendarSeason,weather:calendarWeather}=clockCalendar(state);
+  return {season,weather,speed,climateSpeed,label,enabled,seasonIndex:seasonIndex??calendarSeason,weatherIndex:weatherIndex??calendarWeather,day,time:formatTime(hour)};
 }
 export function readClock(storage, initial){
   const state={time:0,env:0,offset:0,dayOffset:0,dragMode:'rotate',season:'auto',weather:'auto',speed:'2',climateSpeed:'5',

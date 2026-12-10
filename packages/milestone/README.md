@@ -22,7 +22,22 @@ milestone_installer=$(curl -fsSL 'https://cdn.jsdelivr.net/npm/@visawang/milesto
 
 Codex 的记录从这个 npm 包首次安装的时刻补记。Antigravity 从钩子开始接收事件时收录。关闭查看器后完成的任务也会参与建设。正式城镇的日历从关页时续走，任务、工地、建设进度与日历保存在 `~/Library/Application Support/Three Era Town/`。
 
+从远古升入下一时代时，城镇按本代种子直接建好前 100 项，接下来的任务从第 101 项开始建设。已有存档从下次升代起采用这个开局。
+
+第一次操作后，小镇低音量播放当季配乐。点中车辆、动物或工地可以听到对应声音。右下角的扬声器可静音，旁边的箭头可分别调整背景音乐、天气环境和点击音量。
+
 「已消耗 token 数」汇总当前城镇跨项目、跨时代的实际用量，包括进行中的任务和已取消任务产生的用量。自动续跑属于原请求。总数只累加已记录的用量。建设只在任务正常完成后结算。
+
+## 四季配乐
+
+五个时代共用四首背景音乐，每季一首。项目随包提供压缩后的立体声音频，支持离线播放。
+
+| 季节 | 曲目 | 作者 | 授权 |
+| --- | --- | --- | --- |
+| 春 | [Piano_Refreshing](https://peritune.com/blog/2016/07/13/piano_refreshing/) | PeriTune（むつき醒） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 夏 | [道なりに](https://ontama-m.com/ongaku_rpg_machi.html) | takai（音楽の卵） | [作者使用条款](https://ontama-m.com/ongaku.html) |
+| 秋 | [Porch Swing Days - slower](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100715) | Kevin MacLeod（incompetech.com） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 冬 | [Childhood](https://www.scottbuckley.com.au/library/childhood/) | Scott Buckley（www.scottbuckley.com.au） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 ## 使用统计
 

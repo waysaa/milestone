@@ -28,11 +28,11 @@ test('the local viewer only allows its own browser origin to bind or access task
   assert.equal((await fetch(base+'award',{method:'POST'})).status,404);
 });
 
-test('presence upgrades an outdated v1 collector seamlessly when bound', async t => {
+test('presence upgrades an previous construction collector seamlessly when bound', async t => {
   const oldCollector = http.createServer((req, res) => {
     if (req.url === '/api/construction/health') {
       res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({
-        product:'three-era-construction', taskUsageVersion:1, pid:999999,
+        product:'three-era-construction', taskUsageVersion:1, collectorVersion:2, pid:999999,
       }));
       return;
     }

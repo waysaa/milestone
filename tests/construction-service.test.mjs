@@ -576,3 +576,41 @@ test('upgrading from a pre-v2 collector resets only the Codex scan cursor and pr
     await upgraded.close();
   }
 });
+
+test('upgrade preserves the current medieval site and starts the next port at 100 exactly once',async t=>{
+  const dataDir=mkdtempSync(join(tmpdir(),'town-founding-'));
+  t.after(()=>rmSync(dataDir,{recursive:true,force:true}));
+  let batch=[];
+  const options={dataDir,now:()=>now,discovery:{close(){},async scan(){return batch;}}};
+  let service=createConstructionService(options);
+  const {seeds}=await service.snapshot();
+  await service.close();
+  const db=new DatabaseSync(join(dataDir,'construction.sqlite'));
+  const manifests=JSON.parse(db.prepare("SELECT value FROM settings WHERE key='manifests'").get().value);
+  const cost=lots=>lots.reduce((n,lot)=>n+lot.required,0);
+  const boundary=cost(manifests.ancient)+cost(manifests.medieval);
+  const rows=Array.from({length:boundary+1},(_,i)=>({id:'r'+i,sessionId:'local',project:'town',
+    requestText:'建设任务 '+i,startedAt:now+i*2,completedAt:now+i*2+1}));
+  const partial=rows.slice(0,cost(manifests.ancient)+1);
+  const old=constructionWorld({seeds,manifests,tasks:constructionTasks(partial),foundingAfter:'modern'});
+  assert.equal(old.activeEra,'medieval');
+  db.exec("BEGIN; DELETE FROM settings WHERE key='foundingAfter'");
+  db.prepare("UPDATE settings SET value=? WHERE key='world'").run(JSON.stringify(old));
+  const write=db.prepare('INSERT INTO roots VALUES(?,?)');
+  partial.forEach(row=>write.run(row.id,JSON.stringify(row)));
+  db.exec('COMMIT');db.close();
+  service=createConstructionService(options);
+  try {
+    assert.deepEqual((await service.snapshot()).world,old);
+    batch=rows.slice(partial.length);await service.scan();
+    const world=(await service.snapshot()).world;
+    assert.equal(world.activeEra,'sailing');
+    assert.deepEqual(world.eras.ancient,old.eras.ancient);
+    assert.deepEqual(world.eras.medieval.lots[1].taskIds[0],partial.at(-1).id);
+    assert.ok(!world.eras.medieval.lots.some(lot=>lot.initial));
+    assert.equal(world.eras.sailing.progress,99);
+    assert.deepEqual(world.eras.sailing.sites[0].taskIds,[rows.at(-1).id]);
+    await service.close();service=createConstructionService(options);
+    await service.scan();assert.deepEqual((await service.snapshot()).world,world);
+  } finally {await service.close();}
+});

@@ -66,8 +66,9 @@ export function openAnalytics({dataDir, token, region, version, send=fetch, now=
       if (!state.enabled) return;
       const at=now(), record=world(), era=record?.activeEra;
       const city=eras.includes(era) && record.eras[era];
-      const progress=city && city.max>0 ? {era,built:city.progress,capacity:city.max,
-        progress_percent:Math.floor(1000*city.progress/city.max)/10} : {};
+      const founder=city?.lots?.[0]?.initial ? 1 : 0;
+      const progress=city && city.max>0 ? {era,built:city.progress+founder,capacity:city.max+founder,
+        progress_percent:Math.floor(1000*(city.progress+founder)/(city.max+founder))/10} : {};
       if (visit) {
         const date=new Date(at);
         const day=[date.getFullYear(),date.getMonth()+1,date.getDate()].join('-');

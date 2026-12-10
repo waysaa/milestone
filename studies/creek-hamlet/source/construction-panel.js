@@ -228,6 +228,7 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
   }
   function lotState(era, lot) {
     const town = snapshot.world.eras[era];
+    if (lot.initial) return ['时代初始建设','built'];
     if (lot.step === 0) return ['开局','opening'];
     if (lot.step <= town.progress) return ['已建成','built'];
     if (town.sites.some(site => site.step === lot.step)) return ['施工中','working'];
@@ -330,7 +331,7 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     if (staged.length) subsection(groups,'其他工地与备料','staged',staged,
       lot => town.sites.some(site => site.step === lot.step)
         ? previewRow(era,lot,remainingTasks(lot),'working') : lotRow(era,lot,remainingTasks(lot)),'');
-    subsection(groups,'最近建成','built',done.slice(0,3),lot => previewRow(era,lot,stamp(lot.builtAt),'built'),
+    subsection(groups,'最近建成','built',done.slice(0,3),lot => previewRow(era,lot,lot.initial?'时代初始建设':stamp(lot.builtAt),'built'),
       '已交付的实物会显示在这里');
     subsection(groups,'待开工','pending',upcoming.filter(lot => !staged.includes(lot)).slice(0,3),lot => row(lot.name,remainingTasks(lot)),
       '暂无后续待开工实物');
@@ -465,6 +466,7 @@ export function mountConstructionPanel({root, home, onOpen, onClose, onState, on
     progress.classList.add('task-contribution-row');
     if(onscreen||onPreview)progress.append(mapButton(era,lot,onscreen,'lot-map'));
     body.append(progress);
+    if (lot.initial) return;
     const sources = element('section', null, 'task-section');
     sources.append(element('h4', '贡献任务'));
     for (const task of contributors) sources.append(taskRow(task));

@@ -19,6 +19,7 @@ const root = fileURLToPath(new URL('../client/', import.meta.url));
 const types = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css',
   '.json':'application/json', '.glb':'model/gltf-binary', '.webp':'image/webp',
+  '.m4a':'audio/mp4', '.wav':'audio/wav',
   '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml', '.wasm':'application/wasm',
 };
 async function sendAsset(req, res, packed) {

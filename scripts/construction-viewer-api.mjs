@@ -1,5 +1,5 @@
 const collector = 'http://127.0.0.1:' + Number(process.env.CONSTRUCTION_PORT || 41832) + '/api/construction/';
-const minCollectorVersion = 2;
+const minCollectorVersion = 3;
 const localNames = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const getCli = () => import(new URL('../runtime/construction-cli.mjs', import.meta.url).href);
 

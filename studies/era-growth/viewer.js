@@ -27,7 +27,7 @@ function inspect(e,object,options){
   const asset=byId.get(e.asset),index=town.plan.order.indexOf(e.id);
   const district=districts[e.district]??(/[^a-z-]/i.test(e.district??'')?e.district:'');
   inspectObject({name:asset.name,seed,step:index>=0?index:null,area:district,
-    kind:groupNames[e.group],readActivity:e.readActivity,note:e.activity??(index===0?'随先行居民抵达':'')},object,options);
+    voice:e.group==='transport'?(e.site==='water'?'vessel':'vehicle'):e.group,kind:groupNames[e.group],readActivity:e.readActivity,note:e.activity??(index===0?'随先行居民抵达':'')},object,options);
 }
 let scene,retry;
 let syncMenu=()=>{};

@@ -13,6 +13,7 @@ export async function buildEraSite(output, {production = false} = {}) {
   const files = [
     'index.html','settlement.html','source/era-evolution.js','source/evolution-art','source/clear-preview-seeds.js',
     'source/construction-panel.js','source/town-clock.js','source/construction-panel.css','source/era-hud.css',
+    'source/town-audio.js','source/music','source/sounds',
   ];
   if (!production) files.push('source/era-debug.css');
   rmSync(output, {recursive:true, force:true});
